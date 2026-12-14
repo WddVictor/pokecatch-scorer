@@ -1,0 +1,43 @@
+name: Update scoring data
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Fetch public game inputs
+        run: node scripts/fetch-game.cjs
+
+      - name: Recompute scores
+        run: node --expose-internals scripts/update.cjs
+
+      - name: Run tests
+        run: npm test
+
+      - name: Check generated data
+        run: node --expose-internals scripts/check.cjs
+
+      - name: Commit updated scores when changed
+        run: |
+          if git diff --quiet -- docs/scores.js; then
+            echo "docs/scores.js is already current; nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/scores.js
+          git commit -m "data: update from game bundle"
+          git push

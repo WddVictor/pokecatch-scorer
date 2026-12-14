@@ -1,0 +1,248 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+
+function read(relativePath) {
+  return fs.readFileSync(path.join(root, relativePath), 'utf8');
+}
+
+function sectionBetween(text, heading, nextHeading) {
+  const start = text.indexOf(heading);
+  assert.notEqual(start, -1, `missing heading: ${heading}`);
+  const contentStart = start + heading.length;
+  const end = nextHeading ? text.indexOf(nextHeading, contentStart) : text.length;
+  if (nextHeading) {
+    assert.notEqual(end, -1, `missing heading: ${nextHeading}`);
+  }
+  return text.slice(contentStart, end);
+}
+
+function topLevelBlock(yaml, key) {
+  const lines = yaml.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.trimEnd() === `${key}:`);
+  assert.notEqual(start, -1, `missing top-level YAML block: ${key}:`);
+  const block = [];
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (line.trim() === '') {
+      block.push(line);
+      continue;
+    }
+    if (!/^\s/.test(line)) break;
+    block.push(line);
+  }
+  return block.join('\n');
+}
+
+function commandPosition(text, pattern, label) {
+  const match = pattern.exec(text);
+  assert.ok(match, `missing workflow command: ${label}`);
+  return match.index;
+}
+
+function markdownTargets(markdown) {
+  const targets = [];
+  const pattern = /\[[^\]]*\]\(<?([^)\s>]+)>?(?:\s+["'][^"']*["'])?\)/g;
+  let match;
+  while ((match = pattern.exec(markdown))) {
+    targets.push(match[1]);
+  }
+  return targets;
+}
+
+function isExternalReference(reference) {
+  return /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(reference);
+}
+
+function assertNoSaveIntegrationClaim(markdown) {
+  const saveTopic = /\b(?:save|saves|save file|box|boxes|backup)\b|存档|盒子/i;
+  const negation = /\b(?:no|not|never|without|none|doesn't|does not|don't|do not|cannot|can't|excluded|excludes)\b|不|无|未|没有|非/i;
+  for (const line of markdown.split(/\r?\n/)) {
+    if (saveTopic.test(line) && !negation.test(line)) {
+      assert.fail(`document appears to claim save/box integration: ${line.trim()}`);
+    }
+  }
+}
+
+test('scoring guide has Chinese and English sections covering all six modes', () => {
+  const scoring = read('docs/scoring.md');
+  const zh = sectionBetween(scoring, '## 简体中文', '## English');
+  const en = sectionBetween(scoring, '## English', null);
+
+  assert.ok(zh.trim().length > 200, 'Chinese scoring section is too short');
+  assert.ok(en.trim().length > 200, 'English scoring section is too short');
+
+  for (const mode of [
+    'Overall',
+    'Bosses',
+    'Underground',
+    'Tower',
+    'League',
+    'Giant Chasm Carry',
+  ]) {
+    assert.ok(en.includes(mode), `English section is missing mode: ${mode}`);
+  }
+
+  for (const [mode, pattern] of [
+    ['Overall', /Overall|总览/],
+    ['Bosses', /Bosses|Boss 战/],
+    ['Underground', /Underground|地下/],
+    ['Tower', /Tower|竞技塔/],
+    ['League', /League|联盟/],
+    ['Giant Chasm Carry', /Giant Chasm Carry|巨人洞窟/],
+  ]) {
+    assert.match(zh, pattern, `Chinese section is missing mode: ${mode}`);
+  }
+});
+
+test('scoring guide documents normalization, provenance, and limitations in both languages', () => {
+  const scoring = read('docs/scoring.md');
+  const zh = sectionBetween(scoring, '## 简体中文', '## English');
+  const en = sectionBetween(scoring, '## English', null);
+
+  for (const [label, section] of [['Chinese', zh], ['English', en]]) {
+    assert.match(section, /200\s*\*\s*x\^k\s*\/\s*\(\s*x\^k\s*\+\s*median\^k\s*\)/, `${label}: missing normalization formula`);
+    assert.match(section, /k\s*=\s*log(?:2|₂)\s*\(?3\)?/, `${label}: missing k = log2(3)`);
+    assert.match(section, /0[–-]200/, `${label}: missing 0–200 scale`);
+    assert.match(section, /median|中位数/i, `${label}: missing median`);
+  }
+
+  assert.match(zh, /筛选[\s\S]{0,120}(?:不|不会|从不)[\s\S]{0,60}(?:改变|重算|重新计算)/, 'Chinese: filters must not change grades');
+  assert.match(en, /filters?[\s\S]{0,160}(?:never|do not|don't)[\s\S]{0,80}(?:change|recalculate)/i, 'English: filters must not change grades');
+
+  assert.match(zh, /当前公开游戏客户端/, 'Chinese: missing current-client provenance');
+  assert.match(zh, /重新计算|重算/, 'Chinese: missing current-client recomputation');
+  assert.match(en, /current public game client/i, 'English: missing current-client provenance');
+  assert.match(en, /recomput(?:e|ed|ation)|computed offline/i, 'English: missing current-client recomputation');
+
+  assert.match(zh, /不读取存档/, 'Chinese: missing no-save disclaimer');
+  assert.match(en, /does not read saves/i, 'English: missing no-save disclaimer');
+  assertNoSaveIntegrationClaim(scoring);
+
+  for (const [label, section] of [['Chinese', zh], ['English', en]]) {
+    assert.match(section, /构建日期|build date/i, `${label}: missing build date`);
+    assert.match(section, /客户端版本|client version/i, `${label}: missing client version`);
+    assert.match(section, /客户端\s*SHA|client SHA/i, `${label}: missing client SHA`);
+    assert.match(section, /页头|header/i, `${label}: missing header metadata note`);
+    assert.match(section, /期望|expected/i, `${label}: missing expected-value limitation`);
+    assert.match(section, /游戏更新|game updates?/i, `${label}: missing game-update limitation`);
+  }
+});
+
+test('update workflow is manual, pinned to Node 22, and gates commits on verification', () => {
+  const workflow = read('.github/workflows/update-data.yml');
+
+  const onBlock = topLevelBlock(workflow, 'on');
+  const triggers = [...onBlock.matchAll(/^\s{2}([A-Za-z_][\w-]*):/gm)].map((match) => match[1]);
+  assert.deepEqual(triggers, ['workflow_dispatch'], 'workflow must only support manual dispatch');
+  assert.doesNotMatch(workflow, /^\s*schedule:/m, 'workflow must not run on a schedule');
+  assert.doesNotMatch(workflow, /\bcron\s*:/i, 'workflow must not define a cron schedule');
+
+  const permissions = topLevelBlock(workflow, 'permissions');
+  assert.match(permissions, /^\s{2}contents:\s*write\s*$/m, 'workflow needs contents: write');
+
+  assert.match(workflow, /uses:\s*actions\/checkout@/, 'missing checkout step');
+  assert.match(workflow, /uses:\s*actions\/setup-node@/, 'missing setup-node step');
+  assert.match(workflow, /node-version:\s*['"]?22(?:\.x)?['"]?/, 'workflow must use Node 22');
+
+  const order = [
+    ['checkout', commandPosition(workflow, /uses:\s*actions\/checkout@/, 'checkout')],
+    ['setup-node', commandPosition(workflow, /uses:\s*actions\/setup-node@/, 'setup-node')],
+    ['fetch', commandPosition(workflow, /node\s+scripts\/fetch-game\.cjs/, 'fetch')],
+    ['update', commandPosition(workflow, /node\s+--expose-internals\s+scripts\/update\.cjs/, 'update')],
+    ['test', commandPosition(workflow, /\bnpm test\b/, 'npm test')],
+    ['check', commandPosition(workflow, /node\s+--expose-internals\s+scripts\/check\.cjs/, 'check')],
+    ['commit', commandPosition(workflow, /\bgit commit\b/, 'commit')],
+  ];
+  for (let index = 1; index < order.length; index += 1) {
+    assert.ok(order[index][1] > order[index - 1][1], `${order[index][0]} must run after ${order[index - 1][0]}`);
+  }
+});
+
+test('update workflow commits only regenerated scores and exits cleanly when unchanged', () => {
+  const workflow = read('.github/workflows/update-data.yml');
+
+  const addCommands = [...workflow.matchAll(/^\s*(git add\b[^\n]*)$/gm)].map((match) => match[1].trim());
+  assert.deepEqual(addCommands, ['git add docs/scores.js'], 'workflow must stage only docs/scores.js');
+  assert.doesNotMatch(workflow, /\bgit add\s+(?:-A|--all|\.)\b/, 'workflow must not stage the whole repository');
+  assert.match(workflow, /git diff --quiet -- docs\/scores\.js/, 'workflow must detect changed generated data');
+  assert.match(workflow, /\bexit 0\b/, 'workflow must succeed when generated data is unchanged');
+  assert.match(workflow, /git commit -m ["']data: update from game bundle["']/, 'missing data update commit message');
+  assert.match(workflow, /\bgit push\b/, 'workflow must push updated data');
+});
+
+test('README documents commands, live URL, and architecture without save integration claims', () => {
+  const readme = read('README.md');
+
+  assert.ok(readme.includes('简体中文'), 'README is missing Chinese section');
+  assert.ok(readme.includes('English'), 'README is missing English section');
+  assert.match(readme, /https:\/\/wddvictor\.github\.io\/pokecatch-scorer\//);
+
+  for (const command of [
+    'node scripts/serve.cjs',
+    'npm run update',
+    'node --expose-internals scripts/update.cjs',
+    '--fetch',
+    'npm test',
+    'node --expose-internals scripts/check.cjs',
+  ]) {
+    assert.ok(readme.includes(command), `README is missing command: ${command}`);
+  }
+
+  for (const detail of [
+    'pokecatch-online.pages.dev/boot.js',
+    'dev/local/',
+    'main',
+    '/docs',
+    'zh-Hans',
+  ]) {
+    assert.ok(readme.includes(detail), `README is missing detail: ${detail}`);
+  }
+
+  assert.match(readme, /不读取存档|does not read saves/i, 'README is missing no-save disclaimer');
+  assertNoSaveIntegrationClaim(readme);
+});
+
+test('documentation links and referenced static files exist', () => {
+  for (const doc of ['README.md', 'docs/scoring.md']) {
+    const source = read(doc);
+    const base = path.dirname(path.join(root, doc));
+    for (const target of markdownTargets(source)) {
+      if (isExternalReference(target)) continue;
+      const clean = target.split('#')[0].split('?')[0];
+      if (!clean) continue;
+      assert.ok(
+        fs.existsSync(path.resolve(base, clean)),
+        `${doc} links to missing file: ${target}`,
+      );
+    }
+  }
+
+  const html = read('docs/index.html');
+  for (const match of html.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
+    const target = match[1].trim();
+    if (!target || isExternalReference(target)) continue;
+    const clean = target.split('#')[0].split('?')[0];
+    if (!clean) continue;
+    assert.ok(
+      fs.existsSync(path.resolve(root, 'docs', clean)),
+      `docs/index.html references missing file: ${target}`,
+    );
+  }
+
+  for (const file of [
+    'docs/index.html',
+    'docs/scoring.md',
+    'docs/scores.js',
+    'scripts/serve.cjs',
+    'scripts/fetch-game.cjs',
+    'scripts/update.cjs',
+    'scripts/check.cjs',
+    '.github/workflows/update-data.yml',
+  ]) {
+    assert.ok(fs.existsSync(path.join(root, file)), `missing referenced file: ${file}`);
+  }
+});

@@ -4,66 +4,152 @@
 
 ## 简体中文
 
-PokeCatch Scorer 是一个公开的双语 PokeCatch 静态评分站，独立于浏览器扩展。它按玩法、稀有度、属性、地区和搜索条件展示宝可梦榜单，不读取存档、不登录、不依赖后端。
+PokeCatch Scorer 是一个公开、双语、纯静态的 PokeCatch 评分站，独立于浏览器扩展。它使用 0–200 相对评分展示六个页签：Overall（总览）、Bosses（Boss 战）、Underground（地下）、Tower（竞技塔）、League（联盟）和 Giant Chasm Carry（巨人洞窟）。每个页签都提供宝可梦排名与公式拆解，并支持中英文名称/图鉴编号搜索、18 种属性、4 个稀有度、地区筛选（Bosses/League）、Overall 模式勾选、可分享的 URL hash、深/浅主题和详情弹窗。
 
-### 架构
+站点是纯静态的：`docs/index.html` 直接加载 `docs/scores.js` 与本地 CSS/JS，不需要构建步骤或运行时依赖，由 GitHub Pages 从 `main` 分支的 `/docs` 目录发布。它不读取存档、不登录、不接账号、不依赖后端或游戏 API，也不提供盒子联动或云同步；所有榜单都已预计算，筛选只影响展示。
 
-- Node.js 22 脚本下载公开游戏客户端与简体中文、英文语言包，只解析声明式字面量，离线计算 0–200 评分并生成 `docs/scores.js`。
-- `docs/` 下的纯 HTML/CSS/JS 页面直接读取 `docs/scores.js`，不需要构建步骤或运行时依赖，并通过 GitHub Pages 从 `main` 分支的 `/docs` 目录发布。
-- 评分说明见 `docs/scoring.md`。
+### 评分与构建元数据
 
-### 命令
+- 所有分数都由当前公开游戏客户端离线计算。脚本从 `https://pokecatch-online.pages.dev/boot.js` 解析当前入口，下载公开客户端 bundle 与 `zh-Hans`、`en` 语言包，只解析声明式字面量，不执行游戏客户端代码。
+- 原始客户端与语言包只缓存在被 `.gitignore` 忽略的 `dev/local/`，仓库仅提交派生文件 `docs/scores.js`。完整评分口径见 [docs/scoring.md](docs/scoring.md)。
+- `docs/scores.js` 的 `window.SCORES.meta` 记录站点版本、构建日期、客户端版本、客户端 bundle 的完整 SHA-256，以及中英文语言包 SHA-256。页头显示站点版本、构建日期、客户端版本和客户端 SHA 的前 8 位，悬停可查看完整 SHA。
+- 当前提交的构建元数据为：站点 `v0.1.0`，构建日期 `2026-12-15`，客户端 `v0.6.233`，客户端 bundle SHA `b2c3cb2405f4a3fe460ae417908061c1e770ca2077fdbe1ad1e17d421d6a4356`（页头显示 `b2c3cb24`）。数据集包含 878 只宝可梦/形态、670 个招式、68 个精英 5 阶 Boss、6 个地下生态、331 个竞技塔对手、31 位联盟训练家与 5 个巨人洞窟回复分段。每次更新会重新生成这些元数据和评分。
+
+### 本地预览、更新与检查
+
+需要 Node.js 22+。项目没有第三方依赖，无需 `npm install`。以下命令均在仓库根目录执行：
 
 ```bash
-# 本地预览静态站点（静态界面完成后可用）
+# 本地静态预览，默认 http://127.0.0.1:4173
 node scripts/serve.cjs
 
-# 下载并更新数据，生成 docs/scores.js
+# 只下载当前公开客户端与 zh-Hans / en 语言包到 dev/local/
+node scripts/fetch-game.cjs
+# 等价命令：npm run fetch
+
+# 先下载再重新评分并原子写入 docs/scores.js
+npm run update -- --fetch
+node --expose-internals scripts/update.cjs --fetch
+
+# 使用已缓存的 dev/local/ 输入重新生成 docs/scores.js
 npm run update
+node --expose-internals scripts/update.cjs
 
-# 仅下载公开客户端与语言包
-npm run fetch
-
-# 运行测试
+# 运行全部测试
 npm test
 
-# 检查生成数据是否与当前输入一致
-npm run check
+# 检查 docs/scores.js 与当前输入一致；缺少 dev/local/ 时退回结构校验
+node --expose-internals scripts/check.cjs
+# 等价命令：npm run check
 ```
 
-### 数据来源
+`docs/index.html` 也可以直接通过 `file://` 打开；需要刷新生成数据时，请重新运行 update 命令。
 
-输入来自 PokeCatch 公开静态资源：`https://pokecatch-online.pages.dev/boot.js` 指向的当前客户端 bundle，以及官方 `zh-Hans` 和 `en` 语言包。原始客户端与语言包只保存在被 gitignore 的 `dev/local/`，仓库仅提交派生后的站点数据。本项目不复用参考站源码或生成数据。
+### 仓库结构
+
+```text
+docs/                       # 可直接发布的纯静态站点（GitHub Pages: main /docs）
+  index.html / styles.css / app.js / state.js / i18n.js / icon.svg
+  scores.js                 # 生成的评分数据，勿手动修改
+  scoring.md                # 双语评分说明
+scripts/
+  fetch-game.cjs            # 下载公开客户端 bundle 与语言包
+  update.cjs                # 下载（可选）、校验、评分并原子导出 scores.js
+  check.cjs                 # 检查生成数据新鲜度与静态文件完整性
+  serve.cjs                 # 本地静态预览服务器
+  score.cjs / export.cjs / validate.cjs
+lib/                        # 客户端字面量解析、各模式评分、规则与校验
+tests/                      # node:test 单元、数据、站点与文档测试
+.github/workflows/
+  update-data.yml           # 手动触发的数据更新工作流
+dev/local/                  # gitignored 原始输入，永不提交
+```
+
+### GitHub Pages 与手动更新
+
+- GitHub Pages 的发布源是 `main` 分支的 `/docs` 目录；推送后由 Pages 自动部署，无需构建。
+- 数据更新是手动的，不设定时任务。可以在本地运行 `npm run update`、检查 diff 后提交，也可以在 GitHub Actions 中手动触发 [update-data.yml](.github/workflows/update-data.yml)（仅 `workflow_dispatch`）。
+- 工作流使用 Node.js 22，依次执行 checkout → setup-node → `node scripts/fetch-game.cjs` → `node --expose-internals scripts/update.cjs` → `npm test` → `node --expose-internals scripts/check.cjs`。全部通过且 `docs/scores.js` 有变化时，才提交该文件（提交信息 `data: update from game bundle`）并推送；没有变化时正常以 0 退出。若 Pages 已设为 `main` / `/docs`，推送会自动触发部署。
+
+### 限制
+
+- 不读取存档或盒子，不提供“按我的盒子评分”、账号、登录、云同步或扩展联动。
+- 榜单是基于当前客户端常量的期望值模型：不模拟性格、口味、好友加成或玩家操作；巨人洞窟的 200 次固定种子运行也只用于估计平均通关成本，不保证逐场实战结果。
+- 游戏客户端更新后，属性、招式、Boss、生态、竞技塔层、联盟或洞窟数据可能改变，分数和排名也会随之变化。请用页头的构建日期、客户端版本和客户端 SHA 对齐比较版本。
+- 榜单只覆盖当前客户端提供的数据；某个地区在某个模式没有对应数据时，该模式不包含该地区。界面当前只提供简体中文与英文。
 
 ## English
 
-PokeCatch Scorer is a public, bilingual static PokeCatch scoring site, independent of the browser extension. It ranks Pokémon by mode, rarity, type, region, and search filters without reading saves, signing in, or relying on a backend.
+PokeCatch Scorer is a public, bilingual, pure-static PokeCatch scoring site, independent of the browser extension. It ranks Pokémon across six tabs — Overall, Bosses, Underground, Tower, League, and Giant Chasm Carry — with score formula breakdowns on every tab. It supports Chinese/English name and Pokédex number search, 18 types, 4 rarities, region filters (Bosses/League), Overall mode toggles, shareable URL hashes, dark/light themes, and a detail dialog.
 
-### Architecture
+The site is static: `docs/index.html` loads `docs/scores.js` and local CSS/JS directly, with no build step or runtime dependencies, and is published by GitHub Pages from the `/docs` directory of `main`. It does not read saves, sign in, connect an account, use a backend or game API, or provide box integration or cloud sync; every ranking is precomputed and filters only narrow the display.
 
-- Node.js 22 scripts download the public game client and Simplified Chinese / English language packs, parse declarative literals only, compute scores offline on a 0–200 scale, and emit `docs/scores.js`.
-- The dependency-free HTML/CSS/JS site under `docs/` loads `docs/scores.js` directly. No build step is required, and GitHub Pages publishes `main` from `/docs`.
-- See `docs/scoring.md` for the scoring overview.
+### Scoring and build metadata
 
-### Commands
+- All scores are computed offline from the current public game client. The scripts read the current entry point from `https://pokecatch-online.pages.dev/boot.js`, download the public client bundle and the `zh-Hans` / `en` language packs, and parse declarative literals only without executing game client code.
+- Raw client and language-pack inputs stay cached in the gitignored `dev/local/` directory; only derived site data in `docs/scores.js` is committed. See [docs/scoring.md](docs/scoring.md) for the complete scoring guide.
+- `window.SCORES.meta` in `docs/scores.js` records the site version, build date, client version, full client bundle SHA-256, and the SHA-256 values of both language packs. The header displays the site version, build date, client version, and the first 8 characters of the client SHA (hover for the full value).
+- The currently checked-in build metadata is: site `v0.1.0`, build date `2026-12-15`, client `v0.6.233`, and client bundle SHA `b2c3cb2405f4a3fe460ae417908061c1e770ca2077fdbe1ad1e17d421d6a4356` (the header shows `b2c3cb24`). The dataset currently contains 878 Pokémon/forms, 670 moves, 68 elite tier-5 bosses, 6 Underground biomes, 331 Tower opponents, 31 League trainers, and 5 heal-delimited Giant Chasm segments. Updates regenerate this metadata and all scores.
+
+### Local preview, updates, and checks
+
+Node.js 22+ is required. The project has no third-party dependencies, so no `npm install` is needed. Run commands from the repository root:
 
 ```bash
-# Preview the static site locally (available once the static UI lands)
+# Preview the static site locally at http://127.0.0.1:4173
 node scripts/serve.cjs
 
-# Fetch and regenerate docs/scores.js
+# Download only the current public client and zh-Hans / en language packs into dev/local/
+node scripts/fetch-game.cjs
+# Equivalent: npm run fetch
+
+# Download fresh inputs, then recompute and atomically write docs/scores.js
+npm run update -- --fetch
+node --expose-internals scripts/update.cjs --fetch
+
+# Recompute docs/scores.js from the cached dev/local/ inputs
 npm run update
+node --expose-internals scripts/update.cjs
 
-# Fetch only the public client and language packs
-npm run fetch
-
-# Run the test suite
+# Run the full test suite
 npm test
 
-# Verify generated data matches the current inputs
-npm run check
+# Verify that docs/scores.js matches the current inputs (falls back to structural validation without dev/local/)
+node --expose-internals scripts/check.cjs
+# Equivalent: npm run check
 ```
 
-### Data provenance
+`docs/index.html` also opens directly over `file://`. Re-run the update command whenever you want to refresh the generated data.
 
-Inputs come from PokeCatch's public static assets: the current client bundle referenced by `https://pokecatch-online.pages.dev/boot.js` and the official `zh-Hans` and `en` language packs. Raw client and language-pack files stay in the gitignored `dev/local/` directory; only derived site data is committed. This project does not reuse reference-site source code or generated data.
+### Repository structure
+
+```text
+docs/                       # Ready-to-publish static site (GitHub Pages: main /docs)
+  index.html / styles.css / app.js / state.js / i18n.js / icon.svg
+  scores.js                 # Generated scoring data; do not edit by hand
+  scoring.md                # Bilingual scoring guide
+scripts/
+  fetch-game.cjs            # Download the public client bundle and language packs
+  update.cjs                # Fetch (optional), validate, score, and atomically export scores.js
+  check.cjs                 # Check generated-data freshness and static file integrity
+  serve.cjs                 # Local static preview server
+  score.cjs / export.cjs / validate.cjs
+lib/                        # Safe client-literal parsing, per-mode scoring, rules, and validation
+tests/                      # node:test unit, data, site, and documentation tests
+.github/workflows/
+  update-data.yml           # Manual data update workflow
+dev/local/                  # Gitignored raw inputs; never commit
+```
+
+### GitHub Pages and manual updates
+
+- GitHub Pages publishes the `/docs` directory on `main`; pushes deploy automatically with no build step.
+- Data updates are manual and unscheduled. Run `npm run update` locally and review the diff before committing, or manually trigger [update-data.yml](.github/workflows/update-data.yml) in GitHub Actions (`workflow_dispatch` only).
+- The workflow uses Node.js 22 and runs checkout → setup-node → `node scripts/fetch-game.cjs` → `node --expose-internals scripts/update.cjs` → `npm test` → `node --expose-internals scripts/check.cjs`. Only if everything passes and `docs/scores.js` changed does it commit that single file with the message `data: update from game bundle` and push. When nothing changed, it exits successfully with status 0. With Pages configured for `main` / `/docs`, the push deploys automatically.
+
+### Limitations
+
+- It does not read saves or boxes and offers no box-based advice, save integration, account, login, cloud sync, or extension integration.
+- Rankings use an expected-value model based on current client constants: they do not model natures, tastes, friendship bonuses, or player skill, and the 200 fixed-seed Giant Chasm runs only estimate average clear cost rather than promising individual battle outcomes.
+- Game updates can change types, moves, bosses, biomes, Tower floors, League data, or Chasm data, which changes scores and rankings. Compare builds only after matching the build date, client version, and client SHA shown in the header.
+- Coverage depends on data present in the current client; a region without data for a mode is omitted from that mode. The UI currently supports Simplified Chinese and English only.
