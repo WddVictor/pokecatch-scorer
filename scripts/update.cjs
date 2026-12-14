@@ -3,6 +3,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { parseArgs } = require('node:util');
+const vm = require('node:vm');
 
 const { createGameData } = require('../lib/game-data.cjs');
 const { validateGameData } = require('../lib/validate.cjs');
@@ -47,6 +48,54 @@ function readText(filePath, label) {
       cause: error,
     });
   }
+}
+
+function validateBuiltDate(value, outputPath) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new Error(
+      `Invalid or missing meta.built in ${outputPath}: expected YYYY-MM-DD, got ${String(value)}`,
+    );
+  }
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year
+    || date.getUTCMonth() !== month - 1
+    || date.getUTCDate() !== day
+  ) {
+    throw new Error(`Invalid meta.built in ${outputPath}: ${value}`);
+  }
+  return value;
+}
+
+function readExistingOutput(outputPath) {
+  if (!fs.existsSync(outputPath)) {
+    throw new Error(`Generated scores file does not exist: ${outputPath}`);
+  }
+  const existing = fs.readFileSync(outputPath);
+  const context = { window: {} };
+  try {
+    vm.runInNewContext(existing.toString('utf8'), context, { filename: outputPath });
+  } catch (error) {
+    throw new Error(
+      `Malformed generated scores file ${outputPath}: ${error.message}`,
+      { cause: error },
+    );
+  }
+  const scores = context.window?.SCORES;
+  if (!scores || typeof scores !== 'object') {
+    throw new Error(
+      `Malformed generated scores file ${outputPath}: window.SCORES is missing`,
+    );
+  }
+  const meta = scores.meta;
+  if (!meta || typeof meta !== 'object' || !Object.hasOwn(meta, 'built')) {
+    throw new Error(`Generated scores file ${outputPath} is missing meta.built`);
+  }
+  return {
+    existing,
+    built: validateBuiltDate(meta.built, outputPath),
+  };
 }
 
 function runFetch() {
@@ -153,6 +202,9 @@ function runUpdate(options = {}) {
   const zhPath = input.zh ? path.resolve(input.zh) : DEFAULT_ZH;
   const enPath = input.en ? path.resolve(input.en) : DEFAULT_EN;
   const outputPath = input.out ? path.resolve(input.out) : DEFAULT_OUT;
+  const checkMode = Boolean(input.check) && !input.validateOnly;
+  const existingOutput = checkMode ? readExistingOutput(outputPath) : null;
+  const buildDate = existingOutput ? existingOutput.built : input.now;
 
   const clientSource = readText(bundlePath, 'bundle');
   const zhSource = readText(zhPath, 'zh-Hans');
@@ -162,7 +214,7 @@ function runUpdate(options = {}) {
     clientSource,
     zhSource,
     enSource,
-    now: input.now,
+    now: buildDate,
   });
   validateGameData(gameData, { strict: true });
 
@@ -177,23 +229,27 @@ function runUpdate(options = {}) {
   for (const [key, value] of Object.entries(input)) {
     if (!UPDATE_ONLY_OPTIONS.has(key)) scoringOptions[key] = value;
   }
-  scoringOptions.now = input.now;
+  scoringOptions.now = buildDate;
 
   const builder = typeof input.buildScored === 'function'
     ? input.buildScored
     : buildScored;
-  const { scores, meta } = normalizeBuildResult(builder(gameData, scoringOptions));
-  const { SCORES, jsText } = exportScores(gameData, scores, meta);
+  const buildResult = normalizeBuildResult(builder(gameData, scoringOptions));
+  const builderMeta = buildResult.meta
+    && typeof buildResult.meta === 'object'
+    && !Array.isArray(buildResult.meta)
+    ? buildResult.meta
+    : {};
+  const meta = checkMode
+    ? { ...builderMeta, built: existingOutput.built }
+    : buildResult.meta;
+  const { SCORES, jsText } = exportScores(gameData, buildResult.scores, meta);
   validateScores(SCORES, { strict: true });
 
   const counts = scoreCounts(gameData, SCORES);
-  if (input.check) {
-    if (!fs.existsSync(outputPath)) {
-      throw new Error(`Generated scores file does not exist: ${outputPath}`);
-    }
-    const existing = fs.readFileSync(outputPath);
+  if (checkMode) {
     const expected = Buffer.from(jsText, 'utf8');
-    if (!existing.equals(expected)) {
+    if (!existingOutput.existing.equals(expected)) {
       throw new Error(
         `Generated scores differ from ${outputPath}; run npm run update`,
       );

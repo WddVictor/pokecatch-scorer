@@ -1294,10 +1294,12 @@ test('validateScores strict accepts a production-scale fixture', () => {
 
 test('runUpdate writes atomically and check detects drift without overwriting', (t) => {
   const dir = makeTempDir(t);
-  const paths = writeSources(dir, makeStrictSources());
+  const sources = makeStrictSources();
+  const paths = writeSources(dir, sources);
   const out = path.join(dir, 'docs', 'scores.js');
   fs.mkdirSync(path.dirname(out), { recursive: true });
   const builder = (gameData, options = {}) => makeStrictScored(gameData, options);
+  const laterNow = '2027-02-03T04:05:06.000Z';
 
   const written = runUpdate({
     ...paths,
@@ -1308,13 +1310,14 @@ test('runUpdate writes atomically and check detects drift without overwriting', 
   assert.equal(written.wrote, true);
   assert.equal(written.outputPath, path.resolve(out));
   assert.match(written.jsText, /^window\.SCORES = /);
+  assert.equal(loadScores(written.jsText).scores.meta.built, BUILT);
   assert.equal(fs.readFileSync(out, 'utf8'), written.jsText);
   assert.deepEqual(fs.readdirSync(path.dirname(out)), ['scores.js']);
 
   const clean = runUpdate({
     ...paths,
     out,
-    now: NOW,
+    now: laterNow,
     check: true,
     buildScored: builder,
   });
@@ -1323,13 +1326,28 @@ test('runUpdate writes atomically and check detects drift without overwriting', 
   assert.equal(fs.readFileSync(out, 'utf8'), written.jsText);
   assert.deepEqual(fs.readdirSync(path.dirname(out)), ['scores.js']);
 
-  const changed = `${written.jsText}// changed\n`;
+  fs.appendFileSync(paths.bundle, '\n');
+  assert.throws(
+    () => runUpdate({
+      ...paths,
+      out,
+      now: laterNow,
+      check: true,
+      buildScored: builder,
+    }),
+    /differ|mismatch|out of date/i,
+  );
+  assert.equal(fs.readFileSync(out, 'utf8'), written.jsText);
+  fs.writeFileSync(paths.bundle, sources.clientSource);
+
+  const changed = written.jsText.replace('"o":[100', '"o":[99');
+  assert.notEqual(changed, written.jsText);
   fs.writeFileSync(out, changed);
   assert.throws(
     () => runUpdate({
       ...paths,
       out,
-      now: NOW,
+      now: laterNow,
       check: true,
       buildScored: builder,
     }),
@@ -1337,6 +1355,39 @@ test('runUpdate writes atomically and check detects drift without overwriting', 
   );
   assert.equal(fs.readFileSync(out, 'utf8'), changed);
   assert.deepEqual(fs.readdirSync(path.dirname(out)), ['scores.js']);
+});
+
+test('runUpdate check rejects missing or malformed existing output', (t) => {
+  const dir = makeTempDir(t);
+  const paths = writeSources(dir, miniFixture);
+  const out = path.join(dir, 'docs', 'scores.js');
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  const neverScore = () => {
+    throw new Error('builder should not run when existing output is invalid');
+  };
+
+  assert.throws(
+    () => runUpdate({ ...paths, out, check: true, buildScored: neverScore }),
+    /does not exist|missing/i,
+  );
+
+  fs.writeFileSync(out, 'not a valid scores script\n');
+  assert.throws(
+    () => runUpdate({ ...paths, out, check: true, buildScored: neverScore }),
+    /Malformed|window\.SCORES/i,
+  );
+
+  fs.writeFileSync(out, 'window.SCORES = {"meta":{}};\n');
+  assert.throws(
+    () => runUpdate({ ...paths, out, check: true, buildScored: neverScore }),
+    /meta\.built|missing/i,
+  );
+
+  fs.writeFileSync(out, 'window.SCORES = {"meta":{"built":"2026-02-30"}};\n');
+  assert.throws(
+    () => runUpdate({ ...paths, out, check: true, buildScored: neverScore }),
+    /meta\.built|Invalid/i,
+  );
 });
 
 test('runUpdate leaves existing output untouched when validation or scoring fails', (t) => {
@@ -1430,9 +1481,14 @@ test('runCheck verifies generated scores against local inputs', (t) => {
   const out = path.join(docsDir, 'scores.js');
   runUpdate({ ...paths, out, now: NOW, buildScored: builder });
 
-  const result = runCheck({ root: dir, now: NOW, buildScored: builder });
+  const result = runCheck({
+    root: dir,
+    now: '2027-02-03T04:05:06.000Z',
+    buildScored: builder,
+  });
   assert.equal(result.ok, true);
   assert.equal(result.outputPath, path.resolve(out));
+  assert.equal(result.checkedFreshness, true);
 
   const changed = `${fs.readFileSync(out, 'utf8')}// drift\n`;
   fs.writeFileSync(out, changed);
@@ -1477,11 +1533,37 @@ test('runCheck validates static files when the site is present', (t) => {
   );
   const result = runCheck({ root: dir });
   assert.equal(result.ok, true);
+  assert.equal(result.checkedFreshness, false);
 
   const emptyDir = makeTempDir(t);
   fs.mkdirSync(path.join(emptyDir, 'docs'), { recursive: true });
   assert.throws(
     () => runCheck({ root: emptyDir }),
     /Missing generated scores file|scores\.js/i,
+  );
+});
+
+test('runCheck rejects a partial local input cache and names missing files', (t) => {
+  const dir = makeTempDir(t);
+  const docsDir = path.join(dir, 'docs');
+  fs.mkdirSync(docsDir, { recursive: true });
+  const { jsText } = exportScores(makeSyntheticGameData(), makeSyntheticScored(), META);
+  fs.writeFileSync(path.join(docsDir, 'scores.js'), jsText);
+  fs.writeFileSync(path.join(docsDir, 'icon.svg'), '<svg></svg>\n');
+  fs.writeFileSync(path.join(docsDir, 'scoring.md'), '# Scoring\n');
+
+  const localDir = path.join(dir, 'dev', 'local');
+  fs.mkdirSync(localDir, { recursive: true });
+  fs.writeFileSync(path.join(localDir, 'bundle-app.js'), miniFixture.clientSource);
+
+  assert.throws(
+    () => runCheck({ root: dir }),
+    (error) => {
+      assert.match(error.message, /Partial local input cache|missing input file/i);
+      assert.match(error.message, /lang-zh-Hans\.js/);
+      assert.match(error.message, /lang-en\.js/);
+      assert.doesNotMatch(error.message, /bundle-app\.js/);
+      return true;
+    },
   );
 });

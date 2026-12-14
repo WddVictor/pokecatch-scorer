@@ -102,13 +102,6 @@ function runCheck(options = {}) {
     ? path.resolve(input.outputPath)
     : path.join(docsDir, 'scores.js');
 
-  if (!fs.existsSync(outputPath)) {
-    throw new Error(`Missing generated scores file: ${outputPath}`);
-  }
-
-  const checkedFiles = new Set([outputPath]);
-  checkStaticFiles(root, checkedFiles);
-
   const bundlePath = input.bundle
     ? path.resolve(input.bundle)
     : path.join(root, 'dev', 'local', 'bundle-app.js');
@@ -118,9 +111,24 @@ function runCheck(options = {}) {
   const enPath = input.en
     ? path.resolve(input.en)
     : path.join(root, 'dev', 'local', 'lang-en.js');
-  const hasInputs = fs.existsSync(bundlePath)
-    && fs.existsSync(zhPath)
-    && fs.existsSync(enPath);
+  const missingInputs = [
+    !fs.existsSync(bundlePath) ? bundlePath : null,
+    !fs.existsSync(zhPath) ? zhPath : null,
+    !fs.existsSync(enPath) ? enPath : null,
+  ].filter(Boolean);
+  if (missingInputs.length > 0 && missingInputs.length < 3) {
+    throw new Error(
+      `Partial local input cache; missing input file(s): ${missingInputs.join(', ')}`,
+    );
+  }
+  const hasInputs = missingInputs.length === 0;
+
+  if (!fs.existsSync(outputPath)) {
+    throw new Error(`Missing generated scores file: ${outputPath}`);
+  }
+
+  const checkedFiles = new Set([outputPath]);
+  checkStaticFiles(root, checkedFiles);
 
   if (hasInputs) {
     runUpdate({
