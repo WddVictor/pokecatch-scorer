@@ -360,6 +360,22 @@ test('meanGrades averages each present component across entries', () => {
   );
 });
 
+test('meanGrades keeps undefined for all-missing indices and preserves finite zeros', () => {
+  assert.deepEqual(
+    meanGrades([
+      { o: [undefined, 100, 0], d: [NaN, 50, 20] },
+      { o: [undefined, 200, 0], d: [Infinity, 50, 20] },
+    ]),
+    {
+      o: [undefined, 150, 0],
+      d: [undefined, 50, 20],
+    },
+  );
+  assert.deepEqual(meanGrades([{ o: [undefined] }]), { o: [undefined] });
+  assert.deepEqual(meanGrades([{ o: [NaN, Infinity] }]), { o: [undefined, undefined] });
+  assert.deepEqual(meanGrades([{ o: [0] }, { o: [undefined] }]), { o: [0] });
+});
+
 test('meanGrades does not mutate its entries', () => {
   const entries = [{ o: [100, 200], d: [50, 60] }, { o: [300, 400] }];
   const snapshot = JSON.parse(JSON.stringify(entries));
@@ -379,6 +395,24 @@ test('scoreFromGrades averages finite components and returns undefined when none
   assert.equal(scoreFromGrades({ o: [undefined], d: [NaN], s: [Infinity] }, 0), undefined);
   assert.equal(scoreFromGrades({}, 0), undefined);
   assert.equal(scoreFromGrades(null, 0), undefined);
+});
+
+test('scoreFromGrades and overallScore skip all-missing meanGrades slots but keep zeros', () => {
+  const allMissing = meanGrades([{ o: [undefined] }, { o: [NaN] }]);
+  const mixedZero = meanGrades([{ o: [0] }, { o: [undefined] }]);
+
+  assert.deepEqual(allMissing, { o: [undefined] });
+  assert.equal(scoreFromGrades(allMissing, 0), undefined);
+  assert.deepEqual(mixedZero, { o: [0] });
+  assert.equal(scoreFromGrades(mixedZero, 0), 0);
+  assert.equal(
+    overallScore({ bosses: allMissing, tower: { o: [100] } }, ['bosses', 'tower'], 0),
+    100,
+  );
+  assert.equal(
+    overallScore({ bosses: allMissing, tower: mixedZero }, ['bosses', 'tower'], 0),
+    0,
+  );
 });
 
 test('modeScore averages the available grades for a mode at one index', () => {

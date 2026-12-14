@@ -231,7 +231,7 @@
             count += 1;
           }
         }
-        means[index] = count > 0 ? sum / count : 0;
+        means[index] = count > 0 ? sum / count : undefined;
       }
       result[key] = means;
     }
