@@ -112,6 +112,94 @@ test('bindingsAt applies inner-scope shadowing', () => {
   assert.deepEqual(readLiteral(node, source, { bindings }), 5);
 });
 
+test('bound initializers evaluate in their defining lexical scope', () => {
+  const source = '{ const A=1; const B=A; { const A=2; a.X=B; } }';
+  const ast = parse(source, { ecmaVersion: 'latest' });
+  const node = extractNode(source, 'a.X=');
+  const bindings = bindingsAt(ast, node.start);
+
+  assert.equal(readLiteral(node, source, { bindings }), 1);
+});
+
+test('function-local var shadows outer bindings before its initializer', () => {
+  const source = 'const x=1; function f(){ a.X=x; var x=2; }';
+  const ast = parse(source, { ecmaVersion: 'latest' });
+  const node = extractNode(source, 'a.X=');
+  const bindings = bindingsAt(ast, node.start);
+
+  assert.equal(readLiteral(node, source, { bindings }), undefined);
+});
+
+test('bindingsAt collects for-loop bindings and shadows outer values', () => {
+  const bareSource = 'for (const x of [7]) { a.X=x; }';
+  const bareAst = parse(bareSource, { ecmaVersion: 'latest' });
+  const bareNode = extractNode(bareSource, 'a.X=');
+  const bareBindings = bindingsAt(bareAst, bareNode.start);
+  assert.equal(readLiteral(bareNode, bareSource, { bindings: bareBindings }), undefined);
+
+  const ofSource = 'const x=1; for (const x of [7]) { a.X=x; }';
+  const ofAst = parse(ofSource, { ecmaVersion: 'latest' });
+  const ofNode = extractNode(ofSource, 'a.X=');
+  const ofBindings = bindingsAt(ofAst, ofNode.start);
+  assert.equal(readLiteral(ofNode, ofSource, { bindings: ofBindings }), undefined);
+
+  const initSource = 'const x=1; for (let x=7; false;) { a.X=x; }';
+  const initAst = parse(initSource, { ecmaVersion: 'latest' });
+  const initNode = extractNode(initSource, 'a.X=');
+  const initBindings = bindingsAt(initAst, initNode.start);
+  assert.equal(readLiteral(initNode, initSource, { bindings: initBindings }), 7);
+});
+
+test('bindingsAt collects catch and function-parameter bindings', () => {
+  const catchSource = 'const error=1; try {} catch (error) { a.X=error; }';
+  const catchAst = parse(catchSource, { ecmaVersion: 'latest' });
+  const catchNode = extractNode(catchSource, 'a.X=');
+  const catchBindings = bindingsAt(catchAst, catchNode.start);
+  assert.equal(readLiteral(catchNode, catchSource, { bindings: catchBindings }), undefined);
+
+  const parameterSource = 'const x=1; function f(x){ a.X=x; }';
+  const parameterAst = parse(parameterSource, { ecmaVersion: 'latest' });
+  const parameterNode = extractNode(parameterSource, 'a.X=');
+  const parameterBindings = bindingsAt(parameterAst, parameterNode.start);
+  assert.equal(
+    readLiteral(parameterNode, parameterSource, { bindings: parameterBindings }),
+    undefined,
+  );
+});
+
+test('bindingsAt hoists var declarations from preceding sibling blocks', () => {
+  const programSource = '{ var x=7; } a.X=x;';
+  const programAst = parse(programSource, { ecmaVersion: 'latest' });
+  const programNode = extractNode(programSource, 'a.X=');
+  const programBindings = bindingsAt(programAst, programNode.start, { x: 1 });
+  assert.equal(readLiteral(programNode, programSource, { bindings: programBindings }), 7);
+
+  const functionSource = 'const x=1; function f(){ { var x=7; } a.X=x; }';
+  const functionAst = parse(functionSource, { ecmaVersion: 'latest' });
+  const functionNode = extractNode(functionSource, 'a.X=');
+  const functionBindings = bindingsAt(functionAst, functionNode.start);
+  assert.equal(readLiteral(functionNode, functionSource, { bindings: functionBindings }), 7);
+});
+
+test('var initializers evaluate in the lexical scope of their declaration', () => {
+  const source = 'function f(){ { const value=2; var x=value; } a.X=x; }';
+  const ast = parse(source, { ecmaVersion: 'latest' });
+  const node = extractNode(source, 'a.X=');
+  const bindings = bindingsAt(ast, node.start);
+
+  assert.equal(readLiteral(node, source, { bindings }), 2);
+});
+
+test('bindingsAt preserves Map overrides after scope collection', () => {
+  const source = 'const known=1; a.X=external.value;';
+  const ast = parse(source, { ecmaVersion: 'latest' });
+  const node = extractNode(source, 'a.X=');
+  const bindings = bindingsAt(ast, node.start);
+
+  bindings.set('external', { value: 9 });
+  assert.equal(readLiteral(node, source, { bindings }), 9);
+});
+
 test('readLiteral resolves AST bindings inside mapped expressions', () => {
   const source = 'const base = 10, xs = [1, 3]; a.X=xs.map(v => v + base);';
   const ast = parse(source, { ecmaVersion: 'latest' });
