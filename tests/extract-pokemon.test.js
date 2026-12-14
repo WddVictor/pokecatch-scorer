@@ -37,6 +37,22 @@ test('adds pre-evolution and form-specific moves', () => {
   assert.ok(byId(201).moves.includes('mini-form-move'));
 });
 
+test('composes extra form moves onto non-empty form learn tables with deduplication', () => {
+  const form = byId(201);
+  assert.ok(form.moves.includes('hypnosis'));
+  assert.ok(form.moves.includes('ember'));
+  assert.ok(form.moves.includes('mini-form-move'));
+  assert.ok(!form.moves.includes('flamethrower'));
+  assert.equal(form.moves.filter((id) => id === 'ember').length, 1);
+});
+
+test('preserves plate move substitutions when composing extra form moves', () => {
+  const form = byId(301);
+  assert.ok(form.moves.includes('judgment-fire'));
+  assert.ok(!form.moves.includes('judgment'));
+  assert.ok(form.moves.includes('mini-form-move'));
+});
+
 test('reads statically appended evolution links for form learnsets', () => {
   const clientSource = `${fixture.clientSource}\na.EVOLUTIONS[2]=[...a.EVOLUTIONS[2]||[],{to:201,level:30}];`;
   const result = extractPokemon({ ...fixture, clientSource });

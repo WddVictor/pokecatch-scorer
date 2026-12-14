@@ -2,7 +2,7 @@ const clientSource = [
   'a.POKEDEX=[' +
     '{id:1,name:"Mini Un",key:"mini-one",types:["normal"],stats:{hp:45,atk:50,def:45,spa:40,spd:45,spe:50},captureRate:255,legendary:false,mythical:false,learn:[[1,"thunder-wave"],[1,"tackle"],[8,"poison-sting"],[10,"double-kick"],[12,"seismic-toss"],[15,"self-destruct"],[20,"hyper-beam"]]},' +
     '{id:2,name:"Mini Deux",key:"mini-two",types:["fire"],stats:{hp:70,atk:80,def:65,spa:90,spd:70,spe:85},captureRate:45,legendary:false,mythical:false,learn:[[1,"ember"],[15,"flamethrower"],[20,"dragon-breath"]]},' +
-    '{id:3,name:"Mini Trois",key:"mini-three",types:["flying"],stats:{hp:100,atk:100,def:100,spa:110,spd:100,spe:110},captureRate:3,legendary:true,mythical:false,learn:[[1,"aeroblast"]]},' +
+    '{id:3,name:"Mini Trois",key:"mini-three",types:["flying"],stats:{hp:100,atk:100,def:100,spa:110,spd:100,spe:110},captureRate:3,legendary:true,mythical:false,learn:[[1,"aeroblast"],[85,"judgment"]]},' +
     '{id:4,name:"Mini Quatre",key:"mini-four",types:["normal"],stats:{hp:48,atk:48,def:48,spa:48,spd:48,spe:48},captureRate:255,legendary:false,mythical:false,learn:[[1,"growl"]]}' +
     '];',
   'a.EVOLUTIONS={1:[{to:2,level:16}]};',
@@ -21,6 +21,7 @@ const clientSource = [
     '"self-destruct":{name:"Destruction",type:"normal",power:200,acc:100,cat:"phys"},' +
     '"hyper-beam":{name:"Ultralaser",type:"normal",power:150,acc:90,cat:"spec"},' +
     'aeroblast:{name:"Aéroblast",type:"flying",power:100,acc:95,cat:"spec"},' +
+    'judgment:{name:"Jugement",type:"normal",power:100,acc:100,cat:"spec"},' +
     'inferno:{name:"Feu d\'Enfer",type:"fire",power:100,acc:50,cat:"spec"}' +
     '};',
   'a.TYPE_CHART={' +
@@ -63,7 +64,10 @@ const clientSource = [
     'MOVE_FLOOR_FROM:100,MOVE_GAP_MAX:20,MOVE_STEP:[4,5],MOVE_RECHARGE:["hyper-beam"],MOVE_BLACKLIST:["self-destruct"]' +
     '};',
   'a.FORMS=function(){' +
-    'const c={},i={},H=[{id:201,base:2,slug:"mini-two-form",form:"Forme Test",types:["fire","flying"],stats:{hp:75,atk:85,def:70,spa:95,spd:75,spe:90},single:true,moves:["mini-form-move"]}];' +
+    'const c={},i={201:[[1,"ember"],[25,"hypnosis"]]},H=[' +
+    '{id:201,base:2,slug:"mini-two-form",form:"Forme Test",types:["fire","flying"],stats:{hp:75,atk:85,def:70,spa:95,spd:75,spe:90},single:true,moves:["mini-form-move","ember"]},' +
+    '{id:301,base:3,slug:"mini-three-fire-plate",form:"Plaque Feu",types:["fire"],plate:"fire",moves:["mini-form-move"]}' +
+    '];' +
     'for(const j of H){j.evo&&(a.EVOLUTIONS[j.id]=j.evo)}' +
     'return{LIST:H,ids:H.map(j=>j.id),isForm:j=>j===201,baseOf:j=>j===201?2:j,single:j=>j===201?2:null}' +
     '}();',
@@ -77,27 +81,28 @@ const clientSource = [
     '}();',
   'a.Mini=function(){return{}}(),function(){' +
     'const t=()=>a.Game,c=()=>a.POKEDEX,' +
-    'W=[{id:3,hp:8,power:.4,region:"kanto",zone:"Mini Cave",dex:[1,151],level:100,counter:"ember",burst:"aeroblast"},{id:1,hp:4,power:.3,region:"kanto",zone:"No Elite",noElite:true,burst:"tackle"},{id:2,hp:5,power:.3,region:"kanto",zone:"Drive",drive:"burn-drive",burst:"ember"}],' +
-    'le=[];return{ZONES:W,ROAM_ZONES:le}' +
-    '}(),a.LegendZones={ZONES:W,ROAM_ZONES:le};',
+    'W=[{id:3,hp:8,power:.4,region:"kanto",zone:"Mini Cave",dex:[1,151],level:100,counter:"ember",burst:"aeroblast"},{id:1,hp:4,power:.3,region:"kanto",zone:"No Elite",noElite:true,burst:"tackle"},{id:2,hp:5,power:.3,region:"kanto",zone:"Drive",drive:"burn-drive",burst:"ember"},{id:105,boss:1,hp:3.9,power:.8,region:"kanto",zone:"World Boss",wb:true,burst:"aeroblast"}],' +
+    'le=[],MZ=[{id:701,base:2,hp:7,power:.5,region:"kalos",zone:"Mega Raid",mega:true,burst:"ember"}];' +
+    'return{ZONES:W,ROAM_ZONES:le,MEGA_ZONES:MZ}' +
+    '}(),a.LegendZones={ZONES:W,ROAM_ZONES:le,MEGA_ZONES:MZ};',
 ].join('\n');
 
 const zhSource = [
   '(window.I18N_DATA=window.I18N_DATA||{})["zh-Hans"]={',
   'pokemon:{1:["迷你一","种子宝可梦",""],2:["迷你二","火焰宝可梦",""],3:["迷你三","传说宝可梦",""],4:["迷你四","变身宝可梦",""]},',
-  'moves:{tackle:"撞击",growl:"叫声",ember:"火花",flamethrower:"喷射火焰","thunder-wave":"电磁波",hypnosis:"催眠术","poison-sting":"毒针","dragon-breath":"龙息","mini-form-move":"迷你形态光炮","double-kick":"二连踢","seismic-toss":"地球上投","self-destruct":"大自爆","hyper-beam":"破坏光线",aeroblast:"气旋攻击",inferno:"炼狱"},',
+  'moves:{tackle:"撞击",growl:"叫声",ember:"火花",flamethrower:"喷射火焰","thunder-wave":"电磁波",hypnosis:"催眠术","poison-sting":"毒针","dragon-breath":"龙息","mini-form-move":"迷你形态光炮","double-kick":"二连踢","seismic-toss":"地球上投","self-destruct":"大自爆","hyper-beam":"破坏光线",aeroblast:"气旋攻击",judgment:"制裁光砾",inferno:"炼狱"},',
   'items:{}',
   '};',
-  '(window.I18N=window.I18N||{})["zh-Hans"]={"Forme Test":"测试形态","Méga-{name}":"超级{name}","Méga-{name} {xy}":"超级{name}{xy}","Primo-{name}":"原始{name}"};',
+  '(window.I18N=window.I18N||{})["zh-Hans"]={"Forme Test":"测试形态","Plaque Feu":"火之石板","Méga-{name}":"超级{name}","Méga-{name} {xy}":"超级{name}{xy}","Primo-{name}":"原始{name}"};',
 ].join('\n');
 
 const enSource = [
   '(window.I18N_DATA=window.I18N_DATA||{}).en={',
   'pokemon:{1:["Mini One","Seed Pokémon",""],2:["Mini Two","Flame Pokémon",""],3:["Mini Three","Legendary Pokémon",""],4:["Mini Four","Transform Pokémon",""]},',
-  'moves:{tackle:"Tackle",growl:"Growl",ember:"Ember",flamethrower:"Flamethrower","thunder-wave":"Thunder Wave",hypnosis:"Hypnosis","poison-sting":"Poison Sting","dragon-breath":"Dragon Breath","mini-form-move":"Mini Form Blast","double-kick":"Double Kick","seismic-toss":"Seismic Toss","self-destruct":"Self-Destruct","hyper-beam":"Hyper Beam",aeroblast:"Aeroblast",inferno:"Inferno"},',
+  'moves:{tackle:"Tackle",growl:"Growl",ember:"Ember",flamethrower:"Flamethrower","thunder-wave":"Thunder Wave",hypnosis:"Hypnosis","poison-sting":"Poison Sting","dragon-breath":"Dragon Breath","mini-form-move":"Mini Form Blast","double-kick":"Double Kick","seismic-toss":"Seismic Toss","self-destruct":"Self-Destruct","hyper-beam":"Hyper Beam",aeroblast:"Aeroblast",judgment:"Judgment",inferno:"Inferno"},',
   'items:{}',
   '};',
-  '(window.I18N=window.I18N||{}).en={"Forme Test":"Test Form","Méga-{name}":"Mega {name}","Méga-{name} {xy}":"Mega {name} {xy}","Primo-{name}":"Primal {name}"};',
+  '(window.I18N=window.I18N||{}).en={"Forme Test":"Test Form","Plaque Feu":"Fire Plate","Méga-{name}":"Mega {name}","Méga-{name} {xy}":"Mega {name} {xy}","Primo-{name}":"Primal {name}"};',
 ].join('\n');
 
 module.exports = { clientSource, zhSource, enSource };

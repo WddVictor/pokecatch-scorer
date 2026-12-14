@@ -15,16 +15,41 @@ const buildBosses = (clientSource) => extractBosses({
   constants: extracted.constants,
 });
 
-test('extracts elite bosses, skips noElite and drive zones, and resolves moves and HP', () => {
+test('extracts elite bosses from ZONES and MEGA_ZONES, skips noElite/drive/wb zones, and resolves moves and HP', () => {
   const bosses = buildBosses(fixture.clientSource);
-  assert.deepEqual(bosses, [{
-    id: 3,
-    pokemonId: 3,
-    region: 'kanto',
-    hpMult: 10,
-    counterMoveId: 'ember',
-    burstMoveId: 'aeroblast',
-  }]);
+  assert.deepEqual(bosses, [
+    {
+      id: 3,
+      pokemonId: 3,
+      region: 'kanto',
+      hpMult: 10,
+      counterMoveId: 'ember',
+      burstMoveId: 'aeroblast',
+    },
+    {
+      id: 701,
+      pokemonId: 701,
+      region: 'kalos',
+      hpMult: 8.75,
+      counterMoveId: null,
+      burstMoveId: 'ember',
+    },
+  ]);
+});
+
+test('includes Mega Raid MEGA_ZONES because they use elite-5 knobs', () => {
+  const bosses = buildBosses(fixture.clientSource);
+  const mega = bosses.find((boss) => boss.id === 701);
+  assert.ok(mega);
+  assert.equal(mega.pokemonId, 701);
+  assert.equal(mega.region, 'kalos');
+  assert.equal(mega.hpMult, 8.75);
+  assert.equal(mega.burstMoveId, 'ember');
+});
+
+test('excludes wb world-boss zones from elite bosses', () => {
+  const bosses = buildBosses(fixture.clientSource);
+  assert.ok(!bosses.some((boss) => boss.id === 105 || boss.pokemonId === 1));
 });
 
 test('defaults missing counter and burst move IDs to null', () => {
