@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { extractPokemon } = require('../lib/extract-pokemon.cjs');
+const { createGameData } = require('../lib/game-data.cjs');
+const { validateGameData } = require('../lib/validate.cjs');
 const {
   extractBiomes,
   extractChasm,
@@ -144,6 +146,10 @@ test('extracts heal-delimited chasm segments with wild/trainer stage odds and cl
   assert.deepEqual(chasm.firstNames, { zh: '11号道路', en: 'Route 11' });
   assert.equal(chasm.power, 0.99);
   assert.equal(chasm.segments.length, 3);
+  assert.equal(chasm.segmentCounts.length, chasm.segments.length);
+  [2.5, 1, 2].forEach((count, index) => {
+    approx(chasm.segmentCounts[index], count);
+  });
 
   for (const segment of chasm.segments) {
     assert.ok(segment.length > 0);
@@ -170,6 +176,25 @@ test('extracts heal-delimited chasm segments with wild/trainer stage odds and cl
     { pokemonId: 2, level: 98 },
     { pokemonId: 1, level: 100 },
   ]);
+});
+
+test('validates chasm segmentCounts length against segments', () => {
+  const data = createGameData({ ...fixture, now: '2026-12-14T00:00:00.000Z' });
+  assert.deepEqual(validateGameData(data), { warnings: [] });
+
+  const mismatch = structuredClone(data);
+  mismatch.chasm.segmentCounts.pop();
+  assert.throws(
+    () => validateGameData(mismatch),
+    /segmentCounts/i,
+  );
+
+  const missing = structuredClone(data);
+  delete missing.chasm.segmentCounts;
+  assert.throws(
+    () => validateGameData(missing),
+    /segmentCounts/i,
+  );
 });
 
 test('fails loudly when the final Unova chasm chapter is missing or changed', () => {
@@ -270,6 +295,9 @@ test(
     assert.ok(league.length > 20);
     assert.equal(regions.length, 6);
     assert.ok(chasm.segments.length >= 4);
+    assert.equal(chasm.segmentCounts.length, chasm.segments.length);
+    assert.ok(chasm.segmentCounts.every((count) => Number.isFinite(count) && count > 0));
+    assert.ok(chasm.segmentCounts.reduce((sum, count) => sum + count, 0) > chasm.segments.length);
     assert.ok(chasm.bossTeam.some((entry) => entry.level === 100));
     assert.ok(chasm.bossTeam.every((entry) => pokemonIds.has(entry.pokemonId)));
   },
