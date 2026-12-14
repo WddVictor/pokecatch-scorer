@@ -1,0 +1,295 @@
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.PokeCatchScorerState = factory();
+  }
+})(typeof window !== 'undefined' ? window : globalThis, function () {
+  'use strict';
+
+  const MODES = ['bosses', 'biomes', 'tower', 'league', 'chasm'];
+  const DEFAULT_FIELDS = ['bosses', 'biomes', 'tower'];
+  const TABS = ['overall', ...MODES];
+  const RARITIES = ['common', 'uncommon', 'rare', 'legendary'];
+  const TYPES = [
+    'normal',
+    'fire',
+    'water',
+    'electric',
+    'grass',
+    'ice',
+    'fighting',
+    'poison',
+    'ground',
+    'flying',
+    'psychic',
+    'bug',
+    'rock',
+    'ghost',
+    'dragon',
+    'dark',
+    'steel',
+    'fairy',
+  ];
+
+  const HTML_ESCAPES = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  };
+
+  function splitList(value) {
+    if (Array.isArray(value)) {
+      const parts = [];
+      for (const item of value) {
+        if (typeof item === 'string') {
+          parts.push(...item.split(','));
+        } else if (item != null) {
+          parts.push(item);
+        }
+      }
+      return parts;
+    }
+    if (typeof value === 'string') return value.split(',');
+    return [];
+  }
+
+  function normalizeList(value, allowed, options = {}) {
+    const { lowercase = false, canonicalOrder = false, fallback = null } = options;
+    const allowedSet = new Set(allowed);
+    const seen = new Set();
+    const result = [];
+
+    for (const raw of splitList(value)) {
+      if (raw == null) continue;
+      let item = String(raw).trim();
+      if (!item) continue;
+      if (lowercase) item = item.toLowerCase();
+      if (!allowedSet.has(item) || seen.has(item)) continue;
+      seen.add(item);
+      result.push(item);
+    }
+
+    if (canonicalOrder && result.length > 1) {
+      const order = new Map(allowed.map((item, index) => [item, index]));
+      result.sort((left, right) => order.get(left) - order.get(right));
+    }
+
+    if (result.length === 0 && Array.isArray(fallback)) return fallback.slice();
+    return result;
+  }
+
+  function selectedValues(value) {
+    const result = [];
+    for (const raw of splitList(value)) {
+      if (raw == null) continue;
+      const item = String(raw).trim();
+      if (item) result.push(item);
+    }
+    return result;
+  }
+
+  function sameList(left, right) {
+    return left.length === right.length
+      && left.every((value, index) => value === right[index]);
+  }
+
+  function parseHash(hash, regions) {
+    const source = hash == null ? '' : String(hash);
+    const params = new URLSearchParams(source.replace(/^[#?]/, ''));
+    const rawTab = params.get('tab');
+    const tab = TABS.includes(rawTab) ? rawTab : 'overall';
+
+    const rawRegion = params.get('region') ?? '';
+    let region = rawRegion;
+    if (Array.isArray(regions)) {
+      const allowedRegions = new Set();
+      for (const entry of regions) {
+        if (typeof entry === 'string') {
+          allowedRegions.add(entry);
+        } else if (entry && typeof entry.key === 'string') {
+          allowedRegions.add(entry.key);
+        }
+      }
+      region = allowedRegions.has(rawRegion) ? rawRegion : '';
+    }
+
+    const rarity = normalizeList(params.getAll('rarity').join(','), RARITIES);
+    const types = normalizeList(params.getAll('types').join(','), TYPES, {
+      lowercase: true,
+    });
+    const fields = normalizeList(params.getAll('fields').join(','), MODES, {
+      canonicalOrder: true,
+      fallback: DEFAULT_FIELDS,
+    });
+
+    return {
+      tab,
+      region,
+      rarity,
+      types,
+      q: params.get('q') ?? '',
+      fields,
+    };
+  }
+
+  function serializeHash(state) {
+    const source = state && typeof state === 'object' ? state : {};
+    const tab = TABS.includes(source.tab) ? source.tab : 'overall';
+    const rarity = normalizeList(source.rarity, RARITIES);
+    const types = normalizeList(source.types, TYPES, { lowercase: true });
+    const fields = normalizeList(source.fields, MODES, {
+      canonicalOrder: true,
+      fallback: DEFAULT_FIELDS,
+    });
+    const region = source.region == null ? '' : String(source.region);
+    const q = source.q == null ? '' : String(source.q);
+    const params = new URLSearchParams();
+
+    params.set('tab', tab);
+    if ((tab === 'bosses' || tab === 'league') && region) {
+      params.set('region', region);
+    }
+    if (rarity.length > 0) params.set('rarity', rarity.join(','));
+    if (types.length > 0) params.set('types', types.join(','));
+    if (q) params.set('q', q);
+    if (tab === 'overall' && !sameList(fields, DEFAULT_FIELDS)) {
+      params.set('fields', fields.join(','));
+    }
+
+    return params.toString().replace(/%2C/gi, ',');
+  }
+
+  function filterIndices(pokemon, state, regionData) {
+    if (!Array.isArray(pokemon)) return [];
+
+    const source = state && typeof state === 'object' ? state : {};
+    const selectedRarities = new Set(selectedValues(source.rarity));
+    const selectedTypes = new Set(
+      selectedValues(source.types).map((type) => type.toLowerCase()),
+    );
+    const needle = source.q == null ? '' : String(source.q).toLowerCase();
+    const indices = [];
+
+    for (let index = 0; index < pokemon.length; index += 1) {
+      const entry = pokemon[index];
+
+      if (selectedRarities.size > 0 && !selectedRarities.has(entry?.rarity)) {
+        continue;
+      }
+
+      if (selectedTypes.size > 0) {
+        const entryTypes = Array.isArray(entry?.types) ? entry.types : [];
+        const matchesType = entryTypes.some((type) => (
+          selectedTypes.has(String(type).trim().toLowerCase())
+        ));
+        if (!matchesType) continue;
+      }
+
+      if (needle) {
+        const zh = String(entry?.names?.zh ?? '').toLowerCase();
+        const en = String(entry?.names?.en ?? '').toLowerCase();
+        const dex = entry?.dex == null ? '' : String(entry.dex).toLowerCase();
+        if (!zh.includes(needle) && !en.includes(needle) && !dex.includes(needle)) {
+          continue;
+        }
+      }
+
+      indices.push(index);
+    }
+
+    void regionData;
+    return indices;
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (character) => HTML_ESCAPES[character]);
+  }
+
+  function meanGrades(entries) {
+    const result = { o: [] };
+    if (!Array.isArray(entries) || entries.length === 0) return result;
+
+    for (const key of ['o', 'd', 's']) {
+      const arrays = [];
+      for (const entry of entries) {
+        if (entry && Array.isArray(entry[key])) arrays.push(entry[key]);
+      }
+      if (arrays.length === 0) continue;
+
+      const width = arrays.reduce((max, values) => Math.max(max, values.length), 0);
+      const means = new Array(width);
+      for (let index = 0; index < width; index += 1) {
+        let sum = 0;
+        let count = 0;
+        for (const values of arrays) {
+          const value = values[index];
+          if (typeof value === 'number' && Number.isFinite(value)) {
+            sum += value;
+            count += 1;
+          }
+        }
+        means[index] = count > 0 ? sum / count : 0;
+      }
+      result[key] = means;
+    }
+
+    return result;
+  }
+
+  function scoreFromGrades(grades, index) {
+    if (!grades || typeof grades !== 'object' || index == null) return undefined;
+
+    let sum = 0;
+    let count = 0;
+    for (const key of ['o', 'd', 's']) {
+      const values = grades[key];
+      if (!Array.isArray(values)) continue;
+      const value = values[index];
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        sum += value;
+        count += 1;
+      }
+    }
+
+    return count > 0 ? sum / count : undefined;
+  }
+
+  function modeScore(mode, index) {
+    return scoreFromGrades(mode, index);
+  }
+
+  function overallScore(modes, fields, index) {
+    if (!modes || typeof modes !== 'object') return undefined;
+
+    const selected = normalizeList(fields, MODES, { canonicalOrder: true });
+    let sum = 0;
+    let count = 0;
+    for (const field of selected) {
+      const score = modeScore(modes[field], index);
+      if (score === undefined) continue;
+      sum += score;
+      count += 1;
+    }
+
+    return count > 0 ? sum / count : undefined;
+  }
+
+  return {
+    MODES,
+    DEFAULT_FIELDS,
+    TABS,
+    RARITIES,
+    TYPES,
+    parseHash,
+    serializeHash,
+    filterIndices,
+    escapeHtml,
+    meanGrades,
+    scoreFromGrades,
+    modeScore,
+    overallScore,
+  };
+});

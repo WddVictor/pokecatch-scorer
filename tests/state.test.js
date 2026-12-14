@@ -1,0 +1,426 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const {
+  MODES,
+  DEFAULT_FIELDS,
+  TABS,
+  RARITIES,
+  TYPES,
+  parseHash,
+  serializeHash,
+  filterIndices,
+  escapeHtml,
+  meanGrades,
+  scoreFromGrades,
+  modeScore,
+  overallScore,
+} = require('../docs/state.js');
+
+const REGIONS = [
+  { key: 'kanto', names: { zh: '关都', en: 'Kanto' } },
+  { key: 'johto', names: { zh: '城都', en: 'Johto' } },
+];
+
+const POKEMON = [
+  {
+    id: 1,
+    dex: 1,
+    names: { zh: '妙蛙种子', en: 'Bulbasaur' },
+    types: ['grass', 'poison'],
+    rarity: 'rare',
+    region: 'kanto',
+  },
+  {
+    id: 6,
+    dex: 6,
+    names: { zh: '喷火龙', en: 'Charizard' },
+    types: ['fire', 'flying'],
+    rarity: 'rare',
+    region: 'kanto',
+  },
+  {
+    id: 25,
+    dex: 25,
+    names: { zh: '皮卡丘', en: 'Pikachu' },
+    types: ['electric'],
+    rarity: 'uncommon',
+    region: 'kanto',
+  },
+  {
+    id: 150,
+    dex: 150,
+    names: { zh: '超梦', en: 'Mewtwo' },
+    types: ['psychic'],
+    rarity: 'legendary',
+    region: 'kanto',
+  },
+  {
+    id: 250,
+    dex: 250,
+    names: { zh: '凤王', en: 'Ho-Oh' },
+    types: ['fire', 'flying'],
+    rarity: 'legendary',
+    region: 'johto',
+  },
+];
+
+function makeState(overrides = {}) {
+  return {
+    tab: 'overall',
+    region: '',
+    rarity: [],
+    types: [],
+    q: '',
+    fields: ['bosses', 'biomes', 'tower'],
+    ...overrides,
+  };
+}
+
+test('exports the canonical modes, tabs, rarities, and types', () => {
+  assert.deepEqual(MODES, ['bosses', 'biomes', 'tower', 'league', 'chasm']);
+  assert.deepEqual(DEFAULT_FIELDS, ['bosses', 'biomes', 'tower']);
+  assert.deepEqual(TABS, ['overall', 'bosses', 'biomes', 'tower', 'league', 'chasm']);
+  assert.deepEqual(RARITIES, ['common', 'uncommon', 'rare', 'legendary']);
+  assert.deepEqual(TYPES, [
+    'normal',
+    'fire',
+    'water',
+    'electric',
+    'grass',
+    'ice',
+    'fighting',
+    'poison',
+    'ground',
+    'flying',
+    'psychic',
+    'bug',
+    'rock',
+    'ghost',
+    'dragon',
+    'dark',
+    'steel',
+    'fairy',
+  ]);
+});
+
+test('browser build exposes PokeCatchScorerState on window without DOM access', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'docs', 'state.js'), 'utf8');
+  const window = {};
+
+  vm.runInNewContext(source, { window });
+
+  assert.equal(typeof window.PokeCatchScorerState, 'object');
+  assert.equal(typeof window.PokeCatchScorerState.parseHash, 'function');
+  assert.equal(window.PokeCatchScorerState.DEFAULT_FIELDS.join(','), 'bosses,biomes,tower');
+  assert.equal(window.PokeCatchScorerState.escapeHtml('<a>'), '&lt;a&gt;');
+});
+
+test('parseHash parses the reference Overall share link', () => {
+  assert.deepEqual(
+    parseHash(
+      '#tab=overall&rarity=legendary,rare&types=Ice&fields=bosses,biomes,tower,league,chasm',
+    ),
+    {
+      tab: 'overall',
+      region: '',
+      rarity: ['legendary', 'rare'],
+      types: ['ice'],
+      q: '',
+      fields: ['bosses', 'biomes', 'tower', 'league', 'chasm'],
+    },
+  );
+});
+
+test('parseHash defaults missing values and ignores invalid filter entries', () => {
+  assert.deepEqual(parseHash(''), {
+    tab: 'overall',
+    region: '',
+    rarity: [],
+    types: [],
+    q: '',
+    fields: ['bosses', 'biomes', 'tower'],
+  });
+
+  assert.deepEqual(
+    parseHash(
+      'tab=unknown&rarity=mythic,rare,rare,&types=Dragon,ICE,dragon,&q=Bulba&fields=nope,tower,bosses,tower',
+    ),
+    {
+      tab: 'overall',
+      region: '',
+      rarity: ['rare'],
+      types: ['dragon', 'ice'],
+      q: 'Bulba',
+      fields: ['bosses', 'tower'],
+    },
+  );
+
+  assert.equal(parseHash('tab=tower&types=Ice').tab, 'tower');
+  assert.deepEqual(parseHash('tab=tower&types=Ice').types, ['ice']);
+  assert.deepEqual(parseHash('#fields=bogus,').fields, ['bosses', 'biomes', 'tower']);
+  assert.deepEqual(parseHash('#fields=').fields, ['bosses', 'biomes', 'tower']);
+});
+
+test('parseHash validates region only when a region list is provided', () => {
+  assert.equal(parseHash('#tab=bosses&region=johto').region, 'johto');
+  assert.equal(parseHash('#tab=bosses&region=johto', ['kanto', 'johto']).region, 'johto');
+  assert.equal(parseHash('#tab=bosses&region=johto', REGIONS).region, 'johto');
+  assert.equal(parseHash('#tab=bosses&region=kalos', REGIONS).region, '');
+  assert.equal(parseHash('#tab=bosses', REGIONS).region, '');
+});
+
+test('parseHash returns fresh default field arrays', () => {
+  const parsed = parseHash('');
+
+  parsed.fields.push('league');
+
+  assert.deepEqual(parseHash('').fields, ['bosses', 'biomes', 'tower']);
+});
+
+test('serializeHash emits exactly tab=overall for the default state', () => {
+  assert.equal(serializeHash(makeState()), 'tab=overall');
+  assert.equal(serializeHash({}), 'tab=overall');
+  assert.equal(serializeHash(), 'tab=overall');
+});
+
+test('serializeHash keeps commas unescaped and round-trips Overall filters', () => {
+  const state = makeState({
+    rarity: ['legendary', 'rare'],
+    types: ['ice'],
+    q: 'pika 25',
+    fields: ['bosses', 'biomes', 'tower', 'league', 'chasm'],
+  });
+  const hash = serializeHash(state);
+
+  assert.ok(hash.startsWith('tab=overall&'));
+  assert.ok(hash.includes('rarity=legendary,rare'));
+  assert.ok(!hash.includes('%2C'));
+  assert.deepEqual(parseHash(`#${hash}`), state);
+
+  assert.equal(
+    serializeHash(makeState({
+      rarity: ['legendary', 'rare'],
+      types: ['ice'],
+      fields: ['bosses', 'biomes', 'tower', 'league', 'chasm'],
+    })),
+    'tab=overall&rarity=legendary,rare&types=ice&fields=bosses,biomes,tower,league,chasm',
+  );
+});
+
+test('serializeHash includes region only for Bosses and League', () => {
+  assert.equal(
+    serializeHash(makeState({ tab: 'bosses', region: 'kanto' })),
+    'tab=bosses&region=kanto',
+  );
+  assert.equal(
+    serializeHash(makeState({ tab: 'league', region: 'johto' })),
+    'tab=league&region=johto',
+  );
+  assert.equal(
+    serializeHash(makeState({ tab: 'bosses', region: '' })),
+    'tab=bosses',
+  );
+
+  for (const tab of ['overall', 'biomes', 'tower', 'chasm']) {
+    assert.equal(serializeHash(makeState({ tab, region: 'kanto' })), `tab=${tab}`);
+  }
+});
+
+test('serializeHash round-trips a Bosses URL with every applicable filter', () => {
+  const state = makeState({
+    tab: 'bosses',
+    region: 'kanto',
+    rarity: ['legendary', 'rare'],
+    types: ['ice'],
+    q: 'pika',
+  });
+  const hash = serializeHash(state);
+
+  assert.equal(
+    hash,
+    'tab=bosses&region=kanto&rarity=legendary,rare&types=ice&q=pika',
+  );
+  assert.deepEqual(parseHash(`#${hash}`, REGIONS), state);
+});
+
+test('serializeHash includes fields only for non-default Overall selections', () => {
+  assert.equal(
+    serializeHash(makeState({ fields: ['tower', 'bosses', 'biomes'] })),
+    'tab=overall',
+  );
+  assert.equal(
+    serializeHash(makeState({ fields: ['bosses', 'chasm'] })),
+    'tab=overall&fields=bosses,chasm',
+  );
+  assert.equal(
+    serializeHash(makeState({ tab: 'tower', fields: ['bosses', 'chasm'] })),
+    'tab=tower',
+  );
+  assert.equal(
+    serializeHash(makeState({ fields: ['bogus'] })),
+    'tab=overall',
+  );
+});
+
+test('serializeHash normalizes filters without mutating the state', () => {
+  const state = makeState({
+    tab: 'bosses',
+    rarity: ['rare', 'bogus', 'rare', 'legendary'],
+    types: ['Ice', 'ICE', 'fire'],
+    q: 'x',
+    fields: ['chasm'],
+  });
+  const snapshot = JSON.parse(JSON.stringify(state));
+
+  assert.equal(
+    serializeHash(state),
+    'tab=bosses&rarity=rare,legendary&types=ice,fire&q=x',
+  );
+  assert.deepEqual(state, snapshot);
+});
+
+test('filterIndices returns every index for empty filters', () => {
+  assert.deepEqual(filterIndices(POKEMON, makeState()), [0, 1, 2, 3, 4]);
+});
+
+test('filterIndices intersects rarity and type selections', () => {
+  assert.deepEqual(
+    filterIndices(POKEMON, makeState({ rarity: ['legendary', 'rare'] })),
+    [0, 1, 3, 4],
+  );
+  assert.deepEqual(
+    filterIndices(POKEMON, makeState({ types: ['fire'] })),
+    [1, 4],
+  );
+  assert.deepEqual(
+    filterIndices(POKEMON, makeState({ rarity: ['legendary'], types: ['fire', 'psychic'] })),
+    [3, 4],
+  );
+  assert.deepEqual(
+    filterIndices(POKEMON, makeState({ rarity: ['uncommon'], types: ['fire'] })),
+    [],
+  );
+});
+
+test('filterIndices matches case-insensitive names and dex numbers', () => {
+  assert.deepEqual(filterIndices(POKEMON, makeState({ q: '皮卡' })), [2]);
+  assert.deepEqual(filterIndices(POKEMON, makeState({ q: 'CHARIZ' })), [1]);
+  assert.deepEqual(filterIndices(POKEMON, makeState({ q: 'ho-oh' })), [4]);
+  assert.deepEqual(filterIndices(POKEMON, makeState({ q: '150' })), [3]);
+});
+
+test('filterIndices ignores region, handles type case, and does not mutate inputs', () => {
+  const state = makeState({ region: 'kanto', rarity: ['legendary'], types: ['FIRE'] });
+  const regionData = { grades: { o: [100, 200], d: [50, 60] } };
+  const pokemonSnapshot = JSON.parse(JSON.stringify(POKEMON));
+  const stateSnapshot = JSON.parse(JSON.stringify(state));
+  const regionSnapshot = JSON.parse(JSON.stringify(regionData));
+
+  assert.deepEqual(filterIndices(POKEMON, state, regionData), [4]);
+  assert.deepEqual(POKEMON, pokemonSnapshot);
+  assert.deepEqual(state, stateSnapshot);
+  assert.deepEqual(regionData, regionSnapshot);
+});
+
+test('escapeHtml escapes ampersands, brackets, quotes, and apostrophes', () => {
+  assert.equal(escapeHtml('<a href="x">&'), '&lt;a href=&quot;x&quot;&gt;&amp;');
+  assert.equal(
+    escapeHtml('Tom & Jerry\'s <tag attr="x">'),
+    'Tom &amp; Jerry&#39;s &lt;tag attr=&quot;x&quot;&gt;',
+  );
+  assert.equal(escapeHtml("'"), '&#39;');
+});
+
+test('meanGrades averages each present component across entries', () => {
+  const entries = [
+    { o: [100, 50], d: [80, 60], s: [40, 20] },
+    { o: [200, 100], d: [40, 80], s: [20, 60] },
+  ];
+
+  assert.deepEqual(meanGrades(entries), {
+    o: [150, 75],
+    d: [60, 70],
+    s: [30, 40],
+  });
+  assert.deepEqual(meanGrades([]), { o: [] });
+  assert.deepEqual(meanGrades([{ o: [100] }]), { o: [100] });
+  assert.deepEqual(
+    meanGrades([{ o: [10, 20], d: [30, 40] }, { o: [30, 40] }]),
+    { o: [20, 30], d: [30, 40] },
+  );
+  assert.deepEqual(
+    meanGrades([{ o: [10, 20] }, { o: [30] }]),
+    { o: [20, 20] },
+  );
+});
+
+test('meanGrades does not mutate its entries', () => {
+  const entries = [{ o: [100, 200], d: [50, 60] }, { o: [300, 400] }];
+  const snapshot = JSON.parse(JSON.stringify(entries));
+
+  meanGrades(entries);
+
+  assert.deepEqual(entries, snapshot);
+});
+
+test('scoreFromGrades averages finite components and returns undefined when none exist', () => {
+  assert.equal(scoreFromGrades({ o: [100, 50], d: [80, 0], s: [60, 100] }, 0), 80);
+  assert.equal(scoreFromGrades({ o: [100, 50], d: [80, 0], s: [60, 100] }, 1), 50);
+  assert.equal(scoreFromGrades({ o: [100], d: [50] }, 0), 75);
+  assert.equal(scoreFromGrades({ o: [0], d: [100] }, 0), 50);
+  assert.equal(scoreFromGrades({ o: [0] }, 0), 0);
+  assert.equal(scoreFromGrades({ o: [100] }, 1), undefined);
+  assert.equal(scoreFromGrades({ o: [undefined], d: [NaN], s: [Infinity] }, 0), undefined);
+  assert.equal(scoreFromGrades({}, 0), undefined);
+  assert.equal(scoreFromGrades(null, 0), undefined);
+});
+
+test('modeScore averages the available grades for a mode at one index', () => {
+  assert.equal(modeScore({ o: [100], d: [50], s: [150] }, 0), 100);
+  assert.equal(modeScore({ o: [100] }, 0), 100);
+  assert.equal(modeScore({ o: [undefined] }, 0), undefined);
+});
+
+test('overallScore averages only selected modes with available scores', () => {
+  const modes = {
+    bosses: { o: [60] },
+    biomes: { o: [100] },
+    tower: { o: [80] },
+    league: { o: [200] },
+    chasm: { o: [200] },
+  };
+  const snapshot = JSON.parse(JSON.stringify(modes));
+
+  assert.equal(overallScore(modes, ['bosses', 'tower'], 0), 70);
+  assert.equal(overallScore(modes, ['bosses', 'biomes', 'tower'], 0), 80);
+  assert.equal(overallScore(modes, ['tower', 'bosses', 'tower'], 0), 70);
+  assert.equal(overallScore(modes, ['unknown'], 0), undefined);
+  assert.equal(overallScore({}, ['bosses'], 0), undefined);
+  assert.deepEqual(modes, snapshot);
+});
+
+test('overallScore ignores missing or undefined selected mode scores', () => {
+  assert.equal(
+    overallScore({ bosses: { o: [100] }, tower: { o: [undefined] } }, ['bosses', 'tower'], 0),
+    100,
+  );
+  assert.equal(
+    overallScore({ bosses: { o: [100] }, tower: {} }, ['bosses', 'tower'], 0),
+    100,
+  );
+  assert.equal(
+    overallScore(
+      { bosses: { o: [undefined] }, tower: { d: [NaN] } },
+      ['bosses', 'tower'],
+      0,
+    ),
+    undefined,
+  );
+  assert.equal(overallScore({ league: { o: [200] } }, ['bosses'], 0), undefined);
+});
