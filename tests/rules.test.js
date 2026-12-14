@@ -192,7 +192,7 @@ test('damage includes STAB, type effectiveness, accuracy, and the +2 term', () =
   );
 });
 
-test('bestAttack picks the highest expected damage and returns null when immune', () => {
+test('bestAttack picks the highest expected damage and returns {move:null, dealt:0} when immune', () => {
   const attacker = makeMon({ moves: ['tackle', 'tri-attack'] });
   const defender = makeMon({ types: ['water'] });
   const best = rules.bestAttack(attacker, defender, {
@@ -204,10 +204,13 @@ test('bestAttack picks the highest expected damage and returns null when immune'
 
   const ghost = makeMon({ types: ['ghost'] });
   const normals = makeMon({ moves: ['tackle'] });
-  assert.deepEqual(rules.bestAttack(normals, ghost, {
+  const immune = rules.bestAttack(normals, ghost, {
     attackerCandidate: false,
     defenderCandidate: false,
-  }), { move: null, dealt: 0 });
+  });
+  assert.equal(immune.move, null);
+  assert.equal(immune.dealt, 0);
+  assert.deepEqual(immune, { move: null, dealt: 0 });
 });
 
 test('statusChance handles immunity, repeated-status resistance, and Tri Attack', () => {
@@ -273,8 +276,10 @@ test('roundsToKo applies the round cap, status DOT, status-move turns, and confu
   assert.equal(rules.roundsToKo(0.25, () => [0.5, 0, 0]), 8);
   assert.equal(rules.roundsToKo(0.2, () => [0, 1, 0]), 4);
 
-  const confusionRates = (held, confused) => (confused ? [0.5, 0, 0] : [0, 0, 1]);
-  assert.equal(rules.roundsToKo(0.25, confusionRates), 7);
+  const partialConfusionRates = (held, confused) => (confused ? [0.5, 0, 0] : [0, 0, 1]);
+  assert.equal(rules.roundsToKo(0.25, partialConfusionRates), 7);
+  const confusionRates = (held, confused) => (confused ? [1, 0, 0] : [0, 0, 1]);
+  assert.equal(rules.roundsToKo(0.25, confusionRates), 17);
 });
 
 test('statusTaken reports HP damage, damage status, and lost turns for each status', () => {
@@ -320,14 +325,15 @@ test('statusTaken reports HP damage, damage status, and lost turns for each stat
   assert.ok(Math.abs(combined.status - 56.38235294117647) < 1e-9);
 });
 
-test('hitsToKo is deterministic, monotone, seeded, and capped at 40 hits', () => {
+test('hitsToKo is deterministic, monotone, capped at 40 hits, and infinite for zero damage', () => {
   const first = rules.hitsToKo(0.5);
   assert.equal(rules.hitsToKo(0.5), first);
   assert.equal(createRules(mini).hitsToKo(0.5), first);
   assert.ok(first > 1 && first < 5);
   assert.ok(rules.hitsToKo(0.6) <= first);
   assert.equal(rules.hitsToKo(2), 1);
-  assert.equal(rules.hitsToKo(0), 40);
+  assert.equal(rules.hitsToKo(0), Infinity);
+  assert.equal(rules.hitsToKo(-1), Infinity);
 });
 
 test('chapterTime computes per-opponent actions and HP cost with speed ordering', () => {
@@ -356,7 +362,7 @@ test('chapterTime computes per-opponent actions and HP cost with speed ordering'
   assert.ok(doubled[0][1] > slowResult[0][1] * 1.8);
 });
 
-test('chapterTime marks a losing carry as costing full HP', () => {
+test('chapterTime reports over-100% HP cost when the carry cannot win', () => {
   const fragile = makeMon({
     types: ['fire'],
     stats: { hp: 10, atk: 10, def: 10, spa: 10, spd: 10, spe: 10 },
@@ -368,8 +374,39 @@ test('chapterTime marks a losing carry as costing full HP', () => {
     moves: ['tackle'],
   });
   const result = rules.chapterTime(fragile, [brute], { foeDamage: 1, resist: 1 });
-  assert.equal(result[0][1], 1);
-  assert.ok(result[0][0] >= 1);
+  assert.equal(result[0][0], 80);
+  assert.ok(result[0][1] > 1);
+});
+
+test('chapterTime caps a mutually unbreakable matchup at 200 rounds', () => {
+  const carry = makeMon({ types: ['ghost'], moves: ['tackle'] });
+  const foe = makeMon({ types: ['ghost'], moves: ['tackle'] });
+  const [actions, hpShare] = rules.chapterTime(carry, [foe], {
+    foeDamage: 1,
+    resist: 1,
+  })[0];
+
+  assert.equal(actions, 399);
+  assert.ok(Math.abs(hpShare - 199 / 1713) < 1e-12);
+});
+
+test('chapterTime follows the ruled turns and HP-cost formula without opponent lost scaling', () => {
+  const carry = makeMon({
+    types: ['fire'],
+    moves: ['tackle', 'para-move'],
+  });
+  const foe = makeMon({
+    types: ['water'],
+    stats: { hp: 5000, atk: 100, def: 500, spa: 100, spd: 100, spe: 300 },
+    moves: ['tackle'],
+  });
+  const [actions, hpShare] = rules.chapterTime(carry, [foe], {
+    foeDamage: 1,
+    resist: 1,
+  })[0];
+
+  assert.ok(Math.abs(actions - 114.28571428571429) < 1e-9);
+  assert.ok(Math.abs(hpShare - 0.6244165324640731) < 1e-9);
 });
 
 test('chapterDeaths carries HP inside stretches, heals, and resets after death', () => {
