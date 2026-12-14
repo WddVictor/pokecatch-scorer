@@ -211,6 +211,21 @@ test('interpolates Tower rank points, splits ranks, and extrapolates the last se
   approx(towerStatMult(200, TOWER), (1.15 ** 5) * 1.4);
 });
 
+test('uses a non-default tower overPt for overshoot scaling and scores', () => {
+  const defaults = buildGameData();
+  const custom = {
+    ...defaults,
+    tower: { ...TOWER, overPt: 0.25 },
+    constants: { ...CONSTANTS, tower: { OVER_PT: 0.1 } },
+  };
+
+  approx(towerStatMult(170, custom.tower), (1.15 ** 5) * 1.25);
+
+  const baseResult = scoreTower(defaults, createRules(defaults), { floor: 170 });
+  const customResult = scoreTower(custom, createRules(custom), { floor: 170 });
+  assert.notDeepEqual(customResult.x, baseResult.x);
+});
+
 test('scores weighted Tower pools, normalizes all three grades, and exposes top-three tuples', () => {
   const gameData = buildGameData();
   const rules = createRules(gameData);

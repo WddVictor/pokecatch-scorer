@@ -60,8 +60,23 @@ const unovaSpecies = [
   worldPokemon(509, ['normal'], 400, { captureRate: 120 }),
 ];
 
-const worldSpecies = [...sinnohSpecies, ...unovaSpecies];
-const worldPokedexSource = worldSpecies.map((entry) => JSON.stringify(entry)).join(',');
+const familySpecies = [
+  worldPokemon(132, ['normal'], 288, { learn: [[1, 'growl']] }),
+  worldPokemon(137, ['normal'], 300),
+  worldPokemon(201, ['psychic'], 336, { name: 'Mini Unown' }),
+  worldPokemon(233, ['normal'], 300),
+  worldPokemon(474, ['normal'], 300),
+];
+const worldSpecies = [...familySpecies, ...sinnohSpecies, ...unovaSpecies];
+const runtimeUnownForms = Array.from({ length: 27 }, (_, index) => ({
+  ...familySpecies[2],
+  id: 20101 + index,
+  num: 201,
+  name: `Mini Unown ${String.fromCharCode(66 + index)}`,
+}));
+const worldPokedexSource = [...worldSpecies, ...runtimeUnownForms]
+  .map((entry) => JSON.stringify(entry))
+  .join(',');
 const worldZhPokemon = worldSpecies
   .map((entry) => `${entry.id}:["迷你${entry.id}","迷你宝可梦",""]`)
   .join(',');
@@ -129,7 +144,7 @@ const clientSource = [
     '{id:4,name:"Mini Quatre",key:"mini-four",types:["normal"],stats:{hp:48,atk:48,def:48,spa:48,spd:48,spe:48},captureRate:255,legendary:false,mythical:false,learn:[[1,"growl"]]},' +
     worldPokedexSource +
     '];',
-  'a.EVOLUTIONS={1:[{to:2,level:16}],501:[{to:502,level:16}],502:[{to:503,level:36}]};',
+  'a.EVOLUTIONS={1:[{to:2,level:16}],137:[{to:233,item:"up-grade"}],501:[{to:502,level:16}],502:[{to:503,level:36}]};',
   'a.MOVES={' +
     'tackle:{name:"Charge",type:"normal",power:40,acc:100,cat:"phys"},' +
     'growl:{name:"Rugissement",type:"normal",power:0,acc:100,cat:"status"},' +
@@ -169,7 +184,7 @@ const clientSource = [
     'fairy:{fire:.5,fighting:2,poison:.5,dragon:2,dark:2,steel:.5}' +
     '};',
   'a.CONFIG={' +
-    'SHINY_STAT_BONUS:.1,SHINY_DEX:{ON:true,MAX:.2,STEPS:10},MAX_LEVEL:100,' +
+    'SHINY_STAT_BONUS:.1,SHINY_DEX:{ON:true,MAX:.2,STEPS:10},MAX_LEVEL:100,TRAINER_ITEM_EVO_LEVEL:40,' +
     'TIER_MIN:{1:1},TIERS:[{key:"common",label:"Commun"},{key:"uncommon",label:"Peu commun"},{key:"rare",label:"Rare"},{key:"legendary",label:"Légendaire"},{key:"unique",label:"Unique"},{key:"mega",label:"Suprême"}],' +
     'TEAM_APART:[[3,[2]]],STAGE_ODDS:[70,25,5],ENEMY_DAMAGE:{wild:1,trainer:1,static:1},' +
     'HP_LEVEL_SCALE:1.5,HP_LEVEL_MAX:2.5,HP_BOOST:1.1,ENEMY_HP_PER_ALLY:.7,' +
@@ -188,12 +203,12 @@ const clientSource = [
     'MOVE_FLOOR_FROM:100,MOVE_GAP_MAX:20,MOVE_STEP:[4,5],MOVE_RECHARGE:["hyper-beam"],MOVE_BLACKLIST:["self-destruct"]' +
     '};',
   'a.FORMS=function(){' +
-    'const c={},i={201:[[1,"ember"],[25,"hypnosis"]]},H=[' +
-    '{id:201,base:2,slug:"mini-two-form",form:"Forme Test",types:["fire","flying"],stats:{hp:75,atk:85,def:70,spa:95,spd:75,spe:90},single:true,moves:["mini-form-move","ember"]},' +
+    'const c={},i={202:[[1,"ember"],[25,"hypnosis"]]},H=[' +
+    '{id:202,base:2,slug:"mini-two-form",form:"Forme Test",types:["fire","flying"],stats:{hp:75,atk:85,def:70,spa:95,spd:75,spe:90},single:true,moves:["mini-form-move","ember"]},' +
     '{id:301,base:3,slug:"mini-three-fire-plate",form:"Plaque Feu",types:["fire"],plate:"fire",moves:["mini-form-move"]}' +
     '];' +
     'for(const j of H){j.evo&&(a.EVOLUTIONS[j.id]=j.evo)}' +
-    'return{LIST:H,ids:H.map(j=>j.id),isForm:j=>j===201,baseOf:j=>j===201?2:j,single:j=>j===201?2:null}' +
+    'return{LIST:H,ids:H.map(j=>j.id),isForm:j=>j===202,baseOf:j=>j===202?2:j,single:j=>j===202?2:null}' +
     '}();',
   'a.KALOS={forms:[],megas:[{base:2,slug:"mini-two-mega",types:["fire","dragon"],stats:{hp:100,atk:120,def:100,spa:130,spd:100,spe:120},id:701,tag:"M",form:"Méga"}]};',
   'a.STORY={' +

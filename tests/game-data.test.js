@@ -52,6 +52,7 @@ test('createGameData exposes every contract key and normalizes moves', () => {
     'legendZone',
     'underground',
     'tower',
+    'trainerItemEvoLevel',
     'stageOdds',
     'gymHpMult',
     'gymDamage',
@@ -116,6 +117,7 @@ test('createGameData exposes every contract key and normalizes moves', () => {
     'size',
     'rankMax',
     'rankStat',
+    'overPt',
     'rankCurve',
     'levelStart',
     'levelStep',
@@ -147,6 +149,8 @@ test('createGameData exposes every contract key and normalizes moves', () => {
     { zh: '水淹', en: 'Flooded' },
   );
   assert.equal(gameData.tower.bossEvery, 10);
+  assert.equal(gameData.tower.overPt, 0.1);
+  assert.equal(gameData.constants.trainerItemEvoLevel, 40);
   assert.equal(gameData.league.find((entry) => entry.leaderKey === 'Olga').names.zh, '科拿');
   assert.ok(gameData.chasm.segments.length >= 2);
   assert.ok(gameData.chasm.bossTeam.some((entry) => entry.level === 100));
@@ -156,6 +160,48 @@ test('createGameData exposes every contract key and normalizes moves', () => {
 test('validateGameData accepts complete fixture data without warnings', () => {
   assert.deepEqual(validateGameData(gameData), { warnings: [] });
   assert.deepEqual(validateGameData(gameData, { strict: true }), { warnings: [] });
+});
+
+test('validateGameData rejects missing or coerced client scoring constants and numeric values', () => {
+  const missingTrainerEvo = structuredClone(gameData);
+  delete missingTrainerEvo.constants.trainerItemEvoLevel;
+  assert.throws(
+    () => validateGameData(missingTrainerEvo),
+    /Missing constants\.trainerItemEvoLevel/,
+  );
+
+  const missingOverPt = structuredClone(gameData);
+  delete missingOverPt.tower.overPt;
+  assert.throws(
+    () => validateGameData(missingOverPt),
+    /Missing tower\.overPt/,
+  );
+
+  const mutators = [
+    [(data, value) => { data.constants.trainerItemEvoLevel = value; }, 'constants.trainerItemEvoLevel'],
+    [(data, value) => { data.tower.overPt = value; }, 'tower.overPt'],
+    [(data, value) => { data.constants.typeChart.fire.grass = value; }, 'type chart multiplier'],
+    [(data, value) => { data.moves[0].power = value; }, 'move power'],
+    [(data, value) => { data.pokemon[0].stats.hp = value; }, 'pokemon stat'],
+    [(data, value) => { data.bosses[0].hpMult = value; }, 'boss hpMult'],
+    [(data, value) => { data.chasm.segments[0][0].weight = value; }, 'chasm weight'],
+    [(data, value) => { data.chasm.segmentCounts[0] = value; }, 'chasm segmentCount'],
+    [(data, value) => { data.chasm.bossTeam[0].level = value; }, 'chasm boss level'],
+    [(data, value) => { data.regions[0].dex[0] = value; }, 'region dex'],
+  ];
+  const invalidValues = [null, undefined, '', '12', 'not-a-number', false, true];
+
+  for (const [mutate, label] of mutators) {
+    for (const invalid of invalidValues) {
+      const broken = structuredClone(gameData);
+      mutate(broken, invalid);
+      assert.throws(
+        () => validateGameData(broken),
+        /Invalid|invalid/,
+        `${label} accepted ${JSON.stringify(invalid)}`,
+      );
+    }
+  }
 });
 
 test('validateGameData rejects duplicate IDs', () => {

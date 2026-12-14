@@ -13,7 +13,7 @@ const moveById = (id) => mini.moves.find((entry) => entry.id === id);
 test('extracts bilingual base, form, and move names from both language packs', () => {
   assert.deepEqual(byId(1).names, { zh: '迷你一', en: 'Mini One' });
   assert.deepEqual(byId(2).names, { zh: '迷你二', en: 'Mini Two' });
-  assert.deepEqual(byId(201).names, { zh: '迷你二 (测试形态)', en: 'Mini Two (Test Form)' });
+  assert.deepEqual(byId(202).names, { zh: '迷你二 (测试形态)', en: 'Mini Two (Test Form)' });
   assert.deepEqual(byId(701).names, { zh: '超级迷你二', en: 'Mega Mini Two' });
   assert.deepEqual(moveById('tackle').names, { zh: '撞击', en: 'Tackle' });
   assert.equal(mini.zhUi['Forme Test'], '测试形态');
@@ -33,12 +33,12 @@ test('orders damaging moves before equal-level status moves and applies learnset
 test('adds pre-evolution and form-specific moves', () => {
   assert.ok(byId(2).moves.includes('poison-sting'));
   assert.ok(byId(2).moves.includes('double-kick'));
-  assert.ok(byId(201).moves.includes('ember'));
-  assert.ok(byId(201).moves.includes('mini-form-move'));
+  assert.ok(byId(202).moves.includes('ember'));
+  assert.ok(byId(202).moves.includes('mini-form-move'));
 });
 
 test('composes extra form moves onto non-empty form learn tables with deduplication', () => {
-  const form = byId(201);
+  const form = byId(202);
   assert.ok(form.moves.includes('hypnosis'));
   assert.ok(form.moves.includes('ember'));
   assert.ok(form.moves.includes('mini-form-move'));
@@ -54,9 +54,9 @@ test('preserves plate move substitutions when composing extra form moves', () =>
 });
 
 test('reads statically appended evolution links for form learnsets', () => {
-  const clientSource = `${fixture.clientSource}\na.EVOLUTIONS[2]=[...a.EVOLUTIONS[2]||[],{to:201,level:30}];`;
+  const clientSource = `${fixture.clientSource}\na.EVOLUTIONS[2]=[...a.EVOLUTIONS[2]||[],{to:202,level:30}];`;
   const result = extractPokemon({ ...fixture, clientSource });
-  const form = result.pokemon.find((entry) => entry.id === 201);
+  const form = result.pokemon.find((entry) => entry.id === 202);
   assert.ok(form.moves.includes('tackle'));
   assert.ok(form.moves.includes('poison-sting'));
 });
@@ -65,7 +65,7 @@ test('derives rarity, shiny eligibility, and mode eligibility', () => {
   const one = byId(1);
   const two = byId(2);
   const three = byId(3);
-  const form = byId(201);
+  const form = byId(202);
   const mega = byId(701);
 
   assert.equal(one.rarity, 'uncommon');
@@ -88,9 +88,35 @@ test('derives rarity, shiny eligibility, and mode eligibility', () => {
   assert.equal(mega.region, 'kalos');
 });
 
+test('uses the raw evolution graph for Porygon eligibility while family links stay rarity-only', () => {
+  const porygon = byId(137);
+  const porygon2 = byId(233);
+  const porygonZ = byId(474);
+
+  assert.ok(porygon && porygon2 && porygonZ);
+  assert.equal(porygon.tower, false);
+  assert.equal(porygon.underground, false);
+  assert.equal(porygon2.tower, true);
+  assert.equal(porygon2.underground, true);
+  assert.equal(porygonZ.tower, true);
+  assert.equal(porygonZ.underground, true);
+});
+
+test('keeps base Unown, omits generated Unown letters, and excludes Ditto', () => {
+  const unown = byId(201);
+  assert.ok(unown, 'base Unown must remain in the roster');
+  assert.deepEqual(unown.types, ['psychic']);
+  assert.equal(
+    mini.pokemon.some((entry) => entry.id >= 20101 && entry.id <= 20127),
+    false,
+  );
+  assert.equal(byId(132), undefined, 'Ditto must be excluded from the ranked roster');
+});
+
 test('exposes scoring constants and single-form groups', () => {
   assert.equal(mini.constants.maxLevel, 100);
   assert.equal(mini.constants.shinyStatBonus, 0.1);
+  assert.equal(mini.constants.trainerItemEvoLevel, 40);
   assert.equal(mini.constants.rankMax, 5);
   assert.equal(mini.constants.rankStat, 1.15);
   assert.deepEqual(mini.constants.teamApart, [[3, [2]]]);
@@ -98,6 +124,15 @@ test('exposes scoring constants and single-form groups', () => {
   assert.equal(mini.constants.elite.HP['5'], 1.25);
   assert.deepEqual(mini.typeChart, mini.constants.typeChart);
   assert.equal(mini.constants.accCurve[0], 40);
+});
+
+test('extracts a non-default trainer item evolution threshold', () => {
+  const clientSource = fixture.clientSource.replace(
+    'TRAINER_ITEM_EVO_LEVEL:40',
+    'TRAINER_ITEM_EVO_LEVEL:150',
+  );
+  const result = extractPokemon({ ...fixture, clientSource });
+  assert.equal(result.constants.trainerItemEvoLevel, 150);
 });
 
 test('applies effective power, accuracy curve, and capped status chances', () => {

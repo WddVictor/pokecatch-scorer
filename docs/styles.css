@@ -1749,6 +1749,17 @@ body.dialog-open {
   color: var(--muted);
 }
 
+.type-chart-attacker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.type-chart-attacker + .type-chart-attacker {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
 .formula-select {
   display: flex;
   flex-wrap: wrap;

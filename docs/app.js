@@ -88,6 +88,17 @@
     return State.filterIndices(scores.pokemon || [], state, scores.regions);
   }
 
+  function modeEntityCounts(scores, state) {
+    const region = state && state.region ? state.region : '';
+    const bosses = (scores && Array.isArray(scores.bosses) ? scores.bosses : [])
+      .filter((entry) => !region || entry.region === region)
+      .length;
+    const trainers = (scores && Array.isArray(scores.league) ? scores.league : [])
+      .filter((entry) => !region || entry.region === region)
+      .length;
+    return { bosses, trainers };
+  }
+
   function comparePokemon(scores, leftIndex, rightIndex) {
     const left = (scores.pokemon || [])[leftIndex] || {};
     const right = (scores.pokemon || [])[rightIndex] || {};
@@ -184,19 +195,22 @@
   }
 
   function offensiveProfile(scores, attackTypes) {
-    const attackers = Array.isArray(attackTypes) ? attackTypes : [];
+    const attackers = (Array.isArray(attackTypes) ? attackTypes : [attackTypes])
+      .filter(Boolean);
     return classifyMultipliers(scores, (defendType) => {
-      let multiplier = 1;
+      if (attackers.length === 0) return 1;
+      let best = null;
       for (const attackType of attackers) {
         const row = scores && scores.chart ? scores.chart[attackType] : null;
         const value = row ? row[defendType] : undefined;
-        if (typeof value === 'number' && Number.isFinite(value)) multiplier *= value;
+        const multiplier = typeof value === 'number' && Number.isFinite(value) ? value : 1;
+        if (best == null || multiplier > best) best = multiplier;
       }
-      return multiplier;
+      return best == null ? 1 : best;
     });
   }
 
-  function spriteHtml(dex, alt, escapeFn, size, fallbackLabel) {
+  function spriteHtml(spriteId, alt, escapeFn, size, fallbackLabel, dex) {
     const esc = typeof escapeFn === 'function'
       ? escapeFn
       : (value) => String(value == null ? '' : value)
@@ -205,11 +219,12 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
-    const rawDex = dex == null ? '' : String(dex);
+    const rawSpriteId = spriteId == null ? '' : String(spriteId);
+    const rawDex = dex == null ? rawSpriteId : String(dex);
     const safeAlt = esc(alt == null ? '' : alt);
     const safeFallback = esc(fallbackLabel == null ? '' : fallbackLabel);
     const sizeClass = SPRITE_SIZES.includes(size) ? ` sprite-${size}` : '';
-    const url = `${SPRITE_BASE}${encodeURIComponent(rawDex)}.png`;
+    const url = `${SPRITE_BASE}${encodeURIComponent(rawSpriteId)}.png`;
     return (
       `<span class="sprite${sizeClass}">`
       + `<span class="sprite-fallback" role="img" aria-label="${safeFallback}">`
@@ -260,6 +275,10 @@
     return (dictionary && dictionary['empty.loadError']) || fallback;
   }
 
+  function isReservedInPageHash(hash) {
+    return String(hash || '') === '#main';
+  }
+
   function init(options) {
     const opts = options || {};
     const win = opts.window || root;
@@ -290,6 +309,7 @@
     const els = {
       html: doc.documentElement,
       app: byId('app'),
+      main: byId('main'),
       tabs: byId('tabs'),
       search: byId('search'),
       searchLabel: byId('search-label'),
@@ -570,17 +590,8 @@
       if (!withTooltip) {
         return list.map((type) => typeBadgeHtml(type)).join('');
       }
-      const profile = defensiveProfile(scores, list);
-      const separator = t('common.listSeparator');
-      const weak = profile.weak.map((entry) => typeLabel(entry.type)).join(separator) || '—';
-      const resist = profile.resist.map((entry) => typeLabel(entry.type)).join(separator) || '—';
-      const immune = profile.immune.map((entry) => typeLabel(entry.type)).join(separator) || '—';
-      return list.map((type) => typeBadgeHtml(type, t('type.tooltipDefense', {
-        type: typeLabel(type),
-        weak,
-        resist,
-        immune,
-      }))).join('');
+      const tips = typeTooltips();
+      return list.map((type) => typeBadgeHtml(type, tips[type] || typeLabel(type))).join('');
     }
 
     function gaugeHtml(label, value, colorClass) {
@@ -892,6 +903,7 @@
 
     function subtitleForTab(count) {
       const tab = state.tab;
+      const counts = modeEntityCounts(scores, state);
       if (tab === 'overall') {
         return t('results.sub.overall', {
           modes: selectedModes().length,
@@ -900,7 +912,7 @@
       }
       if (tab === 'bosses') {
         return t('results.sub.bosses', {
-          bosses: (scores.bosses || []).length,
+          bosses: counts.bosses,
           count,
         });
       }
@@ -920,7 +932,7 @@
       }
       if (tab === 'league') {
         return t('results.sub.league', {
-          trainers: (scores.league || []).length,
+          trainers: counts.trainers,
           count,
         });
       }
@@ -1054,7 +1066,7 @@
       return `<li class="rank-item">`
         + `<button type="button" class="rank-card score-${band}" data-pokemon-index="${row.index}" aria-label="${escapeHtml(aria)}">`
         + `<span class="rank-top"><span class="rank-badge${rankClass}">#${rank}</span><span class="score-pill">${escapeHtml(formatScore(row.score))}</span></span>`
-        + `<span class="card-sprite">${spriteHtml(pokemon.dex, name, escapeHtml, 'md', t('sprite.fallback', { name }))}</span>`
+        + `<span class="card-sprite">${spriteHtml(pokemon.id, name, escapeHtml, 'md', t('sprite.fallback', { name }), pokemon.dex)}</span>`
         + `<span class="card-name">${escapeHtml(name)}</span>`
         + `<span class="card-sub">${escapeHtml(sub)}</span>`
         + `<span class="type-row">${typeBadgesForTypes(pokemon.types, true)}</span>`
@@ -1110,7 +1122,7 @@
       });
       return `<button type="button" class="column-row" data-pokemon-index="${row.index}" ${rowAttrs} title="${escapeHtml(title)}" aria-label="${escapeHtml(aria)}">`
         + `<span class="column-row-rank">#${rank}</span>`
-        + `${spriteHtml(pokemon.dex, name, escapeHtml, 'xs', t('sprite.fallback', { name }))}`
+        + `${spriteHtml(pokemon.id, name, escapeHtml, 'xs', t('sprite.fallback', { name }), pokemon.dex)}`
         + `<span class="column-row-name">${escapeHtml(name)}</span>`
         + `<span class="column-row-score score-text-${scoreBand(row.score)}">${escapeHtml(formatScore(row.score))}</span>`
         + '</button>';
@@ -1122,7 +1134,7 @@
       const name = pokemonName(pokemon);
       const label = t('boards.teamMemberAria', { name, dex: pokemon.dex });
       return `<button type="button" class="team-member" data-pokemon-index="${monIndex}" ${attrs} aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">`
-        + `${spriteHtml(pokemon.dex, name, escapeHtml, 'xs', t('sprite.fallback', { name }))}`
+        + `${spriteHtml(pokemon.id, name, escapeHtml, 'xs', t('sprite.fallback', { name }), pokemon.dex)}`
         + `<span class="team-name">${escapeHtml(name)}</span>`
         + '</button>';
     }
@@ -1144,7 +1156,7 @@
       }
 
       const columns = visible.map(({ boss, index: bossIndex }) => {
-        const bossMon = scores.pokemon[boss.mon] || { dex: '', names: null, types: [] };
+        const bossMon = scores.pokemon[boss.mon] || { id: '', dex: '', names: null, types: [] };
         const bossName = pokemonName(bossMon);
         const rows = rankEntity(scores, State, boss, candidates);
         const key = `boss:${bossIndex}`;
@@ -1172,7 +1184,7 @@
         return `<section class="board-column" role="listitem" aria-label="${escapeHtml(bossName)}">`
           + '<header class="column-head">'
           + `<button type="button" class="column-sprite-button" data-pokemon-index="${boss.mon}" data-boss-index="${bossIndex}" aria-label="${escapeHtml(bossName)}" title="${escapeHtml(bossName)}">`
-          + `${spriteHtml(bossMon.dex, bossName, escapeHtml, 'sm', t('sprite.fallback', { name: bossName }))}`
+          + `${spriteHtml(bossMon.id == null ? bossMon.dex : bossMon.id, bossName, escapeHtml, 'sm', t('sprite.fallback', { name: bossName }), bossMon.dex)}`
           + '</button>'
           + '<div class="column-title">'
           + `<h4>${escapeHtml(bossName)}</h4>`
@@ -1451,7 +1463,7 @@
           ? t('unit.roundsValue', { value: formatNumber(value, 2) })
           : t('unit.incomingValue', { value: formatNumber(value, 2) });
         return `<li><span class="inline-pokemon">`
-          + `${mon ? spriteHtml(mon.dex, name, escapeHtml, 'xs', t('sprite.fallback', { name })) : ''}`
+          + `${mon ? spriteHtml(mon.id, name, escapeHtml, 'xs', t('sprite.fallback', { name }), mon.dex) : ''}`
           + `<span class="name">${escapeHtml(name)}</span>`
           + `${isGuard ? `<span class="tag guard-tag">${escapeHtml(t('columns.guardTag'))}</span>` : ''}`
           + `</span><span class="metric">${escapeHtml(metricText)}</span></li>`;
@@ -1472,7 +1484,7 @@
           ? t('unit.roundsValue', { value: formatNumber(value, 2) })
           : t('unit.incomingValue', { value: formatNumber(value, 2) });
         return `<li><span class="inline-pokemon">`
-          + `${mon ? spriteHtml(mon.dex, name, escapeHtml, 'xs', t('sprite.fallback', { name })) : ''}`
+          + `${mon ? spriteHtml(mon.id, name, escapeHtml, 'xs', t('sprite.fallback', { name }), mon.dex) : ''}`
           + `<span class="name">${escapeHtml(name)}</span></span>`
           + `<span class="metric">${escapeHtml(metricText)}</span></li>`;
       }).join('');
@@ -1492,7 +1504,7 @@
         const metricText = `${t('unit.actionsValue', { value: formatNumber(actions, 2) })} · `
           + t('unit.weight', { value: formatNumber(weight, 3) });
         return `<li><span class="inline-pokemon">`
-          + `${mon ? spriteHtml(mon.dex, name, escapeHtml, 'xs', t('sprite.fallback', { name })) : ''}`
+          + `${mon ? spriteHtml(mon.id, name, escapeHtml, 'xs', t('sprite.fallback', { name }), mon.dex) : ''}`
           + `<span class="name">${escapeHtml(name)}</span></span>`
           + `<span class="metric">${escapeHtml(metricText)}</span></li>`;
       }).join('');
@@ -1717,7 +1729,7 @@
           : formatCostPercent(cost);
         const label = `${t('detail.leagueOpponentIndex', { index: opponentIndex + 1 })} · ${name}`;
         return `<div class="opponent-cost-row" title="${escapeHtml(label)}">`
-          + `${mon ? spriteHtml(mon.dex, name, escapeHtml, 'xs', t('sprite.fallback', { name })) : ''}`
+          + `${mon ? spriteHtml(mon.id, name, escapeHtml, 'xs', t('sprite.fallback', { name }), mon.dex) : ''}`
           + `<span class="opponent-cost-name">${escapeHtml(name)}</span>`
           + `<span class="opponent-cost-value">${escapeHtml(costText)}</span>`
           + '</div>';
@@ -1894,7 +1906,7 @@
       const iconFor = (entry) => {
         const mon = scores.pokemon[entry.entity.mon];
         if (!mon) return '';
-        return spriteHtml(mon.dex, entry.name, escapeHtml, 'xs', t('sprite.fallback', { name: entry.name }));
+        return spriteHtml(mon.id, entry.name, escapeHtml, 'xs', t('sprite.fallback', { name: entry.name }), mon.dex);
       };
       const best = entries.slice(0, 3);
       const worst = entries.slice(-3).reverse();
@@ -2055,7 +2067,6 @@
     function typeChartHtml(pokemon) {
       const types = Array.isArray(pokemon.types) ? pokemon.types : [];
       const defProfile = defensiveProfile(scores, types);
-      const atkProfile = offensiveProfile(scores, types);
       const separator = t('common.listSeparator');
       const typeList = types.map((type) => typeLabel(type)).join(' / ');
 
@@ -2085,23 +2096,6 @@
         );
       }).join('');
 
-      const atkGrid = (scores.types || []).map((defendType) => {
-        let multiplier = 1;
-        for (const attackType of types) {
-          const row = scores.chart ? scores.chart[attackType] : null;
-          const value = row ? row[defendType] : undefined;
-          if (typeof value === 'number' && Number.isFinite(value)) multiplier *= value;
-        }
-        return chartBadge(
-          defendType,
-          multiplier,
-          t('detail.typeChartTip', {
-            type: typeLabel(defendType),
-            mult: formatMultiplier(multiplier),
-          }),
-        );
-      }).join('');
-
       const summaryLines = (groups) => groups
         .filter(([, entries]) => entries.length > 0)
         .map(([label, entries]) => {
@@ -2117,12 +2111,31 @@
         ['detail.typeChartImmune', defProfile.immune],
         ['detail.typeChartNeutral', defProfile.neutral],
       ]);
-      const atkSummary = summaryLines([
-        ['detail.typeChartStrong', atkProfile.weak],
-        ['detail.typeChartResisted', atkProfile.resist],
-        ['detail.typeChartNoEffect', atkProfile.immune],
-        ['detail.typeChartNeutralAgainst', atkProfile.neutral],
-      ]);
+      const atkSections = types.map((attackType) => {
+        const profile = offensiveProfile(scores, attackType);
+        const grid = (scores.types || []).map((defendType) => {
+          const multiplier = typeEffectiveness(scores.chart, attackType, [defendType]);
+          return chartBadge(
+            defendType,
+            multiplier,
+            t('detail.typeChartTip', {
+              type: typeLabel(defendType),
+              mult: formatMultiplier(multiplier),
+            }),
+          );
+        }).join('');
+        const summary = summaryLines([
+          ['detail.typeChartStrong', profile.weak],
+          ['detail.typeChartResisted', profile.resist],
+          ['detail.typeChartNoEffect', profile.immune],
+          ['detail.typeChartNeutralAgainst', profile.neutral],
+        ]);
+        return `<div class="type-chart-attacker">`
+          + `<h4>${escapeHtml(t('detail.typeChartAttacker', { types: typeLabel(attackType) }))}</h4>`
+          + `<div class="type-chart-grid">${grid}</div>`
+          + `<div class="type-chart-summary">${summary}</div>`
+          + '</div>';
+      }).join('');
 
       return `<details class="type-chart-popover">`
         + `<summary>${escapeHtml(t('detail.typeChartTitle'))}<span class="summary-hint">${escapeHtml(t('detail.typeChartHint'))}</span></summary>`
@@ -2130,9 +2143,7 @@
         + `<h4>${escapeHtml(t('detail.typeChartDefender', { types: typeList }))}</h4>`
         + `<div class="type-chart-grid">${defGrid}</div>`
         + `<div class="type-chart-summary">${defSummary}</div>`
-        + `<h4>${escapeHtml(t('detail.typeChartAttacker', { types: typeList }))}</h4>`
-        + `<div class="type-chart-grid">${atkGrid}</div>`
-        + `<div class="type-chart-summary">${atkSummary}</div>`
+        + atkSections
         + '</div></details>';
     }
 
@@ -2212,7 +2223,7 @@
       const moves = (pokemon.mv || []).map((moveIndex) => scores.moves[moveIndex]).filter(Boolean);
 
       return `<section class="detail-hero">`
-        + `<div class="detail-sprite-wrap">${spriteHtml(pokemon.dex, name, escapeHtml, 'xl', t('sprite.fallback', { name }))}</div>`
+        + `<div class="detail-sprite-wrap">${spriteHtml(pokemon.id, name, escapeHtml, 'xl', t('sprite.fallback', { name }), pokemon.dex)}</div>`
         + '<div class="detail-identity">'
         + `<div class="detail-name-line"><h3>${escapeHtml(name)}</h3><span class="mono muted">#${escapeHtml(pokemon.dex)}</span></div>`
         + (otherName && otherName !== name
@@ -2396,6 +2407,13 @@
 
     function bindEvents() {
       if (els.app) els.app.addEventListener('click', onAppClick);
+      if (els.skipLink) {
+        els.skipLink.addEventListener('click', (event) => {
+          if (!els.main) return;
+          if (event && typeof event.preventDefault === 'function') event.preventDefault();
+          if (typeof els.main.focus === 'function') els.main.focus();
+        });
+      }
 
       if (els.search) {
         els.search.addEventListener('input', () => {
@@ -2473,9 +2491,11 @@
       }
       if (win.addEventListener) {
         win.addEventListener('hashchange', () => {
+          const currentHash = win.location ? win.location.hash : '';
+          if (isReservedInPageHash(currentHash)) return;
           if (dialogState) closeDetail();
           state = normalizeState(State.parseHash(
-            win.location ? win.location.hash : '',
+            currentHash,
             scores.regions,
           ));
           resetUiLimits();
@@ -2500,6 +2520,7 @@
     buildModeGrades,
     scoreForTab,
     filterCandidates,
+    modeEntityCounts,
     rankIndices,
     rankEntity,
     totalCostRatio,
@@ -2516,6 +2537,7 @@
     chasmMedianActions,
     bossDotContribution,
     loadErrorMessage,
+    isReservedInPageHash,
   };
 
   if (typeof document !== 'undefined' && !root.__POKECATCH_APP_NO_AUTO_INIT__) {

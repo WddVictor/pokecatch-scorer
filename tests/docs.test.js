@@ -171,6 +171,22 @@ test('scoring guide distinguishes general paralysis from boss PARA_BLOCK in both
   );
 });
 
+test('scoring guide documents Unown, Ditto, and Porygon opponent exclusions in both languages', () => {
+  const scoring = read('docs/scoring.md');
+  const zh = sectionBetween(scoring, '## 简体中文', '## English');
+  const en = sectionBetween(scoring, '## English', null);
+
+  for (const [label, section] of [['Chinese', zh], ['English', en]]) {
+    assert.match(section, /20101[–-]20127/, `${label}: missing runtime Unown form range`);
+    assert.match(section, /Unown|未知图腾/, `${label}: missing Unown exclusion`);
+    assert.match(section, /base Unown|基础未知图腾/i, `${label}: missing retained base Unown`);
+    assert.match(section, /Ditto|百变怪/, `${label}: missing Ditto exclusion`);
+    assert.match(section, /not an opponent|不是对手/i, `${label}: missing Ditto opponent exclusion`);
+    assert.match(section, /137\s*->\s*233/, `${label}: missing raw Porygon evolution graph`);
+    assert.match(section, /Porygon|多边兽/, `${label}: missing Porygon opponent exclusion`);
+  }
+});
+
 test('update workflow is manual, pinned to Node 22, and gates commits on verification', () => {
   const workflow = read('.github/workflows/update-data.yml');
 

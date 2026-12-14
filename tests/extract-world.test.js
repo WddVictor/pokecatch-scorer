@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const { extractPokemon } = require('../lib/extract-pokemon.cjs');
 const { createGameData } = require('../lib/game-data.cjs');
+const { buildTowerPool, towerStatMult } = require('../lib/score-tower.cjs');
 const { validateGameData } = require('../lib/validate.cjs');
 const {
   extractBiomes,
@@ -67,6 +68,7 @@ test('builds tower configuration from TOWER constants', () => {
     size: 3,
     rankMax: 5,
     rankStat: 1.15,
+    overPt: 0.1,
     rankCurve: [[35, 0], [65, 3], [85, 6], [160, 15]],
     levelStart: 50,
     levelStep: 1.5,
@@ -76,6 +78,24 @@ test('builds tower configuration from TOWER constants', () => {
     () => extractTower({ ...mini.constants, tower: undefined }),
     /TOWER/,
   );
+});
+
+test('extracts TOWER.RANKS.OVER_PT and uses a non-default overshoot curve', () => {
+  const clientSource = fixture.clientSource.replace('OVER_PT:.1', 'OVER_PT:.25');
+  const custom = createGameData({
+    ...fixture,
+    clientSource,
+    now: '2026-12-15T00:00:00.000Z',
+  });
+  const defaults = createGameData({
+    ...fixture,
+    now: '2026-12-15T00:00:00.000Z',
+  });
+
+  assert.equal(defaults.tower.overPt, 0.1);
+  assert.equal(custom.tower.overPt, 0.25);
+  approx(towerStatMult(170, defaults.tower), (1.15 ** 5) * 1.1);
+  approx(towerStatMult(170, custom.tower), (1.15 ** 5) * 1.25);
 });
 
 test('extracts league trainers with translated names and elite-5 power', () => {
@@ -253,6 +273,57 @@ test('extracts translated playable regions and skips entries without keys or dex
     dex: [494, 649],
   });
   assert.equal(regions.some((region) => !region.key), false);
+});
+
+test('uses the configured trainer item evolution threshold in chasm pools', () => {
+  const clientSource = fixture.clientSource.replace(
+    '502:[{to:503,level:36}]',
+    '502:[{to:503,level:36}],507:[{to:508,item:"link-cable"}]',
+  );
+  const defaults = extractChasm({
+    clientSource,
+    pokemon: mini.pokemon,
+    constants: mini.constants,
+    zhUi: mini.zhUi,
+    enUi: mini.enUi,
+  });
+  const highThreshold = extractChasm({
+    clientSource,
+    pokemon: mini.pokemon,
+    constants: { ...mini.constants, trainerItemEvoLevel: 200 },
+    zhUi: mini.zhUi,
+    enUi: mini.enUi,
+  });
+
+  assert.deepEqual(defaults.segments[1].map((entry) => entry.pokemonId), [507, 508]);
+  assert.deepEqual(highThreshold.segments[1].map((entry) => entry.pokemonId), [507]);
+  assert.ok(
+    defaults.segments[1].find((entry) => entry.pokemonId === 508).weight > 0,
+  );
+});
+
+test('keeps Ditto and non-fully-evolved Porygon out of opponent pools', () => {
+  const data = createGameData({
+    ...fixture,
+    now: '2026-12-15T00:00:00.000Z',
+  });
+  const ids = new Set(data.pokemon.map((entry) => entry.id));
+  const towerPool = buildTowerPool(data);
+
+  assert.equal(ids.has(132), false, 'Ditto must not be in the roster');
+  assert.equal(ids.has(137), true, 'Porygon remains a ranked candidate');
+  assert.equal(data.pokemon.find((entry) => entry.id === 137).tower, false);
+  assert.equal(data.pokemon.find((entry) => entry.id === 137).underground, false);
+  assert.equal(towerPool.opponents.some((entry) => entry.mon.id === 132), false);
+  assert.equal(towerPool.opponents.some((entry) => entry.mon.id === 137), false);
+  assert.equal(towerPool.opponents.some((entry) => entry.mon.id === 233), true);
+  assert.equal(towerPool.opponents.some((entry) => entry.mon.id === 474), true);
+  for (const biome of data.biomes) {
+    assert.equal(biome.guardIds.includes(132), false);
+  }
+  for (const segment of data.chasm.segments) {
+    assert.equal(segment.some((entry) => entry.pokemonId === 132), false);
+  }
 });
 
 const localDir = path.join(__dirname, '..', 'dev', 'local');

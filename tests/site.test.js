@@ -202,6 +202,16 @@ test('docs/index.html exposes every required ID and an accessible dialog', () =>
       .find((entry) => readAttr(entry, 'id') === id);
     assert.ok(tag, `missing button #${id}`);
   }
+
+  const mainTag = extractTags(html, 'main')
+    .find((tag) => readAttr(tag, 'id') === 'main');
+  assert.ok(mainTag, 'missing <main id="main">');
+  assert.equal(readAttr(mainTag, 'tabindex'), '-1', 'main must be programmatically focusable');
+
+  const skipLink = extractTags(html, 'a')
+    .find((tag) => (readAttr(tag, 'class') || '').split(/\s+/).includes('skip-link'));
+  assert.ok(skipLink, 'missing skip link');
+  assert.equal(readAttr(skipLink, 'href'), '#main');
 });
 
 test('docs/styles.css defines dark/light themes, responsive layout, focus, and sprite fallback', () => {
@@ -406,6 +416,9 @@ test('docs/app.js uses local data, escaping, sprite fallbacks, hash state, and n
   assert.match(app, /serializeHash/);
   assert.match(app, /history\.replaceState/);
   assert.match(app, /hashchange/);
+  assert.match(app, /isReservedInPageHash\(currentHash\)/);
+  assert.match(app, /skipLink\.addEventListener\('click'/);
+  assert.match(app, /preventDefault\(\)/);
   assert.match(app, /localStorage/);
   assert.match(app, /showModal/);
   assert.match(app, /clientSha/);
@@ -416,6 +429,8 @@ test('docs/app.js uses local data, escaping, sprite fallbacks, hash state, and n
   assert.match(app, /empty\.loadError/);
   assert.match(app, /detail\.typeChartStrong/);
   assert.match(app, /detail\.typeChartResisted/);
+  assert.match(app, /function modeEntityCounts/);
+  assert.match(app, /function typeBadgesForTypes[\s\S]{0,300}typeTooltips\(\)/);
   assert.match(app, /searchClear\.hidden\s*=\s*!state\.q/);
 });
 
@@ -427,15 +442,18 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
   for (const name of [
     'buildModeGrades',
     'scoreForTab',
+    'modeEntityCounts',
     'rankIndices',
     'rankEntity',
     'typeEffectiveness',
     'defensiveProfile',
+    'offensiveProfile',
     'spriteHtml',
     'effectivePokemonHp',
     'chasmMedianActions',
     'bossDotContribution',
     'loadErrorMessage',
+    'isReservedInPageHash',
   ]) {
     assert.equal(typeof app[name], 'function', `missing helper: ${name}`);
   }
@@ -616,6 +634,27 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
   assert.deepEqual(profile.immune.map((entry) => entry.type), ['ghost']);
   assert.deepEqual(profile.neutral.map((entry) => entry.type), ['water']);
 
+  const dualScores = {
+    types: ['fire', 'flying', 'water', 'grass', 'rock'],
+    chart: {
+      fire: { water: 0.5, grass: 2, rock: 0.5 },
+      flying: { grass: 2, rock: 0.5 },
+    },
+  };
+  const dual = app.offensiveProfile(dualScores, ['fire', 'flying']);
+  const dualByType = Object.fromEntries(
+    ['weak', 'resist', 'immune', 'neutral']
+      .flatMap((group) => dual[group].map((entry) => [entry.type, entry.mult])),
+  );
+  assert.equal(dualByType.water, 1, 'Fire/Flying must not multiply Water to x0.5');
+  assert.equal(dualByType.grass, 2, 'Fire/Flying must not multiply Grass to x4');
+  assert.equal(dualByType.rock, 0.5);
+  assert.equal(Object.values(dualByType).includes(4), false);
+
+  assert.deepEqual(app.modeEntityCounts(scores, { region: '' }), { bosses: 2, trainers: 1 });
+  assert.deepEqual(app.modeEntityCounts(scores, { region: 'kanto' }), { bosses: 1, trainers: 1 });
+  assert.deepEqual(app.modeEntityCounts(scores, { region: 'johto' }), { bosses: 1, trainers: 0 });
+
   const sprite = app.spriteHtml(25, '<Pika "x">', escapeHtml, 'sm', 'fallback');
   assert.match(sprite, /https:\/\/pokecatch-online\.app\/assets\/pokemon\/art\/still\/25\.png/);
   assert.match(sprite, /alt="&lt;Pika &quot;x&quot;&gt;"/);
@@ -624,6 +663,22 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
   assert.match(sprite, /onerror=/);
   assert.match(sprite, /is-missing/);
   assert.doesNotMatch(sprite, /<Pika/);
+
+  const formSprite = app.spriteHtml(
+    70061,
+    'Mega Charizard X',
+    escapeHtml,
+    'md',
+    'fallback',
+    6,
+  );
+  assert.match(formSprite, /\/assets\/pokemon\/art\/still\/70061\.png/);
+  assert.match(formSprite, /sprite-fallback-dex[^>]*>#6<\/span>/);
+  assert.doesNotMatch(formSprite, /sprite-fallback-dex[^>]*>#70061<\/span>/);
+
+  assert.equal(app.isReservedInPageHash('#main'), true);
+  assert.equal(app.isReservedInPageHash('#tab=bosses'), false);
+  assert.equal(app.isReservedInPageHash('#main?tab=bosses'), false);
 
   assert.equal(app.effectivePokemonHp({ hp: 220, stats: { hp: 200 } }), 220);
   assert.equal(app.effectivePokemonHp({ stats: { hp: 200 } }), 200);

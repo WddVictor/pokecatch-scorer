@@ -394,6 +394,27 @@ function writeSources(dir, sources) {
   return paths;
 }
 
+function writeStaticSite(docsDir) {
+  fs.mkdirSync(docsDir, { recursive: true });
+  fs.writeFileSync(path.join(docsDir, 'styles.css'), 'body {}\n');
+  fs.writeFileSync(path.join(docsDir, 'state.js'), '// state\n');
+  fs.writeFileSync(path.join(docsDir, 'i18n.js'), '// i18n\n');
+  fs.writeFileSync(path.join(docsDir, 'app.js'), '// app\n');
+  fs.writeFileSync(path.join(docsDir, 'icon.svg'), '<svg></svg>\n');
+  fs.writeFileSync(path.join(docsDir, 'scoring.md'), '# Scoring\n');
+  fs.writeFileSync(
+    path.join(docsDir, 'index.html'),
+    [
+      '<link rel="icon" href="icon.svg">',
+      '<link rel="stylesheet" href="styles.css">',
+      '<script src="scores.js"></script>',
+      '<script src="state.js"></script>',
+      '<script src="i18n.js"></script>',
+      '<script src="app.js"></script>',
+    ].join('\n'),
+  );
+}
+
 function localDateString(value) {
   const date = value instanceof Date ? value : new Date(value);
   const year = date.getFullYear();
@@ -1498,9 +1519,7 @@ test('runCheck verifies generated scores against local inputs', (t) => {
   const dir = makeTempDir(t);
   const paths = writeSources(dir, makeStrictSources());
   const docsDir = path.join(dir, 'docs');
-  fs.mkdirSync(docsDir, { recursive: true });
-  fs.writeFileSync(path.join(docsDir, 'icon.svg'), '<svg></svg>\n');
-  fs.writeFileSync(path.join(docsDir, 'scoring.md'), '# Scoring\n');
+  writeStaticSite(docsDir);
   const builder = (gameData, options = {}) => makeStrictScored(gameData, options);
   const out = path.join(docsDir, 'scores.js');
   runUpdate({ ...paths, out, now: NOW, buildScored: builder });
@@ -1564,6 +1583,20 @@ test('runCheck validates static files when the site is present', (t) => {
   assert.throws(
     () => runCheck({ root: emptyDir }),
     /Missing generated scores file|scores\.js/i,
+  );
+});
+
+test('runCheck rejects a missing docs/index.html entry point', (t) => {
+  const dir = makeTempDir(t);
+  const docsDir = path.join(dir, 'docs');
+  writeStaticSite(docsDir);
+  fs.rmSync(path.join(docsDir, 'index.html'));
+  const { jsText } = exportScores(makeSyntheticGameData(), makeSyntheticScored(), META);
+  fs.writeFileSync(path.join(docsDir, 'scores.js'), jsText);
+
+  assert.throws(
+    () => runCheck({ root: dir }),
+    /Missing required static file: docs\/index\.html/,
   );
 });
 

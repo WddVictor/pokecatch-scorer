@@ -55,7 +55,6 @@ function checkStaticFiles(root, checkedFiles) {
   }
 
   const indexPath = path.join(docsDir, 'index.html');
-  if (!fs.existsSync(indexPath)) return;
 
   for (const file of SITE_REQUIRED_FILES) {
     const filePath = path.join(docsDir, file);
