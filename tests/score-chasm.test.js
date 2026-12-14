@@ -219,19 +219,35 @@ test('scores chasm wild and scaled boss opponents with death penalties and 0-200
   assert.deepEqual(
     Object.keys(result).sort(),
     [
+      'bossTeam',
       'first',
+      'firstNames',
       'grades',
+      'key',
       'leader',
+      'leaderNames',
       'med',
       'name',
+      'names',
       'opponents',
       'power',
       'rank',
+      'region',
+      'segmentCounts',
+      'segments',
       'team',
       'wipe',
       'x',
     ],
   );
+  assert.equal(result.region, CHASM.region);
+  assert.equal(result.key, CHASM.key);
+  assert.deepEqual(result.names, CHASM.names);
+  assert.deepEqual(result.leaderNames, CHASM.leaderNames);
+  assert.deepEqual(result.firstNames, CHASM.firstNames);
+  assert.deepEqual(result.segments, CHASM.segments);
+  assert.deepEqual(result.segmentCounts, CHASM.segmentCounts);
+  assert.deepEqual(result.bossTeam, CHASM.bossTeam);
   assert.deepEqual(result.name, CHASM.names);
   assert.deepEqual(result.leader, CHASM.leaderNames);
   assert.deepEqual(result.first, CHASM.firstNames);

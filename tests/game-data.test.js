@@ -241,6 +241,7 @@ test('validateGameData rejects an empty roster in strict mode', () => {
   empty.biomes = [];
   empty.league = [];
   empty.chasm.segments = [];
+  empty.chasm.segmentCounts = [];
   empty.chasm.bossTeam = [];
 
   assert.throws(

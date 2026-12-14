@@ -195,6 +195,17 @@ test('validates chasm segmentCounts length against segments', () => {
     () => validateGameData(missing),
     /segmentCounts/i,
   );
+
+  const emptySegmentsMismatch = structuredClone(data);
+  emptySegmentsMismatch.chasm.segments = [];
+  assert.throws(
+    () => validateGameData(emptySegmentsMismatch),
+    /segmentCounts/i,
+  );
+  assert.throws(
+    () => validateGameData(emptySegmentsMismatch, { strict: true }),
+    /segmentCounts/i,
+  );
 });
 
 test('fails loudly when the final Unova chasm chapter is missing or changed', () => {
