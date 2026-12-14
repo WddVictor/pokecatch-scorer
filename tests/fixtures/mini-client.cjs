@@ -1,11 +1,135 @@
+function baseStats(total) {
+  const base = Math.floor(total / 6);
+  const extra = total - base * 6;
+  return {
+    hp: base + (extra > 0 ? 1 : 0),
+    atk: base + (extra > 1 ? 1 : 0),
+    def: base + (extra > 2 ? 1 : 0),
+    spa: base + (extra > 3 ? 1 : 0),
+    spd: base + (extra > 4 ? 1 : 0),
+    spe: base,
+  };
+}
+
+function worldPokemon(id, types, total, extra = {}) {
+  return {
+    id,
+    name: `Mini ${id}`,
+    key: `mini-${id}`,
+    types,
+    stats: baseStats(total),
+    captureRate: 45,
+    legendary: false,
+    mythical: false,
+    learn: [[1, 'tackle']],
+    ...extra,
+  };
+}
+
+const sinnohSpecies = [
+  worldPokemon(401, ['water'], 600),
+  worldPokemon(402, ['water'], 590),
+  worldPokemon(403, ['grass'], 580),
+  worldPokemon(404, ['electric'], 570),
+  worldPokemon(405, ['water'], 560),
+  worldPokemon(406, ['grass'], 550),
+  worldPokemon(407, ['electric'], 540),
+  worldPokemon(408, ['water'], 530),
+  worldPokemon(409, ['grass'], 520),
+  worldPokemon(410, ['electric'], 510),
+  worldPokemon(411, ['water'], 500),
+  worldPokemon(412, ['fire'], 600),
+  worldPokemon(413, ['rock'], 500),
+  worldPokemon(414, ['dragon'], 450),
+  worldPokemon(415, ['normal'], 480),
+  worldPokemon(416, ['ghost'], 470),
+  worldPokemon(417, ['ice'], 460),
+  worldPokemon(418, ['psychic'], 450),
+  worldPokemon(419, ['ground'], 490),
+];
+
+const unovaSpecies = [
+  worldPokemon(501, ['water'], 300, { captureRate: 120 }),
+  worldPokemon(502, ['water'], 420, { captureRate: 120 }),
+  worldPokemon(503, ['water'], 540, { captureRate: 120 }),
+  worldPokemon(504, ['fire'], 400, { captureRate: 120 }),
+  worldPokemon(505, ['grass'], 400, { captureRate: 120 }),
+  worldPokemon(506, ['electric'], 400, { captureRate: 120 }),
+  worldPokemon(507, ['rock'], 400, { captureRate: 120 }),
+  worldPokemon(508, ['dragon'], 400, { captureRate: 120 }),
+  worldPokemon(509, ['normal'], 400, { captureRate: 120 }),
+];
+
+const worldSpecies = [...sinnohSpecies, ...unovaSpecies];
+const worldPokedexSource = worldSpecies.map((entry) => JSON.stringify(entry)).join(',');
+const worldZhPokemon = worldSpecies
+  .map((entry) => `${entry.id}:["迷你${entry.id}","迷你宝可梦",""]`)
+  .join(',');
+const worldEnPokemon = worldSpecies
+  .map((entry) => `${entry.id}:["Mini ${entry.id}","Mini Pokémon",""]`)
+  .join(',');
+
+const zhUiData = {
+  'Forme Test': '测试形态',
+  'Plaque Feu': '火之石板',
+  'Méga-{name}': '超级{name}',
+  'Méga-{name} {xy}': '超级{name}{xy}',
+  'Primo-{name}': '原始{name}',
+  Inondés: '水淹',
+  Volcaniques: '火山',
+  Cristaux: '水晶',
+  Obscurs: '幽暗',
+  Anciens: '远古',
+  Galeries: '坑道',
+  Kanto: '关都',
+  Johto: '城都',
+  Hoenn: '丰缘',
+  Sinnoh: '神奥',
+  Unys: '合众',
+  Kalos: '卡洛斯',
+  Olga: '科拿',
+  Blue: '青绿',
+  Goyah: '阿戴克',
+  'Grotte Cyclopéenne': '巨人洞窟',
+  'Route 11': '11号道路',
+  'Route 11 → Grotte Cyclopéenne': '11号道路 → 巨人洞窟',
+};
+
+const enUiData = {
+  'Forme Test': 'Test Form',
+  'Plaque Feu': 'Fire Plate',
+  'Méga-{name}': 'Mega {name}',
+  'Méga-{name} {xy}': 'Mega {name} {xy}',
+  'Primo-{name}': 'Primal {name}',
+  Inondés: 'Flooded',
+  Volcaniques: 'Volcanic',
+  Cristaux: 'Crystal',
+  Obscurs: 'Shadowy',
+  Anciens: 'Ancient',
+  Galeries: 'Tunnels',
+  Kanto: 'Kanto',
+  Johto: 'Johto',
+  Hoenn: 'Hoenn',
+  Sinnoh: 'Sinnoh',
+  Unys: 'Unova',
+  Kalos: 'Kalos',
+  Olga: 'Lorelei',
+  Blue: 'Blue',
+  Goyah: 'Alder',
+  'Grotte Cyclopéenne': 'Giant Chasm',
+  'Route 11': 'Route 11',
+  'Route 11 → Grotte Cyclopéenne': 'Route 11 → Giant Chasm',
+};
+
 const clientSource = [
   'a.POKEDEX=[' +
     '{id:1,name:"Mini Un",key:"mini-one",types:["normal"],stats:{hp:45,atk:50,def:45,spa:40,spd:45,spe:50},captureRate:255,legendary:false,mythical:false,learn:[[1,"thunder-wave"],[1,"tackle"],[8,"poison-sting"],[10,"double-kick"],[12,"seismic-toss"],[15,"self-destruct"],[20,"hyper-beam"]]},' +
     '{id:2,name:"Mini Deux",key:"mini-two",types:["fire"],stats:{hp:70,atk:80,def:65,spa:90,spd:70,spe:85},captureRate:45,legendary:false,mythical:false,learn:[[1,"ember"],[15,"flamethrower"],[20,"dragon-breath"]]},' +
     '{id:3,name:"Mini Trois",key:"mini-three",types:["flying"],stats:{hp:100,atk:100,def:100,spa:110,spd:100,spe:110},captureRate:3,legendary:true,mythical:false,learn:[[1,"aeroblast"],[85,"judgment"]]},' +
-    '{id:4,name:"Mini Quatre",key:"mini-four",types:["normal"],stats:{hp:48,atk:48,def:48,spa:48,spd:48,spe:48},captureRate:255,legendary:false,mythical:false,learn:[[1,"growl"]]}' +
+    '{id:4,name:"Mini Quatre",key:"mini-four",types:["normal"],stats:{hp:48,atk:48,def:48,spa:48,spd:48,spe:48},captureRate:255,legendary:false,mythical:false,learn:[[1,"growl"]]},' +
+    worldPokedexSource +
     '];',
-  'a.EVOLUTIONS={1:[{to:2,level:16}]};',
+  'a.EVOLUTIONS={1:[{to:2,level:16}],501:[{to:502,level:16}],502:[{to:503,level:36}]};',
   'a.MOVES={' +
     'tackle:{name:"Charge",type:"normal",power:40,acc:100,cat:"phys"},' +
     'growl:{name:"Rugissement",type:"normal",power:0,acc:100,cat:"status"},' +
@@ -55,9 +179,9 @@ const clientSource = [
     'STATUS_MOVE_CHANCE:.3,STATUS_RESIST:{STEP:.6,FLOOR:.25,EDGE_LANDS:6,ON:["sleep","freeze","paralysis"]},' +
     'FULL_PARA_CHANCE:.25,THAW_CHANCE:.2,CONFUSION_SELF_HIT:.33,MAX_ROUNDS:200,STATUS_SURE:.15,' +
     'TOWER:{MAX_DEX:721,BOSS_EVERY:10,BOSS_TOP:8,SIZE:3,LEVEL_START:50,LEVEL_STEP:1.5,LEVEL_MAX:100,THEME_FLOORS:10,BOSS_LEVEL:3,RANKS:{CURVE:[[35,0],[65,3],[85,6],[160,15]],BOSS:2,OVER_PT:.1}},' +
-    'UNDERGROUND:{RANK_MAX:5,RANK_STAT:1.15,GUARD_POOL:10,GUARD_EVERY:10,GUARD_MULT:2,TEAM:3,THEMES:[{key:"volcanic",name:"Volcaniques",types:["fire","rock","ground"]},{key:"flooded",name:"Inondés",types:["water","grass","electric"]}]},' +
+    'UNDERGROUND:{RANK_MAX:5,RANK_STAT:1.15,GUARD_POOL:10,GUARD_EVERY:10,GUARD_MULT:2,TEAM:3,THEMES:[{key:"flooded",name:"Inondés",types:["water","grass","electric"]},{key:"volcanic",name:"Volcaniques",types:["fire","rock","ground"]},{key:"crystal",name:"Cristaux",types:["ice","psychic","steel"]},{key:"dark",name:"Obscurs",types:["ghost","dark","poison"]},{key:"ancient",name:"Anciens",types:["dragon","fighting"]},{key:"galleries",name:"Galeries",types:["normal","bug","flying"]}]},' +
     'LEGEND_ZONE:{HP:3,POWER:.5,COUNTER:.3,RAGE:8,BURST:1},' +
-    'ELITE:{ON:true,OVER:.1,TIERS:[1,2,3,4,5],REWARDS:{5:"frame"},HURT:{5:60},RESIST:{5:.6},BASE:{hp:6,power:1},HP:{1:1,2:1,3:1,4:1,5:1.25},POWER:{1:1,2:1,3:1,4:1,5:1},LEGENDS:1},' +
+    'ELITE:{ON:true,OVER:.1,TIERS:[1,2,3,4,5],REWARDS:{5:"frame"},HURT:{5:60},RESIST:{5:.6},BASE:{hp:6,power:1},HP:{1:1,2:1,3:1,4:1,5:1.25},POWER:{1:1,2:1,3:1,4:1,5:1.25},LEAGUE:{POWER:{1:1,2:1,3:1,4:1,5:1.25},FRAMES:[5]},LEGENDS:1},' +
     'ACC_CURVE:[40,150,80],MOVE_POWER_OVERRIDES:{"seismic-toss":60},SIGNATURE_POWER:{aeroblast:150},' +
     'MULTI_HIT:{"double-kick":2},MULTI_HIT_ODDS:[.35,.35,.15,.15],' +
     'MOVE_LEVELS:[[65,15],[80,30],[95,45],[110,65],[1/0,85]],' +
@@ -72,7 +196,40 @@ const clientSource = [
     'return{LIST:H,ids:H.map(j=>j.id),isForm:j=>j===201,baseOf:j=>j===201?2:j,single:j=>j===201?2:null}' +
     '}();',
   'a.KALOS={forms:[],megas:[{base:2,slug:"mini-two-mega",types:["fire","dragon"],stats:{hp:100,atk:120,def:100,spa:130,spd:100,spe:120},id:701,tag:"M",form:"Méga"}]};',
-  'a.STORY={REGIONS:[{key:"kanto",dex:[1,151]},{key:"kalos",dex:[650,721]}]};',
+  'a.STORY={' +
+    'REGIONS:[' +
+      '{key:"kanto",name:"Kanto",dex:[1,151]},' +
+      '{key:"johto",name:"Johto",dex:[152,251]},' +
+      '{key:"hoenn",name:"Hoenn",dex:[252,386]},' +
+      '{key:"sinnoh",name:"Sinnoh",dex:[387,493]},' +
+      '{key:"unova",name:"Unys",dex:[494,649]},' +
+      '{key:"kalos",name:"Kalos",dex:[650,721]},' +
+      '{name:"Alola"}' +
+    '],' +
+    'CLASS_TYPES:{fisherman:["water"],hiker:["rock","ground"],bugcatcher:["bug"]},' +
+    'BIOME_CLASSES:{prairie:["youngster","fisherman"],cave:["hiker","bugcatcher"]},' +
+    'CHAPTERS:[' +
+      '{name:"Conseil 4 : Olga",reg:"kanto",league:true,steps:[{kind:"heal",name:"Plateau Indigo"},{kind:"route",name:"Salle",bg:"gym-water",wild:0,trainers:4},{kind:"gym",name:"Salle 4",leader:"Olga",type:"ice",champion:false,power:.36,team:[[1,54],[2,53]]}]},' +
+      '{name:"Maître de la Ligue",reg:"kanto",league:true,steps:[{kind:"heal",name:"Plateau Indigo"},{kind:"route",name:"Salle",bg:"gym-psychic",wild:0,trainers:4},{kind:"gym",name:"Salle 4",leader:"Blue",type:"normal",champion:true,power:1.72,team:[[3,65]]}]},' +
+      '{name:"Grotte Cyclopéenne",reg:"unova",ace:100,lv:[90,99],region:"Route 11 → Grotte Cyclopéenne",steps:[' +
+        '{kind:"heal",name:"Janusia"},' +
+        '{kind:"route",name:"Route 11",bg:"prairie",areas:["mini-route-11"],wild:1,trainers:1,classes:["fisherman"]},' +
+        '{kind:"route",name:"Pont du Hameau",bg:"pier",areas:["mini-bridge"],wild:1,trainers:0,day:true},' +
+        '{kind:"heal",name:"Pont du Hameau"},' +
+        '{kind:"route",name:"Route 12",bg:"prairie",areas:["mini-route-12"],wild:0,trainers:1,classes:["hiker"]},' +
+        '{kind:"heal",name:"Grotte Cyclopéenne"},' +
+        '{kind:"route",name:"Grotte Cyclopéenne",bg:"cave",areas:["mini-chasm"],wild:1,trainers:1,classes:["bugcatcher"]},' +
+        '{kind:"gym",name:"Grotte Cyclopéenne",leader:"Goyah",type:"bug",power:.99,team:[[3,98],[2,98],[1,100]]}' +
+      ']}]' +
+    '};',
+  'a.HABITATS={' +
+    '"Route 11|mini-route-11":{base:{501:100}},' +
+    '"Pont du Hameau|mini-bridge":{base:{504:100}},' +
+    '"Route 12|mini-route-12":{base:{507:100,508:100}},' +
+    '"Grotte Cyclopéenne|mini-chasm":{base:{509:100}}' +
+    '};',
+  'a.ENCOUNTERS={};',
+  'a.CHANGELOG=[{date:"2026-12-14",title:"v1.2.3 · Mini"}];',
   'a.STATUS=function(){' +
     'const t={flamethrower:["burn",40],inferno:["burn",100],"thunder-wave":["paralysis",100],hypnosis:["sleep",100],spore:["sleep",100]},' +
     'c={burn:["fire"]},i={},la={status:75,damaging:30,signature:75},X=new Set(["spore","sacred-fire","nuzzle","zap-cannon","inferno","dynamic-punch"]),' +
@@ -89,20 +246,20 @@ const clientSource = [
 
 const zhSource = [
   '(window.I18N_DATA=window.I18N_DATA||{})["zh-Hans"]={',
-  'pokemon:{1:["迷你一","种子宝可梦",""],2:["迷你二","火焰宝可梦",""],3:["迷你三","传说宝可梦",""],4:["迷你四","变身宝可梦",""]},',
+  'pokemon:{1:["迷你一","种子宝可梦",""],2:["迷你二","火焰宝可梦",""],3:["迷你三","传说宝可梦",""],4:["迷你四","变身宝可梦",""],' + worldZhPokemon + '},',
   'moves:{tackle:"撞击",growl:"叫声",ember:"火花",flamethrower:"喷射火焰","thunder-wave":"电磁波",hypnosis:"催眠术","poison-sting":"毒针","dragon-breath":"龙息","mini-form-move":"迷你形态光炮","double-kick":"二连踢","seismic-toss":"地球上投","self-destruct":"大自爆","hyper-beam":"破坏光线",aeroblast:"气旋攻击",judgment:"制裁光砾",inferno:"炼狱"},',
   'items:{}',
   '};',
-  '(window.I18N=window.I18N||{})["zh-Hans"]={"Forme Test":"测试形态","Plaque Feu":"火之石板","Méga-{name}":"超级{name}","Méga-{name} {xy}":"超级{name}{xy}","Primo-{name}":"原始{name}"};',
+  '(window.I18N=window.I18N||{})["zh-Hans"]=' + JSON.stringify(zhUiData) + ';',
 ].join('\n');
 
 const enSource = [
   '(window.I18N_DATA=window.I18N_DATA||{}).en={',
-  'pokemon:{1:["Mini One","Seed Pokémon",""],2:["Mini Two","Flame Pokémon",""],3:["Mini Three","Legendary Pokémon",""],4:["Mini Four","Transform Pokémon",""]},',
+  'pokemon:{1:["Mini One","Seed Pokémon",""],2:["Mini Two","Flame Pokémon",""],3:["Mini Three","Legendary Pokémon",""],4:["Mini Four","Transform Pokémon",""],' + worldEnPokemon + '},',
   'moves:{tackle:"Tackle",growl:"Growl",ember:"Ember",flamethrower:"Flamethrower","thunder-wave":"Thunder Wave",hypnosis:"Hypnosis","poison-sting":"Poison Sting","dragon-breath":"Dragon Breath","mini-form-move":"Mini Form Blast","double-kick":"Double Kick","seismic-toss":"Seismic Toss","self-destruct":"Self-Destruct","hyper-beam":"Hyper Beam",aeroblast:"Aeroblast",judgment:"Judgment",inferno:"Inferno"},',
   'items:{}',
   '};',
-  '(window.I18N=window.I18N||{}).en={"Forme Test":"Test Form","Plaque Feu":"Fire Plate","Méga-{name}":"Mega {name}","Méga-{name} {xy}":"Mega {name} {xy}","Primo-{name}":"Primal {name}"};',
+  '(window.I18N=window.I18N||{}).en=' + JSON.stringify(enUiData) + ';',
 ].join('\n');
 
 module.exports = { clientSource, zhSource, enSource };
