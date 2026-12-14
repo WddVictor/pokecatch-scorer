@@ -130,40 +130,118 @@ test('function-local var shadows outer bindings before its initializer', () => {
   assert.equal(readLiteral(node, source, { bindings }), undefined);
 });
 
-test('bindingsAt collects for-loop bindings and shadows outer values', () => {
+test('for-of bindings resolve statically single literal iterations', () => {
   const bareSource = 'for (const x of [7]) { a.X=x; }';
   const bareAst = parse(bareSource, { ecmaVersion: 'latest' });
   const bareNode = extractNode(bareSource, 'a.X=');
   const bareBindings = bindingsAt(bareAst, bareNode.start);
-  assert.equal(readLiteral(bareNode, bareSource, { bindings: bareBindings }), undefined);
+  assert.equal(readLiteral(bareNode, bareSource, { bindings: bareBindings }), 7);
 
   const ofSource = 'const x=1; for (const x of [7]) { a.X=x; }';
   const ofAst = parse(ofSource, { ecmaVersion: 'latest' });
   const ofNode = extractNode(ofSource, 'a.X=');
   const ofBindings = bindingsAt(ofAst, ofNode.start);
-  assert.equal(readLiteral(ofNode, ofSource, { bindings: ofBindings }), undefined);
-
-  const initSource = 'const x=1; for (let x=7; false;) { a.X=x; }';
-  const initAst = parse(initSource, { ecmaVersion: 'latest' });
-  const initNode = extractNode(initSource, 'a.X=');
-  const initBindings = bindingsAt(initAst, initNode.start);
-  assert.equal(readLiteral(initNode, initSource, { bindings: initBindings }), 7);
+  assert.equal(readLiteral(ofNode, ofSource, { bindings: ofBindings }), 7);
 });
 
-test('bindingsAt collects catch and function-parameter bindings', () => {
+test('ambiguous or mutable loop bindings fail loudly', () => {
+  const multiSource = 'const x=1; for (const x of [7,8]) { a.X=x; }';
+  const multiAst = parse(multiSource, { ecmaVersion: 'latest' });
+  const multiNode = extractNode(multiSource, 'a.X=');
+  const multiBindings = bindingsAt(multiAst, multiNode.start);
+  assert.throws(
+    () => readLiteral(multiNode, multiSource, { bindings: multiBindings }),
+    /Unsupported data expression/,
+  );
+
+  const mutableOfSource = 'const x=1; for (let x of [7]) { a.X=x; }';
+  const mutableOfAst = parse(mutableOfSource, { ecmaVersion: 'latest' });
+  const mutableOfNode = extractNode(mutableOfSource, 'a.X=');
+  const mutableOfBindings = bindingsAt(mutableOfAst, mutableOfNode.start);
+  assert.throws(
+    () => readLiteral(mutableOfNode, mutableOfSource, { bindings: mutableOfBindings }),
+    /Unsupported data expression/,
+  );
+
+  const mutableForSource = 'const x=1; for (let x=7; false;) { a.X=x; }';
+  const mutableForAst = parse(mutableForSource, { ecmaVersion: 'latest' });
+  const mutableForNode = extractNode(mutableForSource, 'a.X=');
+  const mutableForBindings = bindingsAt(mutableForAst, mutableForNode.start);
+  assert.throws(
+    () => readLiteral(mutableForNode, mutableForSource, { bindings: mutableForBindings }),
+    /Unsupported data expression/,
+  );
+});
+
+test('for-loop initializers see earlier loop-local bindings', () => {
+  const source = 'const a=9; for (let a=1, b=(a.X=a); ; ) {}';
+  const ast = parse(source, { ecmaVersion: 'latest' });
+  const node = extractNode(source, 'a.X=');
+  const bindings = bindingsAt(ast, node.start);
+  assert.equal(readLiteral(node, source, { bindings }), 1);
+
+  const bareSource = 'for (let a=1, b=(a.X=a); ; ) {}';
+  const bareAst = parse(bareSource, { ecmaVersion: 'latest' });
+  const bareNode = extractNode(bareSource, 'a.X=');
+  const bareBindings = bindingsAt(bareAst, bareNode.start);
+  assert.equal(readLiteral(bareNode, bareSource, { bindings: bareBindings }), 1);
+
+  const tdzSource = 'const a=9; for (let a=(a.X=a); ; ) {}';
+  const tdzAst = parse(tdzSource, { ecmaVersion: 'latest' });
+  const tdzNode = extractNode(tdzSource, 'a.X=');
+  const tdzBindings = bindingsAt(tdzAst, tdzNode.start);
+  assert.throws(
+    () => readLiteral(tdzNode, tdzSource, { bindings: tdzBindings }),
+    /Unsupported data expression/,
+  );
+});
+
+test('catch and parameter bindings fail loudly when runtime values are unresolved', () => {
   const catchSource = 'const error=1; try {} catch (error) { a.X=error; }';
   const catchAst = parse(catchSource, { ecmaVersion: 'latest' });
   const catchNode = extractNode(catchSource, 'a.X=');
   const catchBindings = bindingsAt(catchAst, catchNode.start);
-  assert.equal(readLiteral(catchNode, catchSource, { bindings: catchBindings }), undefined);
+  assert.throws(
+    () => readLiteral(catchNode, catchSource, { bindings: catchBindings }),
+    /Unsupported data expression/,
+  );
 
   const parameterSource = 'const x=1; function f(x){ a.X=x; }';
   const parameterAst = parse(parameterSource, { ecmaVersion: 'latest' });
   const parameterNode = extractNode(parameterSource, 'a.X=');
   const parameterBindings = bindingsAt(parameterAst, parameterNode.start);
+  assert.throws(
+    () => readLiteral(parameterNode, parameterSource, { bindings: parameterBindings }),
+    /Unsupported data expression/,
+  );
+});
+
+test('lexical bindings distinguish initialized undefined from TDZ and destructuring', () => {
+  const undefinedSource = 'let x; a.X=x;';
+  const undefinedAst = parse(undefinedSource, { ecmaVersion: 'latest' });
+  const undefinedNode = extractNode(undefinedSource, 'a.X=');
+  const undefinedBindings = bindingsAt(undefinedAst, undefinedNode.start);
   assert.equal(
-    readLiteral(parameterNode, parameterSource, { bindings: parameterBindings }),
+    readLiteral(undefinedNode, undefinedSource, { bindings: undefinedBindings }),
     undefined,
+  );
+
+  const tdzSource = 'const x=1; { a.X=x; const x=2; }';
+  const tdzAst = parse(tdzSource, { ecmaVersion: 'latest' });
+  const tdzNode = extractNode(tdzSource, 'a.X=');
+  const tdzBindings = bindingsAt(tdzAst, tdzNode.start);
+  assert.throws(
+    () => readLiteral(tdzNode, tdzSource, { bindings: tdzBindings }),
+    /Unsupported data expression/,
+  );
+
+  const destructuredSource = 'const { x } = { x: 1 }; a.X=x;';
+  const destructuredAst = parse(destructuredSource, { ecmaVersion: 'latest' });
+  const destructuredNode = extractNode(destructuredSource, 'a.X=');
+  const destructuredBindings = bindingsAt(destructuredAst, destructuredNode.start);
+  assert.throws(
+    () => readLiteral(destructuredNode, destructuredSource, { bindings: destructuredBindings }),
+    /Unsupported data expression/,
   );
 });
 
