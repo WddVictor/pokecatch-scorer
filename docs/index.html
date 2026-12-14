@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="PokeCatch Scorer：按玩法、稀有度、属性、地区和搜索查看宝可梦评分与公式拆解的双语离线榜单。">
+  <title>PokeCatch Scorer</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <div id="app" class="app-root">
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand">
+          <img class="brand-icon" src="icon.svg" alt="" width="38" height="38">
+          <div class="brand-text">
+            <h1 id="site-title">PokeCatch Scorer</h1>
+            <p class="build-meta" id="build" aria-live="polite">v0.1.0</p>
+          </div>
+        </div>
+        <div class="header-actions" role="group" aria-label="站点操作">
+          <button id="lang" class="action-button" type="button" aria-label="切换语言" title="切换语言">中文 / EN</button>
+          <button id="theme" class="action-button" type="button" aria-label="切换到浅色主题" title="切换到浅色主题">
+            <span class="theme-icon" aria-hidden="true">
+              <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="12" cy="12" r="4"></circle>
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"></path>
+              </svg>
+              <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+              </svg>
+            </span>
+            <span id="theme-label">浅色</span>
+          </button>
+          <button id="help" class="action-button" type="button" aria-expanded="false" aria-controls="help-panel" aria-label="评分说明" title="评分说明">
+            <span class="help-icon" aria-hidden="true">?</span>
+            <span id="help-label">说明</span>
+          </button>
+        </div>
+      </div>
+
+      <section id="help-panel" class="help-panel" hidden aria-labelledby="help-title">
+        <div class="help-card">
+          <h2 id="help-title">评分说明</h2>
+          <p id="help-scale">分数使用 0–200 相对刻度：单场战斗的完整未筛选候选中位数记为 100，两倍中位数为 150，一半为 50。</p>
+          <p id="help-median">每个模式先按每场对局分别归一化，再对宝可梦汇总；Overall 是已勾选模式的等权算术平均。</p>
+          <p id="help-filters">搜索、属性、稀有度、地区和模式勾选只过滤展示结果，不会重新计算或改变任何评分。</p>
+          <p id="help-offline">全部评分由当前公开游戏客户端离线预计算，页面不读取存档、不登录，也不请求游戏接口。</p>
+          <p id="help-region-note" class="muted">地区选择只影响 Boss 战与联盟的分栏；该地区没有对应数据时会显示空状态。</p>
+          <a id="help-link" class="text-link" href="scoring.md" target="_blank" rel="noopener">查看完整评分说明（scoring.md）</a>
+        </div>
+      </section>
+    </header>
+
+    <main id="main" class="app-shell">
+      <nav id="tabs" class="tabs" role="tablist" aria-label="玩法页签"></nav>
+
+      <section class="filters" aria-label="筛选条件">
+        <div class="filter-row filter-row-primary">
+          <div class="filter-field filter-search">
+            <label for="search" id="search-label" class="filter-label">搜索宝可梦</label>
+            <div class="search-wrap">
+              <input
+                id="search"
+                class="search-input"
+                type="search"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="搜索中英文名称或图鉴编号…"
+                aria-label="搜索宝可梦"
+              >
+              <button id="search-clear" class="search-clear" type="button" aria-label="清空搜索" title="清空搜索" hidden>×</button>
+            </div>
+          </div>
+          <div class="filter-field filter-region" id="region-wrap">
+            <label for="region" id="region-label" class="filter-label">地区</label>
+            <select id="region" class="select-input" aria-label="地区"></select>
+          </div>
+          <div class="filter-actions">
+            <button id="reset" class="button ghost" type="button">重置筛选</button>
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <div class="filter-label" id="types-label">属性</div>
+          <div id="types" class="chip-row" role="group" aria-labelledby="types-label"></div>
+        </div>
+
+        <div class="filter-row filter-row-secondary">
+          <div class="filter-group filter-group-inline">
+            <div class="filter-label" id="rarity-label">稀有度</div>
+            <div id="rarity" class="chip-row" role="group" aria-labelledby="rarity-label"></div>
+          </div>
+          <div class="filter-group filter-group-inline" id="fields-wrap">
+            <div class="filter-label" id="fields-label">计入总览的玩法</div>
+            <div id="fields" class="chip-row" role="group" aria-labelledby="fields-label"></div>
+          </div>
+        </div>
+
+        <div class="filter-footer">
+          <p id="filter-summary" class="filter-summary" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <div id="results-panel" class="results-panel" role="tabpanel" aria-labelledby="tab-overall" tabindex="-1">
+        <section class="results-head" aria-live="polite">
+          <div class="results-heading">
+            <h2 id="overall-title">总览</h2>
+            <p id="overall-sub" class="muted"></p>
+          </div>
+          <div id="scale-hint" class="scale-hint">中位数 100 · 0–200</div>
+        </section>
+
+        <section id="top" class="top" aria-label="排名卡片"></section>
+        <section id="boards" class="boards" aria-label="分栏与模式说明"></section>
+        <div id="status" class="sr-only" role="status" aria-live="polite"></div>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="dialog" class="detail-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-shell">
+      <header class="dialog-header">
+        <div class="dialog-title-wrap">
+          <p class="eyebrow" id="dialog-eyebrow"></p>
+          <h2 id="dialog-title"></h2>
+        </div>
+        <button id="dialog-close" class="icon-button" type="button" aria-label="关闭详情弹窗" title="关闭详情弹窗">
+          <span aria-hidden="true">×</span>
+        </button>
+      </header>
+      <div id="dialog-body" class="dialog-body"></div>
+    </div>
+  </dialog>
+
+  <noscript>
+    <p class="noscript">PokeCatch Scorer 需要启用 JavaScript 才能加载本地评分数据。</p>
+  </noscript>
+
+  <script src="scores.js"></script>
+  <script src="state.js"></script>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

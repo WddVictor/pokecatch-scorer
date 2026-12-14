@@ -1,0 +1,659 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+
+const root = path.resolve(__dirname, '..');
+const docsDir = path.join(root, 'docs');
+
+const {
+  TYPES,
+  RARITIES,
+  TABS,
+  MODES,
+  escapeHtml,
+} = require('../docs/state.js');
+
+const REQUIRED_IDS = [
+  'app',
+  'tabs',
+  'search',
+  'types',
+  'rarity',
+  'region',
+  'fields',
+  'reset',
+  'lang',
+  'theme',
+  'help',
+  'build',
+  'overall-title',
+  'overall-sub',
+  'top',
+  'boards',
+  'dialog',
+];
+
+function filePath(relativePath) {
+  return path.join(root, relativePath);
+}
+
+function readFile(relativePath) {
+  assert.ok(
+    fs.existsSync(filePath(relativePath)),
+    `missing file: ${relativePath}`,
+  );
+  return fs.readFileSync(filePath(relativePath), 'utf8');
+}
+
+function extractTags(html, tagName) {
+  const pattern = new RegExp(`<${tagName}\\b[^>]*>`, 'gi');
+  return [...html.matchAll(pattern)].map((match) => match[0]);
+}
+
+function readAttr(tag, name) {
+  const pattern = new RegExp(
+    `\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
+    'i',
+  );
+  const match = tag.match(pattern);
+  return match ? (match[1] ?? match[2]) : null;
+}
+
+function hasId(html, id) {
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`\\bid\\s*=\\s*["']${escaped}["']`, 'i').test(html);
+}
+
+function request(port, requestPath, method = 'GET') {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port,
+        path: requestPath,
+        method,
+        headers: { connection: 'close' },
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode,
+            headers: res.headers,
+            body: Buffer.concat(chunks),
+          });
+        });
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('docs/index.html loads local scripts in the required order', () => {
+  const html = readFile('docs/index.html');
+  const scripts = extractTags(html, 'script')
+    .map((tag) => readAttr(tag, 'src'))
+    .filter(Boolean);
+
+  assert.deepEqual(scripts, [
+    'scores.js',
+    'state.js',
+    'i18n.js',
+    'app.js',
+  ]);
+
+  for (const src of scripts) {
+    assert.ok(!/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(src), `external script: ${src}`);
+    assert.ok(fs.existsSync(path.join(docsDir, src)), `missing script: ${src}`);
+  }
+
+  const stylesheets = extractTags(html, 'link')
+    .filter((tag) => (readAttr(tag, 'rel') || '').toLowerCase().includes('stylesheet'));
+  assert.equal(stylesheets.length, 1);
+  const cssHref = readAttr(stylesheets[0], 'href');
+  assert.equal(cssHref, 'styles.css');
+  assert.ok(fs.existsSync(path.join(docsDir, cssHref)));
+
+  const iconTags = extractTags(html, 'link')
+    .filter((tag) => (readAttr(tag, 'rel') || '').toLowerCase() === 'icon');
+  assert.equal(iconTags.length, 1);
+  assert.equal(readAttr(iconTags[0], 'href'), 'icon.svg');
+  assert.ok(fs.existsSync(path.join(docsDir, 'icon.svg')));
+
+  const references = /\b(?:src|href)\s*=\s*["']([^"']+)["']/gi;
+  let match;
+  while ((match = references.exec(html))) {
+    const reference = match[1].trim();
+    if (
+      !reference
+      || reference.startsWith('#')
+      || reference.startsWith('?')
+      || reference.startsWith('data:')
+      || reference.startsWith('mailto:')
+    ) {
+      continue;
+    }
+    assert.ok(
+      !/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(reference),
+      `external asset reference: ${reference}`,
+    );
+    const clean = decodeURIComponent(reference.split('#')[0].split('?')[0]);
+    const resolved = path.resolve(docsDir, clean);
+    const relative = path.relative(docsDir, resolved);
+    assert.ok(!relative.startsWith('..') && !path.isAbsolute(relative), `reference escapes docs: ${reference}`);
+    assert.ok(fs.existsSync(resolved), `missing local reference: ${reference}`);
+  }
+
+  assert.match(html, /<title>[^<]+<\/title>/i);
+  assert.match(html, /<meta\s+name=["']viewport["']/i);
+});
+
+test('docs/index.html exposes every required ID and an accessible dialog', () => {
+  const html = readFile('docs/index.html');
+
+  for (const id of REQUIRED_IDS) {
+    assert.ok(hasId(html, id), `missing required id: #${id}`);
+  }
+
+  const dialogTags = extractTags(html, 'dialog');
+  const dialogTag = dialogTags.find((tag) => readAttr(tag, 'id') === 'dialog');
+  assert.ok(dialogTag, 'missing <dialog id="dialog">');
+  assert.ok(
+    readAttr(dialogTag, 'aria-labelledby') || readAttr(dialogTag, 'aria-label'),
+    'dialog needs an accessible label',
+  );
+
+  const tabsTag = extractTags(html, 'nav').find((tag) => readAttr(tag, 'id') === 'tabs')
+    || extractTags(html, 'div').find((tag) => readAttr(tag, 'id') === 'tabs')
+    || '';
+  assert.match(tabsTag, /role=["']tablist["']/i);
+
+  const searchTag = extractTags(html, 'input')
+    .find((tag) => readAttr(tag, 'id') === 'search');
+  assert.ok(searchTag, 'missing search input');
+  assert.ok(
+    readAttr(searchTag, 'aria-label') || /<label[^>]+for=["']search["']/i.test(html),
+    'search input needs a label',
+  );
+
+  for (const id of ['types', 'rarity', 'fields']) {
+    const tag = extractTags(html, 'div').find((entry) => readAttr(entry, 'id') === id)
+      || extractTags(html, 'span').find((entry) => readAttr(entry, 'id') === id)
+      || '';
+    assert.match(tag, /role=["']group["']/i, `#${id} should be a labeled group`);
+  }
+
+  const regionTag = extractTags(html, 'select')
+    .find((tag) => readAttr(tag, 'id') === 'region');
+  assert.ok(regionTag, 'missing region select');
+  assert.ok(
+    readAttr(regionTag, 'aria-label') || /<label[^>]+for=["']region["']/i.test(html),
+    'region select needs a label',
+  );
+
+  for (const id of ['lang', 'theme', 'help', 'reset']) {
+    const tag = extractTags(html, 'button')
+      .find((entry) => readAttr(entry, 'id') === id);
+    assert.ok(tag, `missing button #${id}`);
+  }
+});
+
+test('docs/styles.css defines dark/light themes, responsive layout, focus, and sprite fallback', () => {
+  const css = readFile('docs/styles.css');
+
+  assert.ok(css.length > 1500, 'styles.css should contain a complete stylesheet');
+  assert.match(css, /:root\s*\{/);
+  assert.match(css, /\[data-theme=["']light["']\]\s*\{/);
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /@media\b/);
+  assert.match(css, /dialog/);
+  assert.match(css, /\.sprite/);
+  assert.match(css, /\.sprite-fallback/);
+  assert.match(css, /\.is-missing/);
+  assert.match(css, /aria-pressed=["']true["']/);
+  assert.match(css, /aria-selected=["']true["']/);
+});
+
+test('docs/i18n.js exports matching Chinese and English key sets with complete coverage', () => {
+  readFile('docs/i18n.js');
+  const i18n = require('../docs/i18n.js');
+
+  assert.ok(i18n && typeof i18n === 'object');
+  const { zh, en } = i18n;
+  assert.ok(zh && typeof zh === 'object' && !Array.isArray(zh));
+  assert.ok(en && typeof en === 'object' && !Array.isArray(en));
+
+  const zhKeys = Object.keys(zh).sort();
+  const enKeys = Object.keys(en).sort();
+  assert.deepEqual(zhKeys, enKeys, 'zh and en must have identical key sets');
+  assert.ok(zhKeys.length >= 120, `expected a complete dictionary, got ${zhKeys.length} keys`);
+
+  for (const key of zhKeys) {
+    assert.equal(typeof zh[key], 'string', `zh.${key} must be a string`);
+    assert.equal(typeof en[key], 'string', `en.${key} must be a string`);
+    assert.ok(zh[key].trim().length > 0, `zh.${key} must not be empty`);
+    assert.ok(en[key].trim().length > 0, `en.${key} must not be empty`);
+  }
+
+  const requiredKeys = [
+    'site.title',
+    'header.langButton',
+    'header.switchLang',
+    'header.themeToLight',
+    'header.themeToDark',
+    'header.help',
+    'header.build',
+    'help.title',
+    'help.scale',
+    'help.median',
+    'help.filters',
+    'help.offline',
+    'help.link',
+    'filters.searchLabel',
+    'filters.searchPlaceholder',
+    'filters.typesLabel',
+    'filters.rarityLabel',
+    'filters.regionLabel',
+    'filters.regionAll',
+    'filters.fieldsLabel',
+    'filters.reset',
+    'filters.showing',
+    'empty.title',
+    'empty.body',
+    'empty.action',
+    'empty.noScores',
+    'empty.noRegionData',
+    'loadMore',
+    'columns.more',
+    'boards.moreColumns',
+    'detail.close',
+    'detail.statsTitle',
+    'detail.movesTitle',
+    'detail.typeChartTitle',
+    'detail.formulaTitle',
+    'detail.bestWorstTitle',
+    'detail.best',
+    'detail.worst',
+    'detail.shinyYes',
+    'detail.shinyNo',
+    'sprite.fallback',
+    'formula.scale',
+    'formula.boss.offenseRaw',
+    'formula.boss.defenseRaw',
+    'formula.boss.hitShare',
+    'formula.boss.targetedDamage',
+    'formula.boss.counterDamage',
+    'formula.boss.burstDamage',
+    'formula.biome.rounds',
+    'formula.biome.incoming',
+    'formula.biome.slowest',
+    'formula.biome.hardest',
+    'formula.tower.rounds',
+    'formula.tower.incoming',
+    'formula.tower.speed',
+    'formula.tower.slowest',
+    'formula.tower.hardest',
+    'formula.league.actions',
+    'formula.league.cost',
+    'formula.league.totalCost',
+    'formula.league.formula',
+    'formula.chasm.total',
+    'formula.chasm.boss',
+    'formula.chasm.deaths',
+    'formula.chasm.slowest',
+    'formula.overall.formula',
+    'formula.overall.components',
+    'status.none',
+    'status.burn',
+    'status.poison',
+    'status.paralysis',
+    'status.sleep',
+    'status.freeze',
+    'status.confusion',
+    'status.tri',
+    'category.physical',
+    'category.special',
+    'category.status',
+    'unit.actions',
+    'unit.rounds',
+    'unit.hpPercent',
+    'unit.opponents',
+  ];
+
+  for (const key of requiredKeys) {
+    assert.ok(key in zh, `missing zh key: ${key}`);
+    assert.ok(key in en, `missing en key: ${key}`);
+  }
+
+  for (const tab of TABS) {
+    assert.ok(`tabs.${tab}` in zh, `missing tab key for ${tab}`);
+    assert.ok(`tabs.${tab}` in en, `missing tab key for ${tab}`);
+  }
+
+  for (const mode of MODES) {
+    assert.ok(`mode.${mode}` in zh, `missing mode key for ${mode}`);
+    assert.ok(`mode.${mode}` in en, `missing mode key for ${mode}`);
+    assert.ok(`mode.short.${mode}` in zh, `missing short mode key for ${mode}`);
+    assert.ok(`mode.short.${mode}` in en, `missing short mode key for ${mode}`);
+  }
+
+  for (const rarity of RARITIES) {
+    assert.ok(`rarity.${rarity}` in zh, `missing rarity key for ${rarity}`);
+    assert.ok(`rarity.${rarity}` in en, `missing rarity key for ${rarity}`);
+  }
+
+  for (const type of TYPES) {
+    assert.ok(`type.${type}` in zh, `missing type key for ${type}`);
+    assert.ok(`type.${type}` in en, `missing type key for ${type}`);
+    assert.notEqual(zh[`type.${type}`], en[`type.${type}`], `type.${type} should be translated`);
+  }
+
+  assert.notEqual(zh['filters.reset'], en['filters.reset']);
+  assert.notEqual(zh['detail.close'], en['detail.close']);
+});
+
+test('every literal t("key") in docs/app.js exists in both language dictionaries', () => {
+  const app = readFile('docs/app.js');
+  readFile('docs/i18n.js');
+  const { zh, en } = require('../docs/i18n.js');
+
+  const literalKeys = new Set(
+    [...app.matchAll(/\bt\(\s*['"]([A-Za-z0-9_.-]+)['"]/g)].map((match) => match[1]),
+  );
+  assert.ok(literalKeys.size >= 30, 'app.js should translate its UI through t()');
+
+  for (const key of literalKeys) {
+    assert.ok(key in zh, `app.js uses missing zh key: ${key}`);
+    assert.ok(key in en, `app.js uses missing en key: ${key}`);
+  }
+});
+
+test('docs/app.js uses local data, escaping, sprite fallbacks, hash state, and no network fetch', () => {
+  const app = readFile('docs/app.js');
+
+  assert.match(app, /window\.SCORES/);
+  assert.doesNotMatch(app, /\bfetch\s*\(/);
+  assert.doesNotMatch(app, /XMLHttpRequest/);
+  assert.match(app, /PokeCatchScorerState/);
+  assert.match(app, /escapeHtml/);
+  assert.match(app, /pokecatch-online\.app\/assets\/pokemon\/art\/still\//);
+  assert.match(app, /loading="lazy"/);
+  assert.match(app, /decoding="async"/);
+  assert.match(app, /onerror=/);
+  assert.match(app, /is-missing/);
+  assert.match(app, /parseHash/);
+  assert.match(app, /serializeHash/);
+  assert.match(app, /history\.replaceState/);
+  assert.match(app, /hashchange/);
+  assert.match(app, /localStorage/);
+  assert.match(app, /showModal/);
+});
+
+test('docs/app.js pure helpers compute filtered rankings without mutating grades', () => {
+  readFile('docs/app.js');
+  const app = require('../docs/app.js');
+  const State = require('../docs/state.js');
+
+  for (const name of [
+    'buildModeGrades',
+    'scoreForTab',
+    'rankIndices',
+    'rankEntity',
+    'typeEffectiveness',
+    'defensiveProfile',
+    'spriteHtml',
+  ]) {
+    assert.equal(typeof app[name], 'function', `missing helper: ${name}`);
+  }
+
+  const scores = {
+    types: ['normal', 'fire', 'water', 'grass', 'ice', 'ghost'],
+    chart: {
+      normal: { ghost: 0 },
+      fire: { grass: 2, water: 0.5, ice: 2, fire: 0.5 },
+      water: { fire: 2, grass: 0.5, water: 0.5 },
+      grass: { water: 2, fire: 0.5, grass: 0.5 },
+      ice: { grass: 2, fire: 0.5, water: 0.5 },
+      ghost: { ghost: 2, normal: 0 },
+    },
+    regions: [
+      { key: 'kanto', names: { zh: '关都', en: 'Kanto' }, dex: [1, 151] },
+      { key: 'johto', names: { zh: '城都', en: 'Johto' }, dex: [152, 251] },
+    ],
+    pokemon: [
+      {
+        id: 1,
+        dex: 1,
+        names: { zh: '甲', en: 'Alpha' },
+        types: ['fire'],
+        rarity: 'rare',
+        region: 'kanto',
+      },
+      {
+        id: 2,
+        dex: 2,
+        names: { zh: '乙', en: 'Beta' },
+        types: ['water'],
+        rarity: 'legendary',
+        region: 'kanto',
+      },
+      {
+        id: 3,
+        dex: 3,
+        names: { zh: '丙', en: 'Gamma' },
+        types: ['fire', 'water'],
+        rarity: 'common',
+        region: 'johto',
+      },
+    ],
+    bosses: [
+      {
+        mon: 0,
+        region: 'kanto',
+        o: [100, 200, 50],
+        d: [100, 100, 150],
+        med: { o: 1, d: 1 },
+        x: [],
+      },
+      {
+        mon: 1,
+        region: 'johto',
+        o: [150, 100, 100],
+        d: [50, 200, 100],
+        med: { o: 1, d: 1 },
+        x: [],
+      },
+    ],
+    biomes: [
+      {
+        id: 'test',
+        names: { zh: '测试', en: 'Test' },
+        types: ['fire'],
+        guards: [],
+        opponents: 10,
+        o: [120, 80, 100],
+        d: [80, 120, 100],
+        med: { o: 1, d: 1 },
+        x: [],
+        best: [],
+        teams: [],
+      },
+    ],
+    tower: {
+      opponents: 10,
+      o: [100, 150, 50],
+      d: [100, 50, 150],
+      s: [50, 150, 100],
+      med: { o: 1, d: 1, s: 1 },
+      x: [],
+    },
+    league: [
+      {
+        region: 'kanto',
+        name: { zh: '训练家', en: 'Trainer' },
+        type: 'fire',
+        champion: false,
+        team: [0],
+        o: [100, 150, 50],
+        med: { o: 1 },
+        x: [],
+      },
+    ],
+    chasm: {
+      name: { zh: '洞窟', en: 'Chasm' },
+      leader: { zh: '首领', en: 'Leader' },
+      first: { zh: '入口', en: 'Entrance' },
+      power: 1,
+      rank: 5,
+      wipe: 15,
+      opponents: 10,
+      team: [0],
+      o: [90, 180, 40],
+      med: { o: 1 },
+      x: [],
+    },
+  };
+
+  const modeGrades = app.buildModeGrades(scores, State);
+  assert.deepEqual(modeGrades.bosses, { o: [125, 150, 75], d: [75, 150, 125] });
+  assert.deepEqual(modeGrades.biomes, { o: [120, 80, 100], d: [80, 120, 100] });
+  assert.equal(modeGrades.tower, scores.tower);
+  assert.deepEqual(modeGrades.league, { o: [100, 150, 50] });
+  assert.equal(modeGrades.chasm, scores.chasm);
+
+  const overallState = {
+    tab: 'overall',
+    region: '',
+    rarity: [],
+    types: [],
+    q: '',
+    fields: ['bosses', 'tower'],
+  };
+
+  const overallRows = app.rankIndices(scores, State, modeGrades, overallState);
+  assert.deepEqual(overallRows.map((row) => row.index), [1, 2, 0]);
+  assert.ok(Math.abs(overallRows[0].score - 133.33333333333334) < 1e-9);
+  assert.ok(Math.abs(overallRows[1].score - 100) < 1e-9);
+  assert.ok(Math.abs(overallRows[2].score - 91.66666666666667) < 1e-9);
+
+  const filteredState = {
+    ...overallState,
+    rarity: ['legendary'],
+  };
+  const filteredRows = app.rankIndices(scores, State, modeGrades, filteredState);
+  assert.deepEqual(filteredRows.map((row) => row.index), [1]);
+  assert.equal(filteredRows[0].score, overallRows[0].score, 'filtering must not change grades');
+
+  const missingTower = {
+    ...scores.tower,
+    o: [100, 150, undefined],
+    d: [100, 50, undefined],
+    s: [50, 150, undefined],
+  };
+  const missingGrades = { ...modeGrades, tower: missingTower };
+  const towerRows = app.rankIndices(scores, State, missingGrades, {
+    ...overallState,
+    tab: 'tower',
+  });
+  assert.deepEqual(towerRows.map((row) => row.index), [1, 0]);
+
+  const bossRows = app.rankEntity(scores, State, scores.bosses[0], [0, 1, 2]);
+  assert.deepEqual(bossRows.map((row) => row.index), [1, 0, 2]);
+  assert.equal(bossRows[0].score, 150);
+  assert.equal(bossRows[1].score, 100);
+
+  assert.equal(app.typeEffectiveness(scores.chart, 'fire', ['grass']), 2);
+  assert.equal(app.typeEffectiveness(scores.chart, 'fire', ['grass', 'water']), 1);
+  assert.equal(app.typeEffectiveness(scores.chart, 'fire', ['grass', 'ice']), 4);
+  assert.equal(app.typeEffectiveness(scores.chart, 'normal', ['ghost']), 0);
+  assert.equal(app.typeEffectiveness(scores.chart, 'fire', ['rock']), 1);
+
+  const profile = app.defensiveProfile(
+    { types: ['fire', 'water', 'electric', 'ghost'], chart: {
+      fire: { fire: 0.5, water: 0.5, electric: 1, ghost: 1 },
+      water: { fire: 2, water: 0.5, electric: 1, ghost: 1 },
+      electric: { fire: 1, water: 2, electric: 0.5, ghost: 1 },
+      ghost: { fire: 1, water: 0, electric: 1, ghost: 2 },
+    } },
+    ['fire', 'water'],
+  );
+  assert.deepEqual(profile.weak.map((entry) => entry.type), ['electric']);
+  assert.deepEqual(profile.resist.map((entry) => entry.type), ['fire']);
+  assert.deepEqual(profile.immune.map((entry) => entry.type), ['ghost']);
+  assert.deepEqual(profile.neutral.map((entry) => entry.type), ['water']);
+
+  const sprite = app.spriteHtml(25, '<Pika "x">', escapeHtml, 'sm', 'fallback');
+  assert.match(sprite, /https:\/\/pokecatch-online\.app\/assets\/pokemon\/art\/still\/25\.png/);
+  assert.match(sprite, /alt="&lt;Pika &quot;x&quot;&gt;"/);
+  assert.match(sprite, /loading="lazy"/);
+  assert.match(sprite, /decoding="async"/);
+  assert.match(sprite, /onerror=/);
+  assert.match(sprite, /is-missing/);
+  assert.doesNotMatch(sprite, /<Pika/);
+});
+
+test('scripts/serve.cjs serves docs files with correct MIME types and blocks traversal', async () => {
+  readFile('scripts/serve.cjs');
+  const serve = require('../scripts/serve.cjs');
+
+  assert.equal(typeof serve.createServer, 'function');
+  assert.equal(typeof serve.startServer, 'function');
+
+  const started = await serve.startServer({ port: 0, root: docsDir });
+  const { port } = started;
+  assert.equal(started.host, '127.0.0.1');
+  assert.ok(port > 0);
+  assert.ok(started.url.startsWith('http://127.0.0.1:'));
+
+  try {
+    const expectations = [
+      ['/', /^text\/html\b/i, /id=["']app["']/],
+      ['/scores.js', /^text\/javascript\b/i, /^window\.SCORES\s*=/],
+      ['/state.js', /^text\/javascript\b/i, /PokeCatchScorerState/],
+      ['/i18n.js', /^text\/javascript\b/i, /PokeCatchScorerI18n/],
+      ['/app.js', /^text\/javascript\b/i, /PokeCatchScorerState/],
+      ['/styles.css', /^text\/css\b/i, /data-theme/],
+      ['/icon.svg', /^image\/svg\+xml\b/i, /<svg\b/],
+      ['/scoring.md', /^text\/markdown\b/i, /0–200/],
+    ];
+
+    for (const [requestPath, contentType, bodyPattern] of expectations) {
+      const response = await request(port, requestPath);
+      assert.equal(response.status, 200, `${requestPath} should return 200`);
+      assert.match(
+        String(response.headers['content-type'] || ''),
+        contentType,
+        `${requestPath} content type`,
+      );
+      const bodyText = response.body.toString('utf8');
+      assert.match(bodyText, bodyPattern, `${requestPath} body`);
+    }
+
+    const missing = await request(port, '/does-not-exist.js');
+    assert.equal(missing.status, 404);
+    assert.doesNotMatch(missing.body.toString('utf8'), /Cannot GET/i);
+
+    for (const traversalPath of [
+      '/..%2fpackage.json',
+      '/%2e%2e/package.json',
+      '/%2e%2e%2fpackage.json',
+      '/..%5cpackage.json',
+    ]) {
+      const response = await request(port, traversalPath);
+      assert.ok(
+        response.status === 403 || response.status === 400,
+        `traversal ${traversalPath} should be rejected, got ${response.status}`,
+      );
+      assert.doesNotMatch(response.body.toString('utf8'), /pokecatch-scorer/);
+    }
+  } finally {
+    if (typeof started.close === 'function') await started.close();
+    else await new Promise((resolve) => started.server.close(resolve));
+  }
+});
