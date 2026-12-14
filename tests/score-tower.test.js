@@ -250,7 +250,7 @@ test('scores weighted Tower pools, normalizes all three grades, and exposes top-
     }
   }
 
-  const candidateHp = gameData.pokemon.map((mon) => rules.battleHp(mon, { candidate: true }));
+  const candidateHp = gameData.pokemon.map((mon) => rules.statsOf(mon, { candidate: true }).hp);
   const raw = result.x.map((row, index) => ({
     offense: row[0] > 0 ? 1 / row[0] : 0,
     defense: row[1] > 0 ? candidateHp[index] / row[1] : 0,

@@ -276,6 +276,10 @@ test('docs/i18n.js exports matching Chinese and English key sets with complete c
     'detail.statsTitle',
     'detail.movesTitle',
     'detail.typeChartTitle',
+    'detail.typeChartStrong',
+    'detail.typeChartResisted',
+    'detail.typeChartNoEffect',
+    'detail.typeChartNeutralAgainst',
     'detail.formulaTitle',
     'detail.bestWorstTitle',
     'detail.best',
@@ -284,8 +288,11 @@ test('docs/i18n.js exports matching Chinese and English key sets with complete c
     'detail.shinyNo',
     'sprite.fallback',
     'formula.scale',
+    'formula.effectiveHp',
     'formula.boss.offenseRaw',
     'formula.boss.defenseRaw',
+    'formula.boss.dot',
+    'formula.boss.dotContribution',
     'formula.boss.hitShare',
     'formula.boss.targetedDamage',
     'formula.boss.counterDamage',
@@ -356,6 +363,14 @@ test('docs/i18n.js exports matching Chinese and English key sets with complete c
 
   assert.notEqual(zh['filters.reset'], en['filters.reset']);
   assert.notEqual(zh['detail.close'], en['detail.close']);
+  assert.match(zh['header.build'], /\{clientSha\}/);
+  assert.match(en['header.build'], /\{clientSha\}/);
+  assert.match(zh['formula.boss.formula'], /\{tick\}/);
+  assert.match(en['formula.boss.formula'], /\{tick\}/);
+  assert.match(zh['formula.boss.dotContribution'], /\{tick\}/);
+  assert.match(en['formula.boss.dotContribution'], /\{tick\}/);
+  assert.notEqual(zh['detail.typeChartStrong'], en['detail.typeChartStrong']);
+  assert.notEqual(zh['detail.typeChartResisted'], en['detail.typeChartResisted']);
 });
 
 test('every literal t("key") in docs/app.js exists in both language dictionaries', () => {
@@ -393,6 +408,15 @@ test('docs/app.js uses local data, escaping, sprite fallbacks, hash state, and n
   assert.match(app, /hashchange/);
   assert.match(app, /localStorage/);
   assert.match(app, /showModal/);
+  assert.match(app, /clientSha/);
+  assert.match(app, /scores\.constants\.bossTick/);
+  assert.match(app, /bossDotContribution/);
+  assert.match(app, /effectivePokemonHp/);
+  assert.match(app, /chasmMedianActions/);
+  assert.match(app, /empty\.loadError/);
+  assert.match(app, /detail\.typeChartStrong/);
+  assert.match(app, /detail\.typeChartResisted/);
+  assert.match(app, /searchClear\.hidden\s*=\s*!state\.q/);
 });
 
 test('docs/app.js pure helpers compute filtered rankings without mutating grades', () => {
@@ -408,6 +432,10 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
     'typeEffectiveness',
     'defensiveProfile',
     'spriteHtml',
+    'effectivePokemonHp',
+    'chasmMedianActions',
+    'bossDotContribution',
+    'loadErrorMessage',
   ]) {
     assert.equal(typeof app[name], 'function', `missing helper: ${name}`);
   }
@@ -596,6 +624,31 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
   assert.match(sprite, /onerror=/);
   assert.match(sprite, /is-missing/);
   assert.doesNotMatch(sprite, /<Pika/);
+
+  assert.equal(app.effectivePokemonHp({ hp: 220, stats: { hp: 200 } }), 220);
+  assert.equal(app.effectivePokemonHp({ stats: { hp: 200 } }), 200);
+  assert.ok(Number.isNaN(app.effectivePokemonHp({})));
+
+  assert.ok(
+    Math.abs(app.chasmMedianActions({ med: { o: 0.004213 } }) - (1 / 0.004213)) < 1e-12,
+  );
+  assert.equal(app.chasmMedianActions({ med: { o: 0 } }), null);
+  assert.equal(app.chasmMedianActions({}), null);
+
+  const tick = 1 / 60;
+  const dotContribution = app.bossDotContribution(0.2293, tick);
+  assert.ok(Math.abs(dotContribution - 0.2293 / 60) < 1e-12);
+  const reconciled = 0.003902 * (1 - 0.1501) + dotContribution;
+  assert.ok(Math.abs(reconciled - 0.007138) < 1e-6, 'DoT tick contribution reconciles with offenseRaw');
+  assert.equal(app.bossDotContribution(undefined, tick), null);
+
+  const { zh, en } = require('../docs/i18n.js');
+  assert.equal(app.loadErrorMessage({ zh, en }, 'zh'), zh['empty.loadError']);
+  assert.equal(app.loadErrorMessage({ zh, en }, 'en'), en['empty.loadError']);
+  assert.equal(
+    app.loadErrorMessage(null, 'zh'),
+    'Unable to load score data. Please refresh and try again.',
+  );
 });
 
 test('scripts/serve.cjs serves docs files with correct MIME types and blocks traversal', async () => {

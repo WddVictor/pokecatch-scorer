@@ -406,7 +406,7 @@ function expectedPool(gameData, rules, biome, candidateIndex) {
     slowest: top3('roundValue'),
     hardest: top3('incomingValue'),
     offense: 1 / roundsMean,
-    defense: rules.battleHp(candidate, { candidate: true }) / incomingMean,
+    defense: rules.statsOf(candidate, { candidate: true }).hp / incomingMean,
   };
 }
 
@@ -502,7 +502,7 @@ test('normalizes each biome over the full roster and aggregates biome grades and
 
     const raw = biome.x.map((tuple, index) => ({
       offense: tuple[0] > 0 ? 1 / tuple[0] : 0,
-      defense: rules.battleHp(gameData.pokemon[index], { candidate: true }) / tuple[1],
+      defense: rules.statsOf(gameData.pokemon[index], { candidate: true }).hp / tuple[1],
     }));
     const normalized = normalizeScores(raw);
     assert.deepEqual(biome.grades, { o: normalized.o, d: normalized.d });

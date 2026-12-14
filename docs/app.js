@@ -223,6 +223,43 @@
     );
   }
 
+  function effectivePokemonHp(pokemon) {
+    if (!pokemon || typeof pokemon !== 'object') return NaN;
+    if (pokemon.hp != null && Number.isFinite(Number(pokemon.hp))) {
+      return Number(pokemon.hp);
+    }
+    if (
+      pokemon.stats
+      && pokemon.stats.hp != null
+      && Number.isFinite(Number(pokemon.stats.hp))
+    ) {
+      return Number(pokemon.stats.hp);
+    }
+    return NaN;
+  }
+
+  function chasmMedianActions(chasm) {
+    const inverse = chasm && chasm.med ? Number(chasm.med.o) : NaN;
+    return Number.isFinite(inverse) && inverse > 0 ? 1 / inverse : null;
+  }
+
+  function bossDotContribution(dotWeight, bossTick) {
+    if (dotWeight == null || bossTick == null) return null;
+    const weight = Number(dotWeight);
+    const tick = Number(bossTick);
+    if (!Number.isFinite(weight) || !Number.isFinite(tick)) return null;
+    return weight * tick;
+  }
+
+  function loadErrorMessage(I18n, lang) {
+    const fallback = 'Unable to load score data. Please refresh and try again.';
+    if (!I18n || typeof I18n !== 'object') return fallback;
+    const dictionary = lang === 'zh'
+      ? (I18n.zh || I18n.en)
+      : (I18n.en || I18n.zh);
+    return (dictionary && dictionary['empty.loadError']) || fallback;
+  }
+
   function init(options) {
     const opts = options || {};
     const win = opts.window || root;
@@ -238,7 +275,8 @@
     if (!State || !I18n || !scores) {
       const target = doc.getElementById('top') || doc.getElementById('app');
       if (target) {
-        target.textContent = 'Unable to load PokeCatch Scorer data. Please refresh and try again.';
+        const errorLang = I18n ? detectLang() : 'en';
+        target.textContent = loadErrorMessage(I18n, errorLang);
       }
       return null;
     }
@@ -576,13 +614,18 @@
       if (els.descriptionMeta) {
         els.descriptionMeta.setAttribute('content', t('site.description'));
       }
+      const meta = scores.meta || {};
+      const fullClientSha = meta.clientSha != null ? String(meta.clientSha) : '—';
+      const shortClientSha = fullClientSha.length > 8
+        ? fullClientSha.slice(0, 8)
+        : fullClientSha;
       setText(els.build, t('header.build', {
-        version: scores.meta && scores.meta.version != null ? scores.meta.version : '—',
-        built: scores.meta && scores.meta.built != null ? scores.meta.built : '—',
-        clientVersion: scores.meta && scores.meta.clientVersion != null
-          ? scores.meta.clientVersion
-          : '—',
+        version: meta.version != null ? meta.version : '—',
+        built: meta.built != null ? meta.built : '—',
+        clientVersion: meta.clientVersion != null ? meta.clientVersion : '—',
+        clientSha: shortClientSha,
       }));
+      if (els.build) els.build.title = fullClientSha;
       setText(els.lang, t('header.langButton'));
       setAttr(els.lang, 'aria-label', t('header.switchLang'));
       if (els.lang) els.lang.title = t('header.switchLang');
@@ -813,6 +856,17 @@
       state.region = '';
       state.fields = State.DEFAULT_FIELDS.slice();
       if (els.search) els.search.value = '';
+      resetUiLimits();
+      persistHash();
+      render();
+    }
+
+    function clearSearch(focusSearch) {
+      state.q = '';
+      if (els.search) {
+        els.search.value = '';
+        if (focusSearch && typeof els.search.focus === 'function') els.search.focus();
+      }
       resetUiLimits();
       persistHash();
       render();
@@ -1460,6 +1514,13 @@
       const bossMon = scores.pokemon[boss.mon] || {};
       const bossName = pokemonName(bossMon);
       const tuple = Array.isArray(boss.x) && Array.isArray(boss.x[index]) ? boss.x[index] : [];
+      const bossTick = scores.constants
+        && scores.constants.bossTick != null
+        && Number.isFinite(Number(scores.constants.bossTick))
+        ? Number(scores.constants.bossTick)
+        : 1 / 60;
+      const tickText = formatNumber(bossTick, 5);
+      const dotContribution = bossDotContribution(tuple[12], bossTick);
       const statusMoves = (Array.isArray(tuple[2]) ? tuple[2] : [])
         .map((moveIndex) => moveDisplay(moveIndex))
         .filter(Boolean)
@@ -1470,6 +1531,8 @@
         [t('formula.boss.hitShare'), ratioWithRaw(tuple[1], 2)],
         [t('formula.boss.statusMoves'), escapeHtml(statusMoves)],
         [t('formula.boss.statusShare'), ratioWithRaw(tuple[3], 1)],
+        [t('formula.boss.dot'), num(tuple[12], 4)],
+        [t('formula.boss.dotContribution', { tick: tickText }), ratioWithRaw(dotContribution, 2)],
         [t('formula.boss.offenseRaw'), ratioWithRaw(tuple[4], 2)],
         [t('formula.boss.targetedMove'), escapeHtml(moveDisplay(tuple[5]))],
         [t('formula.boss.targetedDamage'), num(tuple[6], 1)],
@@ -1478,7 +1541,6 @@
         [t('formula.boss.burstMove'), escapeHtml(moveDisplay(tuple[9]))],
         [t('formula.boss.burstDamage'), num(tuple[10], 1)],
         [t('formula.boss.defenseRaw'), escapeHtml(t('unit.rounds', { value: formatNumber(tuple[11], 2) }))],
-        [t('formula.boss.dot'), ratioWithRaw(tuple[12], 2)],
         [t('formula.boss.para'), ratioWithRaw(tuple[13], 1)],
         [t('formula.boss.lock'), ratioWithRaw(tuple[14], 1)],
         [t('formula.boss.confused'), ratioWithRaw(tuple[15], 1)],
@@ -1511,7 +1573,7 @@
           o: formatScore(thisO),
           d: formatScore(thisD),
         }))} · ${escapeHtml(t('score.score'))} ${escapeHtml(formatScore(thisScore))}</p>`
-        + `<p class="formula-note">${escapeHtml(t('formula.boss.formula'))}</p>`
+        + `<p class="formula-note">${escapeHtml(t('formula.boss.formula', { tick: tickText }))}</p>`
         + `<p class="formula-note">${escapeHtml(t('formula.boss.meanFormula'))}</p>`
         + `<p class="formula-note">${escapeHtml(t('formula.scale'))}</p>`
         + '</div>';
@@ -1531,7 +1593,7 @@
       const incoming = tuple[1];
       const slowest = tuple[2];
       const hardest = tuple[3];
-      const hp = Number(scores.pokemon[index] && scores.pokemon[index].stats && scores.pokemon[index].stats.hp);
+      const hp = effectivePokemonHp(scores.pokemon[index]);
       const offenseRaw = Number.isFinite(Number(rounds)) && Number(rounds) > 0 ? 1 / Number(rounds) : null;
       const defenseRaw = Number.isFinite(Number(incoming)) && Number(incoming) > 0 && Number.isFinite(hp)
         ? hp / Number(incoming)
@@ -1539,6 +1601,7 @@
       const rows = [
         [t('formula.biome.rounds'), num(rounds, 2)],
         [t('formula.biome.incoming'), num(incoming, 2)],
+        [t('formula.effectiveHp'), num(hp, 0)],
         [t('formula.biome.offenseRaw'), num(offenseRaw, 4)],
         [t('formula.biome.defenseRaw'), num(defenseRaw, 2)],
         [t('score.offense'), num(biome.o && biome.o[index], 1)],
@@ -1585,7 +1648,7 @@
       const rounds = tuple[0];
       const incoming = tuple[1];
       const speed = tuple[4];
-      const hp = Number(scores.pokemon[index] && scores.pokemon[index].stats && scores.pokemon[index].stats.hp);
+      const hp = effectivePokemonHp(scores.pokemon[index]);
       const offenseRaw = Number.isFinite(Number(rounds)) && Number(rounds) > 0 ? 1 / Number(rounds) : null;
       const defenseRaw = Number.isFinite(Number(incoming)) && Number(incoming) > 0 && Number.isFinite(hp)
         ? hp / Number(incoming)
@@ -1593,6 +1656,7 @@
       const rows = [
         [t('formula.tower.rounds'), num(rounds, 2)],
         [t('formula.tower.incoming'), num(incoming, 2)],
+        [t('formula.effectiveHp'), num(hp, 0)],
         [t('formula.tower.speed'), ratioWithRaw(speed, 2)],
         [t('formula.tower.offenseRaw'), num(offenseRaw, 4)],
         [t('formula.tower.defenseRaw'), num(defenseRaw, 2)],
@@ -1707,7 +1771,7 @@
         + `<p class="formula-note">${escapeHtml(meta)}</p>`
         + `<p class="formula-note">${escapeHtml(t('formula.chasm.wipe', { count: wipe }))}</p>`
         + `<p class="formula-note">${escapeHtml(t('formula.chasm.med', {
-          o: formatNumber(chasm.med && chasm.med.o, 4),
+          o: formatNumber(chasmMedianActions(chasm), 1),
         }))}</p>`
         + `<p class="formula-note">${escapeHtml(t('formula.chasm.formula'))}</p>`
         + `<p class="formula-note">${escapeHtml(t('formula.scale'))}</p>`
@@ -2054,10 +2118,10 @@
         ['detail.typeChartNeutral', defProfile.neutral],
       ]);
       const atkSummary = summaryLines([
-        ['detail.typeChartWeak', atkProfile.weak],
-        ['detail.typeChartResist', atkProfile.resist],
-        ['detail.typeChartImmune', atkProfile.immune],
-        ['detail.typeChartNeutral', atkProfile.neutral],
+        ['detail.typeChartStrong', atkProfile.weak],
+        ['detail.typeChartResisted', atkProfile.resist],
+        ['detail.typeChartNoEffect', atkProfile.immune],
+        ['detail.typeChartNeutralAgainst', atkProfile.neutral],
       ]);
 
       return `<details class="type-chart-popover">`
@@ -2342,27 +2406,13 @@
           renderResults();
         });
         els.search.addEventListener('keydown', (event) => {
-          if (event.key === 'Escape' && els.search.value) {
-            state.q = '';
-            els.search.value = '';
-            resetUiLimits();
-            persistHash();
-            renderResults();
+          if (event.key === 'Escape' && (els.search.value || state.q)) {
+            clearSearch(false);
           }
         });
       }
       if (els.searchClear) {
-        els.searchClear.addEventListener('click', () => {
-          state.q = '';
-          if (els.search) {
-            els.search.value = '';
-            els.search.focus();
-          }
-          els.searchClear.hidden = true;
-          resetUiLimits();
-          persistHash();
-          renderResults();
-        });
+        els.searchClear.addEventListener('click', () => clearSearch(true));
       }
       if (els.region) {
         els.region.addEventListener('change', () => {
@@ -2462,6 +2512,10 @@
     formatPercent,
     formatMultiplier,
     scoreBand,
+    effectivePokemonHp,
+    chasmMedianActions,
+    bossDotContribution,
+    loadErrorMessage,
   };
 
   if (typeof document !== 'undefined' && !root.__POKECATCH_APP_NO_AUTO_INIT__) {

@@ -736,6 +736,7 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
     'shiny',
     'region',
     'stats',
+    'hp',
     'mv',
   ]);
   assert.equal(scores.pokemon[0].shiny, true);
@@ -747,6 +748,8 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
     spd: 105,
     spe: 185,
   });
+  assert.equal(scores.pokemon[0].hp, 198, 'effective HP applies the candidate shiny bonus');
+  assert.equal(scores.pokemon[2].hp, 198, 'non-shiny effective HP matches neutral HP');
   assert.deepEqual(scores.pokemon[0].mv, [0, 1]);
   assert.deepEqual(scores.pokemon[2].mv, [0, 2]);
 
@@ -996,6 +999,7 @@ test('exportScores rounds score details to four significant digits and keeps exa
     spd: 11115,
     spe: 12985,
   });
+  assert.equal(scores.pokemon[0].hp, 27280);
 
   assert.equal(scores.bosses[0].mon, 2);
   assert.equal(scores.bosses[0].counter, 2);
@@ -1240,6 +1244,26 @@ test('validateScores rejects missing bilingual names in strict mode', () => {
       /bilingual names/i,
     );
   }
+});
+
+test('validateScores rejects invalid effective HP in strict mode', () => {
+  const { scores } = loadScores(
+    exportScores(makeSyntheticGameData(), makeSyntheticScored(), META).jsText,
+  );
+  for (const invalid of [-1, Number.NaN, '198', null]) {
+    const broken = structuredClone(scores);
+    broken.pokemon[0].hp = invalid;
+    assert.throws(
+      () => validateScores(broken, { strict: true }),
+      /pokemon.*hp|Invalid pokemon/i,
+    );
+  }
+  const missing = structuredClone(scores);
+  delete missing.pokemon[0].hp;
+  assert.throws(
+    () => validateScores(missing, { strict: true }),
+    /Missing pokemon.*hp/i,
+  );
 });
 
 test('validateScores rejects wrong grade/detail lengths and invalid grade values', () => {

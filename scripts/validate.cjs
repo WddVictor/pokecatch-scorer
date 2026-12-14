@@ -38,6 +38,7 @@ const POKEMON_KEYS = [
   'shiny',
   'region',
   'stats',
+  'hp',
   'mv',
 ];
 const MOVE_KEYS = [
@@ -341,6 +342,7 @@ function validateScores(scores, options = {}) {
     for (const stat of STAT_KEYS) {
       requireFiniteNumber(pokemon.stats[stat], `${label}.stats.${stat}`, { min: 0 });
     }
+    requireFiniteNumber(pokemon.hp, `${label}.hp`, { min: 0 });
     requireArray(pokemon.mv, `${label}.mv`);
     pokemon.mv.forEach((moveIndex, movePosition) => {
       requireIndex(

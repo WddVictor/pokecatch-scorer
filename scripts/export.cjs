@@ -250,6 +250,7 @@ function exportScores(gameData, scored, meta, rules) {
 
   const pokemon = pokemonSource.map((mon) => {
     const stats = effectiveRules.statsOf(mon, { candidate: false });
+    const effectiveHp = effectiveRules.statsOf(mon, { candidate: true }).hp;
     const moveIds = requireArray(mon.moves, `Pokemon ${String(mon.id)}.moves`);
     return {
       id: sanitizeRaw(mon.id),
@@ -262,6 +263,7 @@ function exportScores(gameData, scored, meta, rules) {
       stats: Object.fromEntries(
         STAT_KEYS.map((key) => [key, sanitizeRaw(stats[key])]),
       ),
+      hp: sanitizeRaw(effectiveHp),
       mv: moveIds.map((moveId) => {
         if (!moveIndexById.has(moveId)) {
           throw new Error(
