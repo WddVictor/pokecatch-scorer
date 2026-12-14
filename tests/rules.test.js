@@ -7,7 +7,6 @@ const fixture = require('./fixtures/mini-client.cjs');
 
 const NOW = '2026-12-14T00:00:00.000Z';
 const mini = createGameData({ ...fixture, now: NOW });
-const AVERAGE_RESIST = (1 + 0.6 + 0.36 + 0.25 + 0.25 + 0.25) / 6;
 const STATUS_RESIST = { STEP: 0.6, FLOOR: 0.25, EDGE_LANDS: 6, ON: ['sleep', 'freeze', 'paralysis'] };
 const STATUS_FX = { DOT_TURNS: 5, PARA_TURNS: 3 };
 
@@ -213,7 +212,7 @@ test('bestAttack picks the highest expected damage and returns {move:null, dealt
   assert.deepEqual(immune, { move: null, dealt: 0 });
 });
 
-test('statusChance handles immunity, repeated-status resistance, and Tri Attack', () => {
+test('statusChance handles immunity and Tri Attack', () => {
   assert.equal(rules.statusChance('burn-move', makeMon({ types: ['fire'] })), 0);
   assert.equal(rules.statusChance('poison-move', makeMon({ types: ['steel'] })), 0);
   assert.equal(rules.statusChance('freeze-move', makeMon({ types: ['ice'] })), 0);
@@ -221,15 +220,15 @@ test('statusChance handles immunity, repeated-status resistance, and Tri Attack'
 
   const water = makeMon({ types: ['water'] });
   assert.equal(rules.statusChance('burn-move', water), 0.75);
-  assert.ok(Math.abs(rules.statusChance('para-move', water) - 0.75 * AVERAGE_RESIST) < 1e-12);
+  assert.equal(rules.statusChance('para-move', water), 0.75);
   assert.ok(Math.abs(
-    rules.statusChance('tri-attack', water) - (0.1 + 0.2 * AVERAGE_RESIST),
+    rules.statusChance('tri-attack', water) - 0.3,
   ) < 1e-12);
   assert.ok(Math.abs(
-    rules.statusChance('tri-attack', makeMon({ types: ['fire'] })) - (0.2 * AVERAGE_RESIST),
+    rules.statusChance('tri-attack', makeMon({ types: ['fire'] })) - 0.2,
   ) < 1e-12);
   assert.ok(Math.abs(
-    rules.statusChance('tri-attack', makeMon({ types: ['ice'] })) - (0.1 + 0.1 * AVERAGE_RESIST),
+    rules.statusChance('tri-attack', makeMon({ types: ['ice'] })) - 0.2,
   ) < 1e-12);
   assert.equal(rules.statusChance('tri-attack', makeMon({ types: ['ghost'] })), 0);
 });
@@ -242,7 +241,7 @@ test('statusRates selects the last currently applicable status move', () => {
 
   assert.deepEqual(moves.map((move) => move.id), ['burn-move', 'para-move', 'confuse-move']);
   assert.deepEqual(rates(false, false), [0.3, 0, 0.225]);
-  assert.deepEqual(rates(false, true), [0.3, 0.3 * 0.75 * AVERAGE_RESIST, 0]);
+  assert.deepEqual(rates(false, true), [0.3, 0.225, 0]);
   assert.deepEqual(rates(true, false), [0.3, 0, 0.225]);
   assert.deepEqual(rates(true, true), [0, 0, 0]);
 });
@@ -254,7 +253,7 @@ test('statusRates excludes immune status moves and applies attack status effects
 
   const para = makeMon({ moves: ['para-move'] });
   const rates = rules.statusRates(para, makeMon({ types: ['water'] }), null).rates;
-  assert.ok(Math.abs(rates(false, false)[1] - 0.3 * 0.75 * AVERAGE_RESIST) < 1e-12);
+  assert.ok(Math.abs(rates(false, false)[1] - 0.3 * 0.75) < 1e-12);
 
   const triUser = makeMon({ moves: ['tri-attack'] });
   const triBest = rules.bestAttack(triUser, makeMon({ types: ['water'] }), {
@@ -263,9 +262,61 @@ test('statusRates excludes immune status moves and applies attack status effects
   });
   const triRates = rules.statusRates(triUser, makeMon({ types: ['water'] }), triBest).rates;
   assert.ok(Math.abs(
-    triRates(false, false)[1] - (0.1 + 0.2 * AVERAGE_RESIST),
+    triRates(false, false)[1] - 0.3,
   ) < 1e-12);
   assert.deepEqual(triRates(true, false), [0, 0, 0]);
+});
+
+test('statusRates applies only the scalar resist argument and ignores statusResist constants', () => {
+  const altered = createRules({
+    ...mini,
+    moves: [...mini.moves, ...extraMoves],
+    constants: {
+      ...mini.constants,
+      statusFx: STATUS_FX,
+      statusResist: {
+        STEP: 0.1,
+        FLOOR: 0.05,
+        EDGE_LANDS: 2,
+        ON: ['sleep', 'freeze', 'paralysis'],
+      },
+    },
+  });
+  const target = makeMon({ types: ['water'] });
+  const best = { move: extraMoves.find((move) => move.id === 'tackle'), dealt: 10 };
+  const cases = [
+    ['para-move', 0.3 * 0.75],
+    ['sleep-move', 0.3 * 0.6],
+    ['freeze-move', 0.3 * 0.75],
+  ];
+
+  for (const [moveId, expected] of cases) {
+    const attacker = makeMon({ moves: [moveId] });
+    const full = rules.statusRates(attacker, target, best, 1).rates(false, false)[1];
+    const alteredFull = altered.statusRates(attacker, target, best, 1).rates(false, false)[1];
+    const scaled = rules.statusRates(attacker, target, best, 0.6).rates(false, false)[1];
+    const alteredScaled = altered.statusRates(attacker, target, best, 0.6).rates(false, false)[1];
+
+    assert.ok(Math.abs(full - expected) < 1e-12, `${moveId} scalar resist 1`);
+    assert.ok(Math.abs(alteredFull - expected) < 1e-12, `${moveId} ignores statusResist`);
+    assert.ok(Math.abs(scaled - expected * 0.6) < 1e-12, `${moveId} scalar resist 0.6`);
+    assert.ok(
+      Math.abs(alteredScaled - expected * 0.6) < 1e-12,
+      `${moveId} resist 0.6 ignores statusResist`,
+    );
+  }
+
+  const triAttacker = makeMon({ moves: ['tri-attack'] });
+  const triBest = rules.bestAttack(triAttacker, target, {
+    attackerCandidate: false,
+    defenderCandidate: false,
+  });
+  const triFull = rules.statusRates(triAttacker, target, triBest, 1).rates(false, false)[1];
+  const triAltered = altered.statusRates(triAttacker, target, triBest, 1).rates(false, false)[1];
+  const triScaled = rules.statusRates(triAttacker, target, triBest, 0.6).rates(false, false)[1];
+  assert.ok(Math.abs(triFull - 0.3) < 1e-12);
+  assert.ok(Math.abs(triAltered - 0.3) < 1e-12);
+  assert.ok(Math.abs(triScaled - 0.18) < 1e-12);
 });
 
 test('roundsToKo applies the round cap, status DOT, status-move turns, and confusion', () => {
@@ -300,17 +351,17 @@ test('statusTaken reports HP damage, damage status, and lost turns for each stat
   const para = rules.statusTaken(makeMon({ moves: ['para-move'] }), target);
   assert.equal(para.hit, 1);
   assert.equal(para.status, 0);
-  assert.ok(Math.abs(para.lost - 0.058410767314876905) < 1e-12);
+  assert.ok(Math.abs(para.lost - 0.10074626865671642) < 1e-12);
 
   const sleep = rules.statusTaken(makeMon({ moves: ['sleep-move'] }), target);
   assert.equal(sleep.hit, 1);
   assert.equal(sleep.status, 0);
-  assert.ok(Math.abs(sleep.lost - 0.13071790336843797) < 1e-12);
+  assert.ok(Math.abs(sleep.lost - 0.23376623376623376) < 1e-12);
 
   const freeze = rules.statusTaken(makeMon({ moves: ['freeze-move'] }), target);
   assert.equal(freeze.hit, 1);
   assert.equal(freeze.status, 0);
-  assert.ok(Math.abs(freeze.lost - 0.26953999171156234) < 1e-12);
+  assert.ok(Math.abs(freeze.lost - 0.42352941176470593) < 1e-12);
 
   const confused = rules.statusTaken(makeMon({ moves: ['confuse-move'] }), target);
   assert.equal(confused.hit, 1);

@@ -598,15 +598,18 @@ test('Tri Attack DOT uses only the burn branch; paralysis and freeze do not add 
   const hitShare = 103.8 * MEAN_ROLL / bossHp;
 
   const burnRate = 0.1 * 0.6;
-  const paraRate = 0.1 * AVERAGE_RESIST * 0.6;
-  const freezeRate = 0.1 * AVERAGE_RESIST * 0.6;
+  const paraRate = 0.1 * 0.6;
+  const freezeRate = 0.1 * 0.6;
   const totalRate = burnRate + paraRate + freezeRate;
   const held = (4 * totalRate) / (1 + 4 * totalRate);
   const dot = held * (burnRate / totalRate);
-  const para = (1.5 * paraRate) / (1 + 1.5 * paraRate);
+  const paraWithFade = paraRate * AVERAGE_RESIST;
+  const para = (1.5 * paraWithFade) / (1 + 1.5 * paraWithFade);
   const lockTurns = 7 / 6;
   const lockCooldown = 3;
-  const lock = (lockTurns * freezeRate) / (1 + (lockTurns + lockCooldown) * freezeRate);
+  const freezeWithFade = freezeRate * AVERAGE_RESIST;
+  const lock = (lockTurns * freezeWithFade)
+    / (1 + (lockTurns + lockCooldown) * freezeWithFade);
 
   assert.equal(tuple[3], 0);
   approx(tuple[4], hitShare + dot / 60, 1e-12, 'tri-attack offenseRaw');
@@ -725,23 +728,43 @@ test('paralysis blocks counters only while sleep/freeze lock normal and counter 
 test('parameterizes repeat resist, paralysis/lock fade turns, and lock cooldown', () => {
   const paraIndex = POKEMON.findIndex((mon) => mon.id === 6);
   const sleepIndex = POKEMON.findIndex((mon) => mon.id === 7);
+  const burnIndex = POKEMON.findIndex((mon) => mon.id === 5);
+  const triIndex = POKEMON.findIndex((mon) => mon.id === 16);
   const { result: base } = score();
-  const basePara = bossById(base, 101).x[paraIndex][13];
-  const baseLock = bossById(base, 101).x[sleepIndex][14];
+  const baseBoss = bossById(base, 101);
+  const basePara = baseBoss.x[paraIndex][13];
+  const baseLock = baseBoss.x[sleepIndex][14];
+  const baseBurnDot = baseBoss.x[burnIndex][12];
+  const baseBurnOffense = baseBoss.x[burnIndex][4];
+  const baseTriDot = baseBoss.x[triIndex][12];
 
   const { result: floorRaised } = score({
     constants: {
       statusResist: { ...STATUS_RESIST, FLOOR: 0.5 },
     },
   });
+  const raisedBoss = bossById(floorRaised, 101);
   assert.ok(
-    bossById(floorRaised, 101).x[paraIndex][13] > basePara,
+    raisedBoss.x[paraIndex][13] > basePara,
     'higher repeat-resist floor raises paralysis occupancy',
   );
+  const raisedParaRate = 0.3 * 0.6 * 0.6;
+  const raisedPara = (1.5 * raisedParaRate) / (1 + 1.5 * raisedParaRate);
+  approx(raisedBoss.x[paraIndex][13], raisedPara, 1e-12, 'boss-only repeat resist floor');
   assert.ok(
-    bossById(floorRaised, 101).x[sleepIndex][14] > baseLock,
+    raisedBoss.x[sleepIndex][14] > baseLock,
     'higher repeat-resist floor raises lock occupancy',
   );
+  approx(raisedBoss.x[burnIndex][12], baseBurnDot, 1e-12, 'repeat resist must not apply to DOT');
+  approx(raisedBoss.x[burnIndex][4], baseBurnOffense, 1e-12, 'repeat resist must not affect burn offense');
+  approx(raisedBoss.x[triIndex][12], baseTriDot, 1e-12, 'repeat resist must not affect Tri Attack DOT');
+
+  const { result: fallbackResist } = score({
+    constants: { statusResist: undefined },
+  });
+  const fallbackBoss = bossById(fallbackResist, 101);
+  approx(fallbackBoss.x[paraIndex][13], basePara, 1e-12, 'fallback repeat resist para');
+  approx(fallbackBoss.x[sleepIndex][14], baseLock, 1e-12, 'fallback repeat resist lock');
 
   const { result: oneTurnPara } = score({
     constants: {
