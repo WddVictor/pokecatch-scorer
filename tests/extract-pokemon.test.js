@@ -1,0 +1,144 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { extractPokemon } = require('../lib/extract-pokemon.cjs');
+const fixture = require('./fixtures/mini-client.cjs');
+
+const mini = extractPokemon(fixture);
+const byId = (id) => mini.pokemon.find((entry) => entry.id === id);
+const moveById = (id) => mini.moves.find((entry) => entry.id === id);
+
+test('extracts bilingual base, form, and move names from both language packs', () => {
+  assert.deepEqual(byId(1).names, { zh: '迷你一', en: 'Mini One' });
+  assert.deepEqual(byId(2).names, { zh: '迷你二', en: 'Mini Two' });
+  assert.deepEqual(byId(201).names, { zh: '迷你二 (测试形态)', en: 'Mini Two (Test Form)' });
+  assert.deepEqual(byId(701).names, { zh: '超级迷你二', en: 'Mega Mini Two' });
+  assert.deepEqual(moveById('tackle').names, { zh: '撞击', en: 'Tackle' });
+  assert.equal(mini.zhUi['Forme Test'], '测试形态');
+  assert.equal(mini.enUi['Méga-{name}'], 'Mega {name}');
+});
+
+test('orders damaging moves before equal-level status moves and applies learnset exclusions', () => {
+  const one = byId(1);
+  assert.ok(one.moves.includes('tackle'));
+  assert.ok(one.moves.includes('thunder-wave'));
+  assert.ok(one.moves.indexOf('tackle') < one.moves.indexOf('thunder-wave'));
+  assert.ok(!one.moves.includes('self-destruct'));
+  assert.ok(!one.moves.includes('hyper-beam'));
+  assert.ok(!mini.moves.some((entry) => entry.id === 'self-destruct'));
+});
+
+test('adds pre-evolution and form-specific moves', () => {
+  assert.ok(byId(2).moves.includes('poison-sting'));
+  assert.ok(byId(2).moves.includes('double-kick'));
+  assert.ok(byId(201).moves.includes('ember'));
+  assert.ok(byId(201).moves.includes('mini-form-move'));
+});
+
+test('reads statically appended evolution links for form learnsets', () => {
+  const clientSource = `${fixture.clientSource}\na.EVOLUTIONS[2]=[...a.EVOLUTIONS[2]||[],{to:201,level:30}];`;
+  const result = extractPokemon({ ...fixture, clientSource });
+  const form = result.pokemon.find((entry) => entry.id === 201);
+  assert.ok(form.moves.includes('tackle'));
+  assert.ok(form.moves.includes('poison-sting'));
+});
+
+test('derives rarity, shiny eligibility, and mode eligibility', () => {
+  const one = byId(1);
+  const two = byId(2);
+  const three = byId(3);
+  const form = byId(201);
+  const mega = byId(701);
+
+  assert.equal(one.rarity, 'uncommon');
+  assert.equal(two.rarity, 'rare');
+  assert.equal(three.rarity, 'legendary');
+  assert.equal(form.rarity, 'rare');
+  assert.equal(mega.rarity, 'rare');
+  assert.equal(three.shinyEligible, false);
+  assert.equal(one.shinyEligible, true);
+  assert.equal(two.shinyEligible, true);
+  assert.equal(one.tower, false);
+  assert.equal(one.underground, false);
+  assert.equal(two.tower, true);
+  assert.equal(two.underground, true);
+  assert.equal(three.tower, false);
+  assert.equal(three.underground, false);
+  assert.equal(form.tower, false);
+  assert.equal(form.underground, false);
+  assert.equal(byId(4), undefined);
+  assert.equal(mega.region, 'kalos');
+});
+
+test('exposes scoring constants and single-form groups', () => {
+  assert.equal(mini.constants.maxLevel, 100);
+  assert.equal(mini.constants.shinyStatBonus, 0.1);
+  assert.equal(mini.constants.rankMax, 5);
+  assert.equal(mini.constants.rankStat, 1.15);
+  assert.deepEqual(mini.constants.teamApart, [[3, [2]]]);
+  assert.ok(mini.constants.singleForms.includes(2));
+  assert.equal(mini.constants.elite.HP['5'], 1.25);
+  assert.deepEqual(mini.typeChart, mini.constants.typeChart);
+  assert.equal(mini.constants.accCurve[0], 40);
+});
+
+test('applies effective power, accuracy curve, and capped status chances', () => {
+  assert.equal(moveById('double-kick').power, 60);
+  assert.equal(moveById('seismic-toss').power, 60);
+  assert.equal(moveById('aeroblast').power, 150);
+  assert.ok(Math.abs(moveById('aeroblast').accuracy - 0.8) < 1e-9);
+  assert.ok(Math.abs(moveById('double-kick').accuracy - (1 - 0.2 * (20 / 110))) < 1e-9);
+  assert.equal(moveById('flamethrower').status, 'burn');
+  assert.equal(moveById('flamethrower').statusChance, 0.3);
+  assert.equal(moveById('inferno').status, 'burn');
+  assert.equal(moveById('inferno').statusChance, 0.75);
+  assert.equal(moveById('hypnosis').status, 'sleep');
+  assert.equal(moveById('hypnosis').accuracy, 1);
+  assert.equal(moveById('hypnosis').statusChance, 0.6);
+  assert.equal(moveById('thunder-wave').status, 'paralysis');
+  assert.equal(moveById('thunder-wave').accuracy, 1);
+  assert.equal(moveById('thunder-wave').statusChance, 0.75);
+  assert.equal(moveById('growl').status, null);
+  assert.equal(moveById('growl').statusChance, 0);
+  assert.equal(moveById('growl').accuracy, 1);
+});
+
+test('fails loudly when a required client or language anchor is missing', () => {
+  assert.throws(
+    () => extractPokemon({
+      ...fixture,
+      clientSource: fixture.clientSource.replace('a.POKEDEX=', 'a.POKEDXX='),
+    }),
+    /Missing a\.POKEDEX=/,
+  );
+  assert.throws(
+    () => extractPokemon({
+      ...fixture,
+      zhSource: fixture.zhSource.replace('I18N_DATA', 'I18N_BROKEN'),
+    }),
+    /I18N_DATA/,
+  );
+});
+
+const localDir = path.join(__dirname, '..', 'dev', 'local');
+const bundlePath = path.join(localDir, 'bundle-app.js');
+const zhPath = path.join(localDir, 'lang-zh-Hans.js');
+const enPath = path.join(localDir, 'lang-en.js');
+
+test(
+  'real client smoke check yields full bilingual roster and move catalog',
+  { skip: !fs.existsSync(bundlePath) },
+  () => {
+    const result = extractPokemon({
+      clientSource: fs.readFileSync(bundlePath, 'utf8'),
+      zhSource: fs.readFileSync(zhPath, 'utf8'),
+      enSource: fs.readFileSync(enPath, 'utf8'),
+    });
+    assert.ok(result.pokemon.length > 600, `expected >600 Pokémon, got ${result.pokemon.length}`);
+    assert.ok(result.moves.length > 300, `expected >300 moves, got ${result.moves.length}`);
+    assert.ok(result.pokemon.every((entry) => entry.names.zh && entry.names.en));
+    assert.ok(result.moves.every((entry) => entry.names.zh && entry.names.en));
+  },
+);
