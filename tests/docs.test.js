@@ -132,6 +132,45 @@ test('scoring guide documents normalization, provenance, and limitations in both
   }
 });
 
+test('scoring guide distinguishes general paralysis from boss PARA_BLOCK in both languages', () => {
+  const scoring = read('docs/scoring.md');
+  const zh = sectionBetween(scoring, '## 简体中文', '## English');
+  const en = sectionBetween(scoring, '## English', null);
+  const zhBosses = sectionBetween(zh, '### Bosses', '### Underground');
+  const enBosses = sectionBetween(en, '### Bosses', '### Underground');
+
+  for (const [label, section] of [['Chinese', zhBosses], ['English', enBosses]]) {
+    assert.match(section, /BOSS_STATUS\.PARA_BLOCK\s*=\s*0\.2/, `${label}: missing current-client boss PARA_BLOCK`);
+    assert.match(
+      section,
+      /(?:20%[^。.\n]{0,80}(?:counter|反击)|(?:counter|反击)[^。.\n]{0,80}20%)/i,
+      `${label}: missing 20% boss counter block explanation`,
+    );
+    assert.match(section, /FULL_PARA_CHANCE(?:\s*=\s*0\.25)?/, `${label}: missing general full-paralysis constant`);
+    assert.match(section, /25%/, `${label}: missing general 25% paralysis skip`);
+    assert.match(section, /3\s*(?:回合|turns?)/i, `${label}: missing three-turn general paralysis duration`);
+    assert.match(section, /STATUS_RESIST/, `${label}: missing repeated-status resistance constant`);
+    assert.match(section, /BOSS_STATUS\.FADE/, `${label}: missing boss status fade constant`);
+  }
+
+  assert.match(
+    zhBosses,
+    /(?:重复施加的|重复的)睡眠、冰冻或麻痹[\s\S]{0,80}(?:STATUS_RESIST|BOSS_STATUS\.FADE)/,
+    'Chinese: repeat resistance must apply to sleep/freeze/paralysis',
+  );
+  assert.match(
+    enBosses,
+    /(?:repeated|repeat)\s+sleep,\s*freeze,\s*(?:or|and)\s*paralysis[\s\S]{0,100}(?:STATUS_RESIST|BOSS_STATUS\.FADE)/i,
+    'English: repeat resistance must apply to sleep/freeze/paralysis',
+  );
+  assert.match(zhBosses, /(?:不使用|不是|而非|不按)\s*25%/, 'Chinese: boss counter block must not use the general 25% chance');
+  assert.match(
+    enBosses,
+    /(?:not|rather than|instead of)\s+(?:a\s+)?25%|does not use 25%/i,
+    'English: boss counter block must not use the general 25% chance',
+  );
+});
+
 test('update workflow is manual, pinned to Node 22, and gates commits on verification', () => {
   const workflow = read('.github/workflows/update-data.yml');
 
@@ -204,6 +243,18 @@ test('README documents commands, live URL, and architecture without save integra
 
   assert.match(readme, /不读取存档|does not read saves/i, 'README is missing no-save disclaimer');
   assertNoSaveIntegrationClaim(readme);
+});
+
+test('documentation points to generated metadata instead of hard-coding build or dataset snapshots', () => {
+  for (const doc of ['README.md', 'docs/scoring.md']) {
+    const text = read(doc);
+    assert.match(text, /window\.SCORES\.meta/, `${doc} must point to window.SCORES.meta`);
+    assert.match(text, /header|页头/i, `${doc} must point to the header for build metadata`);
+    assert.doesNotMatch(text, /\b[0-9a-f]{8,64}\b/i, `${doc} must not hard-code a client hash`);
+    assert.doesNotMatch(text, /\b20\d{2}-\d{2}-\d{2}\b/, `${doc} must not hard-code a build date`);
+    assert.doesNotMatch(text, /(?<![.\d])\d+\.\d+\.\d+(?![.\d])/, `${doc} must not hard-code a version`);
+    assert.doesNotMatch(text, /\b(?:878|670|68|331|31)\b/, `${doc} must not hard-code dataset snapshot counts`);
+  }
 });
 
 test('documentation links and referenced static files exist', () => {

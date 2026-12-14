@@ -12,8 +12,7 @@ PokeCatch Scorer 是一个公开、双语、纯静态的 PokeCatch 评分站，�
 
 - 所有分数都由当前公开游戏客户端离线计算。脚本从 `https://pokecatch-online.pages.dev/boot.js` 解析当前入口，下载公开客户端 bundle 与 `zh-Hans`、`en` 语言包，只解析声明式字面量，不执行游戏客户端代码。
 - 原始客户端与语言包只缓存在被 `.gitignore` 忽略的 `dev/local/`，仓库仅提交派生文件 `docs/scores.js`。完整评分口径见 [docs/scoring.md](docs/scoring.md)。
-- `docs/scores.js` 的 `window.SCORES.meta` 记录站点版本、构建日期、客户端版本、客户端 bundle 的完整 SHA-256，以及中英文语言包 SHA-256。页头显示站点版本、构建日期、客户端版本和客户端 SHA 的前 8 位，悬停可查看完整 SHA。
-- 当前提交的构建元数据为：站点 `v0.1.0`，构建日期 `2026-12-15`，客户端 `v0.6.233`，客户端 bundle SHA `b2c3cb2405f4a3fe460ae417908061c1e770ca2077fdbe1ad1e17d421d6a4356`（页头显示 `b2c3cb24`）。数据集包含 878 只宝可梦/形态、670 个招式、68 个精英 5 阶 Boss、6 个地下生态、331 个竞技塔对手、31 位联盟训练家与 5 个巨人洞窟回复分段。每次更新会重新生成这些元数据和评分。
+- `docs/scores.js` 的 `window.SCORES.meta` 是构建元数据的来源，记录站点版本、构建日期、客户端版本、客户端 bundle 的完整 SHA-256，以及中英文语言包 SHA-256。页头显示站点版本、构建日期、客户端版本和客户端 SHA 的前 8 位，悬停可查看完整 SHA。实际数值以页头和 `window.SCORES.meta` 为准，本文不复制会随更新变化的日期、版本或哈希；数据规模同样以 `docs/scores.js` 的生成内容和页面副标题为准。
 
 ### 本地预览、更新与检查
 
@@ -88,8 +87,7 @@ The site is static: `docs/index.html` loads `docs/scores.js` and local CSS/JS di
 
 - All scores are computed offline from the current public game client. The scripts read the current entry point from `https://pokecatch-online.pages.dev/boot.js`, download the public client bundle and the `zh-Hans` / `en` language packs, and parse declarative literals only without executing game client code.
 - Raw client and language-pack inputs stay cached in the gitignored `dev/local/` directory; only derived site data in `docs/scores.js` is committed. See [docs/scoring.md](docs/scoring.md) for the complete scoring guide.
-- `window.SCORES.meta` in `docs/scores.js` records the site version, build date, client version, full client bundle SHA-256, and the SHA-256 values of both language packs. The header displays the site version, build date, client version, and the first 8 characters of the client SHA (hover for the full value).
-- The currently checked-in build metadata is: site `v0.1.0`, build date `2026-12-15`, client `v0.6.233`, and client bundle SHA `b2c3cb2405f4a3fe460ae417908061c1e770ca2077fdbe1ad1e17d421d6a4356` (the header shows `b2c3cb24`). The dataset currently contains 878 Pokémon/forms, 670 moves, 68 elite tier-5 bosses, 6 Underground biomes, 331 Tower opponents, 31 League trainers, and 5 heal-delimited Giant Chasm segments. Updates regenerate this metadata and all scores.
+- `window.SCORES.meta` in `docs/scores.js` is the source of build metadata: site version, build date, client version, full client bundle SHA-256, and both language-pack SHA-256 values. The header displays the site version, build date, client version, and the first 8 characters of the client SHA (hover for the full value). Read the page header and `window.SCORES.meta` for current values; these docs intentionally avoid copying update-sensitive dates, versions, or hashes. Dataset counts likewise come from the generated `docs/scores.js` payload and the page subtitles.
 
 ### Local preview, updates, and checks
 

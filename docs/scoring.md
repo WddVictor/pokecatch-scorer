@@ -30,8 +30,8 @@ Overall 对当前勾选的模式分数做等权算术平均，不对已归一化
 ### Bosses（Boss 战）
 
 - 覆盖当前客户端全部精英 5 阶 Boss。Boss 战按 6 人队处理：Boss 战斗 HP = 战斗 HP × `(1 + enemyHpPerAlly × 5)` × Boss HP 倍率（当前 `enemyHpPerAlly = 0.7`）。Boss 的普通攻击平均每 6 次落到候选一次；候选每次受击触发 ×0.3 的反击，Boss 每 8 次受击触发一次全队爆发。
-- AI 每回合以 30% 概率重新选择最后一个当前可施加的状态招式，否则使用期望伤害最高的攻击招式。主要状态（灼伤、中毒、麻痹、睡眠、冰冻）同时只能存在一种，混乱可叠加；属性免疫按客户端规则。灼伤/中毒每回合造成 1/8 最大 HP 伤害并持续 5 回合，Boss 为每回合 1/60、持续 4 回合；麻痹在 3 回合内 25% 跳过行动；睡眠持续 1–3 回合；冰冻每回合 20% 解冻；混乱持续 2–5 回合并有 33% 自伤。
-- 精英 5 阶 Boss 的所有状态概率再 ×0.6（`ELITE.RESIST`）；重复施加的睡眠、冰冻或麻痹按客户端 `STATUS_RESIST` / `BOSS_STATUS.FADE` 衰减。睡眠/冰冻与混乱折减 Boss 普通攻击，睡眠/冰冻与麻痹折减反击；全队爆发按固定频率结算。
+- AI 每回合以 30% 概率重新选择最后一个当前可施加的状态招式，否则使用期望伤害最高的攻击招式。主要状态（灼伤、中毒、麻痹、睡眠、冰冻）同时只能存在一种，混乱可叠加；属性免疫按客户端规则。一般规则下，麻痹持续 3 回合，每回合有 25% 概率跳过行动（`FULL_PARA_CHANCE = 0.25`）；Boss 评分改用独立的当前客户端常量 `BOSS_STATUS.PARA_BLOCK = 0.2`，即麻痹中的 Boss 有 20% 概率无法反击，不使用 25% 的反击格挡。灼伤/中毒每回合造成 1/8 最大 HP 伤害并持续 5 回合，Boss 为每回合 1/60、持续 4 回合；睡眠持续 1–3 回合；冰冻每回合 20% 解冻；混乱持续 2–5 回合并有 33% 自伤。
+- 精英 5 阶 Boss 的所有状态概率再 ×0.6（`ELITE.RESIST`）；Boss 身上重复施加的睡眠、冰冻或麻痹按客户端 `STATUS_RESIST` / `BOSS_STATUS.FADE` 衰减。睡眠/冰冻与混乱折减 Boss 普通攻击，睡眠/冰冻与麻痹按 `BOSS_STATUS.PARA_BLOCK = 0.2` 折减反击；全队爆发按固定频率结算。
 - 进攻原始值 = 每回合直接伤害占 Boss 最大 HP 的比例 × `(1 − 状态招式占比)` + 持续伤害权重 × Boss tick（当前 1/60）；防守原始值 = 候选有效 HP / 每回合期望承伤。每个 Boss 在完整候选名单上分别归一化进攻与防守；Bosses 模式分是全部 Boss 的归一化进攻均分与防守均分的平均。
 
 ### Underground（地下）
@@ -63,7 +63,7 @@ Overall 对当前勾选的模式分数做等权算术平均，不对已归一化
 ### 数据、构建与版本
 
 - 每次构建都从 `https://pokecatch-online.pages.dev/boot.js` 解析当前客户端 bundle 与 `zh-Hans`、`en` 语言包，只解析声明式字面量，不执行游戏客户端代码。原始输入保存在被 gitignore 的 `dev/local/`，仓库只提交派生的 `docs/scores.js`。
-- `docs/scores.js` 的 `meta` 记录站点版本、构建日期、客户端版本、客户端完整 SHA-256 与两份语言包的 SHA-256；页头显示站点版本、构建日期、客户端版本和客户端 SHA 前 8 位（悬停显示完整值）。当前提交为 `2026-12-15` 构建、客户端 `0.6.233`、客户端 SHA `b2c3cb2405...`。
+- `docs/scores.js` 的 `window.SCORES.meta` 是构建元数据来源，记录站点版本、构建日期、客户端版本、客户端完整 SHA-256 与两份语言包的 SHA-256；页头显示站点版本、构建日期、客户端版本和客户端 SHA 前 8 位（悬停显示完整值）。当前值请直接查看页头或 `window.SCORES.meta`，本文档不复制会随更新变化的具体日期、版本或哈希；数据规模同样以生成数据和页面副标题为准。
 - 更新是手动的，不设定时任务；GitHub Actions 工作流只支持 `workflow_dispatch`，在下载、更新、测试和新鲜度检查全部通过后才提交 `docs/scores.js`。游戏更新后按当前客户端重新计算，不与旧快照混用分数。
 
 ### 限制
@@ -103,8 +103,8 @@ Overall is the equal-weight arithmetic mean of the currently selected mode score
 ### Bosses
 
 - Covers every elite tier-5 boss in the current client. Boss fights use a 6-member team: Boss battle HP = battle HP × `(1 + enemyHpPerAlly × 5)` × the boss HP multiplier (currently `enemyHpPerAlly = 0.7`). A boss normal attack reaches the candidate on average once per 6 hits; each hit triggers a ×0.3 counter, and every 8 hits triggers a full-team burst.
-- Each turn the AI has a 30% chance to re-pick the last currently applicable status move; otherwise it uses the attack with the highest expected damage. Major statuses (burn, poison, paralysis, sleep, freeze) are mutually exclusive while confusion can stack; type immunities follow client rules. Burn and poison deal 1/8 max HP per round for 5 rounds, or 1/60 per round for 4 rounds on bosses; paralysis has a 25% chance to skip each of 3 rounds; sleep lasts 1–3 rounds; freeze has a 20% thaw chance per round; confusion lasts 2–5 rounds with a 33% self-hit chance.
-- Elite tier-5 bosses multiply all status chances by 0.6 (`ELITE.RESIST`); repeated sleep, freeze, or paralysis fades according to client `STATUS_RESIST` / `BOSS_STATUS.FADE`. Sleep/freeze and confusion reduce the boss's normal attacks, sleep/freeze and paralysis reduce counters, and the full-team burst resolves at a fixed frequency.
+- Each turn the AI has a 30% chance to re-pick the last currently applicable status move; otherwise it uses the attack with the highest expected damage. Major statuses (burn, poison, paralysis, sleep, freeze) are mutually exclusive while confusion can stack; type immunities follow client rules. Under the general rules, paralysis lasts 3 turns and has a 25% chance per turn to skip the action (`FULL_PARA_CHANCE = 0.25`); Boss scoring instead uses the separate current-client constant `BOSS_STATUS.PARA_BLOCK = 0.2`, giving a paralysed boss a 20% chance to fail its counter, not a 25% counter block. Burn and poison deal 1/8 max HP per round for 5 rounds, or 1/60 per round for 4 rounds on bosses; sleep lasts 1–3 rounds; freeze has a 20% thaw chance per round; confusion lasts 2–5 rounds with a 33% self-hit chance.
+- Elite tier-5 bosses multiply all status chances by 0.6 (`ELITE.RESIST`); repeated sleep, freeze, or paralysis on a boss fades according to client `STATUS_RESIST` / `BOSS_STATUS.FADE`. Sleep/freeze and confusion reduce the boss's normal attacks, sleep/freeze and paralysis (`BOSS_STATUS.PARA_BLOCK = 0.2`) reduce counters, and the full-team burst resolves at a fixed frequency.
 - Raw offense = per-round direct damage share of the boss's maximum HP × `(1 − status move share)` + damage-over-time weight × boss tick (currently 1/60). Raw defense = candidate effective HP / expected incoming damage per round. Each boss normalizes offense and defense separately over the full candidate roster; the Bosses mode score averages the all-boss normalized offense mean and defense mean.
 
 ### Underground
@@ -136,7 +136,7 @@ Overall is the equal-weight arithmetic mean of the currently selected mode score
 ### Data, build, and versioning
 
 - Every build resolves the current client bundle and the `zh-Hans` / `en` language packs from `https://pokecatch-online.pages.dev/boot.js`, parsing declarative literals only without executing game client code. Raw inputs stay in gitignored `dev/local/`; only derived `docs/scores.js` is committed.
-- `meta` in `docs/scores.js` records the site version, build date, client version, full client SHA-256, and both language-pack SHA-256 values. The header displays the site version, build date, client version, and the first 8 characters of the client SHA (hover for the full value). The current commit is a `2026-12-15` build with client `0.6.233` and client SHA `b2c3cb2405...`.
+- `window.SCORES.meta` in `docs/scores.js` is the source of build metadata: site version, build date, client version, full client SHA-256, and both language-pack SHA-256 values. The header displays the site version, build date, client version, and the first 8 characters of the client SHA (hover for the full value). Read the header or `window.SCORES.meta` for current values; this guide does not copy update-sensitive dates, versions, or hashes. Dataset counts likewise come from the generated `docs/scores.js` payload and the page subtitles.
 - Updates are manual and unscheduled; the GitHub Actions workflow supports `workflow_dispatch` only and commits `docs/scores.js` only after fetch, update, tests, and the freshness check all pass. Game updates recompute from the current client rather than mixing old snapshot scores with new data.
 
 ### Limitations
