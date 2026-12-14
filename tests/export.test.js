@@ -1,0 +1,1331 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const { createGameData } = require('../lib/game-data.cjs');
+const { buildScored } = require('../scripts/score.cjs');
+const { exportScores } = require('../scripts/export.cjs');
+const { validateScores } = require('../scripts/validate.cjs');
+const { runUpdate } = require('../scripts/update.cjs');
+const { runCheck } = require('../scripts/check.cjs');
+const miniFixture = require('./fixtures/mini-client.cjs');
+const pkg = require('../package.json');
+
+const NOW = '2026-12-15T12:00:00.000Z';
+const BUILT = '2026-12-15';
+const CANONICAL_TYPES = [
+  'normal',
+  'fire',
+  'water',
+  'electric',
+  'grass',
+  'ice',
+  'fighting',
+  'poison',
+  'ground',
+  'flying',
+  'psychic',
+  'bug',
+  'rock',
+  'ghost',
+  'dragon',
+  'dark',
+  'steel',
+  'fairy',
+];
+const META = {
+  built: BUILT,
+  version: pkg.version,
+  clientVersion: '0.6.233',
+  clientSha: 'client-sha',
+  zhSha: 'zh-sha',
+  enSha: 'en-sha',
+};
+
+function makeTypeChart() {
+  const chart = Object.fromEntries(CANONICAL_TYPES.map((type) => [type, {}]));
+  chart.normal.rock = 0.5;
+  chart.normal.ghost = 0;
+  chart.fire.grass = 2;
+  chart.water.fire = 2;
+  chart.electric.water = 2;
+  return chart;
+}
+
+function makeSyntheticGameData() {
+  return {
+    meta: {
+      clientVersion: META.clientVersion,
+      clientSha: META.clientSha,
+      zhSha: META.zhSha,
+      enSha: META.enSha,
+      generatedAt: NOW,
+    },
+    constants: {
+      maxLevel: 100,
+      shinyStatBonus: 0.1,
+      hpLevelScale: 1.5,
+      hpLevelMax: 2.5,
+      hpBoost: 1.1,
+      enemyHpPerAlly: 0.7,
+      rankMax: 5,
+      rankStat: 1.15,
+      typeChart: makeTypeChart(),
+      statusFx: { DOT_TURNS: 5, PARA_TURNS: 3 },
+      bossStatus: { HURT: 60, PARA_BLOCK: 0.2 },
+      legendZone: { COUNTER: 0.3, RAGE: 8, BURST: 1 },
+      underground: { GUARD_MULT: 2, GUARD_EVERY: 10 },
+      statusMoveChance: 0.3,
+      confusionSelfHit: 0.33,
+    },
+    pokemon: [
+      {
+        id: 25,
+        dex: 25,
+        key: 'pikachu',
+        baseId: 25,
+        names: { zh: '皮卡丘', en: 'Pikachu' },
+        types: ['electric'],
+        stats: { hp: 35, atk: 55, def: 40, spa: 50, spd: 50, spe: 90 },
+        rarity: 'rare',
+        shinyEligible: true,
+        underground: false,
+        tower: true,
+        region: 'kanto',
+        moves: ['tackle', 'ember'],
+      },
+      {
+        id: 4,
+        dex: 4,
+        key: 'charmander',
+        baseId: 4,
+        names: { zh: '小火龙', en: 'Charmander' },
+        types: ['fire'],
+        stats: { hp: 39, atk: 52, def: 43, spa: 60, spd: 50, spe: 65 },
+        rarity: 'rare',
+        shinyEligible: true,
+        underground: false,
+        tower: true,
+        region: 'kanto',
+        moves: ['ember'],
+      },
+      {
+        id: 7,
+        dex: 7,
+        key: 'squirtle',
+        baseId: 7,
+        names: { zh: '杰尼龟', en: 'Squirtle' },
+        types: ['water'],
+        stats: { hp: 44, atk: 48, def: 65, spa: 50, spd: 64, spe: 43 },
+        rarity: 'common',
+        shinyEligible: false,
+        underground: true,
+        tower: true,
+        region: 'kanto',
+        moves: ['tackle', 'water-gun'],
+      },
+    ],
+    moves: [
+      {
+        id: 'tackle',
+        names: { zh: '撞击', en: 'Tackle' },
+        type: 'normal',
+        category: 'physical',
+        power: 40,
+        accuracy: 1,
+        status: null,
+        statusChance: 0,
+      },
+      {
+        id: 'ember',
+        names: { zh: '火花', en: 'Ember' },
+        type: 'fire',
+        category: 'special',
+        power: 40,
+        accuracy: 1,
+        status: 'burn',
+        statusChance: 0.3,
+      },
+      {
+        id: 'water-gun',
+        names: { zh: '水枪', en: 'Water Gun' },
+        type: 'water',
+        category: 'special',
+        power: 40,
+        accuracy: 1,
+        status: null,
+        statusChance: 0,
+      },
+    ],
+    bosses: [],
+    biomes: [
+      {
+        id: 'flooded',
+        names: { zh: '水淹', en: 'Flooded' },
+        types: ['water', 'grass', 'electric'],
+        guardIds: [7],
+      },
+    ],
+    tower: {},
+    league: [],
+    chasm: {
+      names: { zh: '巨人洞窟', en: 'Giant Chasm' },
+      leaderNames: { zh: '阿戴克', en: 'Alder' },
+      firstNames: { zh: '11号道路', en: 'Route 11' },
+      power: 1,
+    },
+    regions: [
+      {
+        key: 'kanto',
+        names: { zh: '关都', en: 'Kanto' },
+        dex: [1, 151],
+      },
+    ],
+  };
+}
+
+function makeSyntheticScored() {
+  const offense = [100, 150, 50];
+  const defense = [200, 100, 0];
+  const speed = [75, 125, 175];
+  return {
+    bosses: {
+      bosses: [
+        {
+          id: 145,
+          mon: 0,
+          region: 'kanto',
+          hp: 500,
+          bhp: 3000,
+          counter: 0,
+          burst: -1,
+          grades: { o: [...offense], d: [...defense] },
+          med: { o: 10, d: 20 },
+          x: [
+            [0, Infinity, [1, 2], NaN, { nested: [-Infinity, 3] }],
+            [1, 2, [3], 4, { nested: [5, 6] }],
+            [2, 3, [4], 5, { nested: [7, 8] }],
+          ],
+        },
+      ],
+      grades: { o: [...offense], d: [...defense] },
+      med: { o: 10, d: 20 },
+    },
+    underground: {
+      biomes: [
+        {
+          id: 'flooded',
+          opponents: 2,
+          guards: [2],
+          grades: { o: [...offense], d: [...defense] },
+          med: { o: 5, d: 6 },
+          x: [
+            [Infinity, 1, []],
+            [2, 3, []],
+            [4, 5, []],
+          ],
+          best: [0, 1, 2],
+          teams: [
+            [0, 1, 2],
+            [0, 1],
+          ],
+        },
+      ],
+      grades: { o: [...offense], d: [...defense] },
+      med: { o: 5, d: 6 },
+      teams: {
+        flooded: {
+          best: [0, 1, 2],
+          teams: [
+            [0, 1, 2],
+            [0, 1],
+          ],
+        },
+      },
+    },
+    tower: {
+      opponents: 3,
+      grades: { o: [...offense], d: [...defense], s: [...speed] },
+      med: { o: 7, d: 8, s: 0.5 },
+      x: [
+        [1, 2, 0.5],
+        [2, 3, 0.6],
+        [3, 4, 0.7],
+      ],
+    },
+    league: {
+      trainers: [
+        {
+          region: 'kanto',
+          leaderKey: 'Olga',
+          names: { zh: '科拿', en: 'Lorelei' },
+          type: 'water',
+          champion: false,
+          team: [0, 2],
+          power: 0.36,
+          grades: { o: [...offense] },
+          med: { o: 11 },
+          x: [
+            [10, [0.2, Infinity]],
+            [20, [0.1]],
+            [30, [0.5]],
+          ],
+        },
+      ],
+      grades: { o: [...offense] },
+      med: { o: 11 },
+    },
+    chasm: {
+      region: 'unova',
+      key: 'giant-chasm',
+      names: { zh: '巨人洞窟', en: 'Giant Chasm' },
+      leaderNames: { zh: '阿戴克', en: 'Alder' },
+      firstNames: { zh: '11号道路', en: 'Route 11' },
+      segments: [[{ pokemonId: 25, weight: 1 }]],
+      segmentCounts: [4],
+      bossTeam: [{ pokemonId: 25, level: 100 }],
+      name: { zh: '巨人洞窟', en: 'Giant Chasm' },
+      leader: { zh: '阿戴克', en: 'Alder' },
+      first: { zh: '11号道路', en: 'Route 11' },
+      power: 1,
+      rank: 5,
+      wipe: 15,
+      opponents: 25,
+      team: [0, 1, 2],
+      grades: { o: [...offense] },
+      med: { o: 12 },
+      x: [
+        [10, 2, [[0, 1, 1]], [Infinity]],
+        [20, 3, [], [0]],
+        [30, 4, [], [1]],
+      ],
+    },
+  };
+}
+
+function loadScores(jsText) {
+  const context = { window: {} };
+  vm.runInNewContext(jsText, context);
+  assert.ok(context.window.SCORES, 'window.SCORES must be defined');
+  return {
+    raw: context.window.SCORES,
+    scores: JSON.parse(JSON.stringify(context.window.SCORES)),
+  };
+}
+
+function makeTempDir(t, prefix = 'pokecatch-export-') {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function makeStrictSources() {
+  let clientSource = miniFixture.clientSource;
+  const extraPokemon = [];
+  for (let index = 0; index < 620; index += 1) {
+    extraPokemon.push({
+      id: 10000 + index,
+      num: 1 + (index % 721),
+      name: `Gen ${index}`,
+      key: `gen-${index}`,
+      types: [CANONICAL_TYPES[index % CANONICAL_TYPES.length]],
+      stats: {
+        hp: 50 + (index % 40),
+        atk: 60 + (index % 30),
+        def: 55 + (index % 20),
+        spa: 60 + (index % 25),
+        spd: 55 + (index % 15),
+        spe: 65 + (index % 35),
+      },
+      captureRate: 45,
+      legendary: false,
+      mythical: false,
+      learn: [[1, 'tackle']],
+    });
+  }
+  const pokemonEnd = clientSource.indexOf('];\na.EVOLUTIONS=');
+  assert.ok(pokemonEnd > 0);
+  clientSource = `${clientSource.slice(0, pokemonEnd)},${extraPokemon.map((entry) => JSON.stringify(entry)).join(',')}${clientSource.slice(pokemonEnd)}`;
+
+  const extraMoves = [];
+  for (let index = 0; index < 310; index += 1) {
+    extraMoves.push(
+      `genMove${index}:{name:"Gen Move ${index}",type:"${CANONICAL_TYPES[index % CANONICAL_TYPES.length]}",power:40,acc:100,cat:"phys"}`,
+    );
+  }
+  const movesMarker = 'a.MOVES={';
+  const movesStart = clientSource.indexOf(movesMarker) + movesMarker.length;
+  assert.ok(movesStart > movesMarker.length);
+  clientSource = `${clientSource.slice(0, movesStart)}${extraMoves.join(',')},${clientSource.slice(movesStart)}`;
+
+  const zoneSearchFrom = clientSource.indexOf('a.Mini=');
+  const zoneStart = clientSource.indexOf('W=[', zoneSearchFrom);
+  const zoneEnd = clientSource.indexOf('],le=[]', zoneStart);
+  assert.ok(zoneStart > 0 && zoneEnd > zoneStart);
+  const zones = [];
+  for (let index = 0; index < 45; index += 1) {
+    zones.push(
+      `{id:${20000 + index},boss:${10000 + index},hp:8,power:.4,region:"kanto",zone:"Gen Zone ${index}",dex:[1,151],level:100,counter:"ember",burst:"aeroblast"}`,
+    );
+  }
+  clientSource = `${clientSource.slice(0, zoneStart)}W=[${zones.join(',')}${clientSource.slice(zoneEnd)}`;
+
+  return {
+    clientSource,
+    zhSource: miniFixture.zhSource,
+    enSource: miniFixture.enSource,
+  };
+}
+
+function writeSources(dir, sources) {
+  const localDir = path.join(dir, 'dev', 'local');
+  fs.mkdirSync(localDir, { recursive: true });
+  const paths = {
+    bundle: path.join(localDir, 'bundle-app.js'),
+    zh: path.join(localDir, 'lang-zh-Hans.js'),
+    en: path.join(localDir, 'lang-en.js'),
+  };
+  fs.writeFileSync(paths.bundle, sources.clientSource);
+  fs.writeFileSync(paths.zh, sources.zhSource);
+  fs.writeFileSync(paths.en, sources.enSource);
+  return paths;
+}
+
+function localDateString(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function makeStrictScored(gameData, options = {}) {
+  const count = gameData.pokemon.length;
+  const grade = () => Array.from({ length: count }, () => 100);
+  const details = () => Array.from({ length: count }, () => [0]);
+  const bosses = gameData.bosses.map((boss, index) => ({
+    id: boss.id,
+    mon: index % count,
+    region: boss.region,
+    hp: 1000,
+    bhp: 6000,
+    counter: 0,
+    burst: -1,
+    grades: { o: grade(), d: grade() },
+    med: { o: 1, d: 1 },
+    x: details(),
+  }));
+  const biomes = gameData.biomes.map((biome) => ({
+    id: biome.id,
+    opponents: 10,
+    guards: [0],
+    grades: { o: grade(), d: grade() },
+    med: { o: 1, d: 1 },
+    x: details(),
+    best: [0, 1, 2],
+    teams: [
+      [0, 1, 2],
+      [3, 4, 5],
+    ],
+  }));
+  const trainers = Array.from({ length: 21 }, (_, index) => ({
+    region: gameData.regions[index % gameData.regions.length].key,
+    leaderKey: `Leader${index}`,
+    names: { zh: `训练家${index}`, en: `Trainer ${index}` },
+    type: 'normal',
+    champion: index === 20,
+    team: [index % count, (index + 1) % count],
+    power: 1,
+    grades: { o: grade() },
+    med: { o: 1 },
+    x: details(),
+  }));
+  const chasm = {
+    ...gameData.chasm,
+    name: gameData.chasm.names,
+    leader: gameData.chasm.leaderNames,
+    first: gameData.chasm.firstNames,
+    rank: gameData.constants.rankMax,
+    wipe: 15,
+    opponents: 25,
+    team: [0, 1, 2],
+    grades: { o: grade() },
+    med: { o: 1 },
+    x: details(),
+  };
+  const built = localDateString(options.now ?? gameData.meta.generatedAt);
+  return {
+    scores: {
+      bosses: {
+        bosses,
+        grades: { o: grade(), d: grade() },
+        med: { o: 1, d: 1 },
+      },
+      underground: {
+        biomes,
+        grades: { o: grade(), d: grade() },
+        med: { o: 1, d: 1 },
+        teams: {},
+      },
+      tower: {
+        opponents: 201,
+        grades: { o: grade(), d: grade(), s: grade() },
+        med: { o: 1, d: 1, s: 0.5 },
+        x: details(),
+      },
+      league: {
+        trainers,
+        grades: { o: grade() },
+        med: { o: 1 },
+      },
+      chasm,
+    },
+    meta: {
+      built,
+      version: pkg.version,
+      clientVersion: gameData.meta.clientVersion,
+      clientSha: gameData.meta.clientSha,
+      zhSha: gameData.meta.zhSha,
+      enSha: gameData.meta.enSha,
+    },
+  };
+}
+
+function makeScoringGameData() {
+  const chart = makeTypeChart();
+  const pokemon = Array.from({ length: 6 }, (_, index) => ({
+    id: index + 1,
+    dex: index + 1,
+    key: `mon-${index + 1}`,
+    baseId: index + 1,
+    names: { zh: `宝可梦${index + 1}`, en: `Mon ${index + 1}` },
+    types: [index % 2 === 0 ? 'normal' : 'fire'],
+    stats: {
+      hp: 80 + index * 5,
+      atk: 85 + index * 4,
+      def: 80 + index * 3,
+      spa: 85 + index * 2,
+      spd: 80 + index,
+      spe: 70 + index * 3,
+    },
+    rarity: 'rare',
+    shinyEligible: false,
+    underground: true,
+    tower: true,
+    region: 'kanto',
+    moves: ['tackle', 'ember'],
+  }));
+  return {
+    meta: {
+      clientVersion: '1.0.0',
+      clientSha: 'client-sha',
+      zhSha: 'zh-sha',
+      enSha: 'en-sha',
+      generatedAt: NOW,
+    },
+    constants: {
+      maxLevel: 100,
+      shinyStatBonus: 0.1,
+      hpLevelScale: 1.5,
+      hpLevelMax: 2.5,
+      hpBoost: 1.1,
+      enemyHpPerAlly: 0.7,
+      rankMax: 5,
+      rankStat: 1.15,
+      rankCurve: [
+        [35, 0],
+        [65, 3],
+        [85, 6],
+        [160, 15],
+      ],
+      typeChart: chart,
+      statusFx: { DOT_TURNS: 5, PARA_TURNS: 3 },
+      bossStatus: { HURT: 60, PARA_BLOCK: 0.2 },
+      legendZone: { COUNTER: 0.3, RAGE: 8, BURST: 1 },
+      underground: {
+        TEAM: 3,
+        LV0: 30,
+        STEP: 0.7,
+        OVER: 0.007,
+        FLOORS: 500,
+        CAMP: 0.17,
+        GUARD_EVERY: 10,
+        GUARD_MULT: 2,
+        GUARD_POOL: 10,
+        DEEP_FROM: 200,
+        DEEP_OVER: 0.002,
+      },
+      statusMoveChance: 0.3,
+      statusResist: { STEP: 0.6, FLOOR: 0.25, EDGE_LANDS: 6 },
+      fullParaChance: 0.25,
+      thawChance: 0.2,
+      confusionSelfHit: 0.33,
+      maxRounds: 200,
+      enemyDamage: { trainer: 0.9 },
+      singleForms: [],
+      teamApart: [],
+      gymHpMult: 1.3,
+      gymDamage: 1.3,
+      gymTeamExp: 0.7,
+      elite: { RESIST: { 5: 0.6 } },
+    },
+    pokemon,
+    moves: [
+      {
+        id: 'tackle',
+        names: { zh: '撞击', en: 'Tackle' },
+        type: 'normal',
+        category: 'physical',
+        power: 40,
+        accuracy: 1,
+        status: null,
+        statusChance: 0,
+      },
+      {
+        id: 'ember',
+        names: { zh: '火花', en: 'Ember' },
+        type: 'fire',
+        category: 'special',
+        power: 40,
+        accuracy: 1,
+        status: 'burn',
+        statusChance: 0.3,
+      },
+    ],
+    bosses: [
+      {
+        id: 1,
+        pokemonId: 1,
+        region: 'kanto',
+        hpMult: 2,
+        counterMoveId: null,
+        burstMoveId: null,
+      },
+    ],
+    biomes: [
+      {
+        id: 'flooded',
+        names: { zh: '水淹', en: 'Flooded' },
+        types: ['normal'],
+        guardIds: [1],
+      },
+    ],
+    tower: {
+      maxDex: 721,
+      bossEvery: 10,
+      bossTop: 8,
+      size: 3,
+      rankMax: 5,
+      rankStat: 1.15,
+      rankCurve: [
+        [35, 0],
+        [65, 3],
+        [85, 6],
+        [160, 15],
+      ],
+      levelStart: 50,
+      levelStep: 1.5,
+      levelMax: 100,
+    },
+    league: [
+      {
+        region: 'kanto',
+        leaderKey: 'Olga',
+        names: { zh: '科拿', en: 'Lorelei' },
+        type: 'fire',
+        champion: false,
+        team: [1, 2],
+        power: 0.36,
+      },
+    ],
+    chasm: {
+      region: 'kanto',
+      key: 'test-chasm',
+      names: { zh: '洞窟', en: 'Cave' },
+      leaderNames: { zh: '首领', en: 'Leader' },
+      firstNames: { zh: '起点', en: 'Start' },
+      power: 1,
+      segments: [[{ pokemonId: 1, weight: 1 }]],
+      segmentCounts: [1],
+      bossTeam: [{ pokemonId: 1, level: 100 }],
+    },
+    regions: [
+      {
+        key: 'kanto',
+        names: { zh: '关都', en: 'Kanto' },
+        dex: [1, 151],
+      },
+    ],
+  };
+}
+
+test('exportScores writes the complete deterministic SCORES payload', () => {
+  const gameData = makeSyntheticGameData();
+  const scored = makeSyntheticScored();
+  const result = exportScores(gameData, scored, META);
+
+  assert.match(result.jsText, /^window\.SCORES = /);
+  assert.match(result.jsText, /;\n$/);
+  const { raw, scores } = loadScores(result.jsText);
+  assert.ok(raw.meta);
+  assert.equal(result.jsText, `window.SCORES = ${JSON.stringify(scores)};\n`);
+
+  assert.deepEqual(Object.keys(scores), [
+    'meta',
+    'constants',
+    'types',
+    'chart',
+    'regions',
+    'pokemon',
+    'moves',
+    'bosses',
+    'biomes',
+    'tower',
+    'league',
+    'chasm',
+  ]);
+  assert.deepEqual(Object.keys(scores.meta), [
+    'built',
+    'version',
+    'clientVersion',
+    'clientSha',
+    'zhSha',
+    'enSha',
+  ]);
+  assert.deepEqual(scores.meta, META);
+  assert.deepEqual(Object.keys(scores.constants), [
+    'gradeK',
+    'statusChance',
+    'bossTick',
+    'teamSize',
+    'counterMult',
+    'rageHits',
+    'burstMult',
+    'guardMult',
+    'fightsPerGuard',
+    'paraBlock',
+    'confusionSelfHit',
+  ]);
+  assert.equal(scores.constants.gradeK, Math.log2(3));
+  assert.equal(scores.constants.statusChance, 0.3);
+  assert.ok(Math.abs(scores.constants.bossTick - 1 / 60) < 1e-15);
+  assert.equal(scores.constants.teamSize, 6);
+  assert.equal(scores.constants.counterMult, 0.3);
+  assert.equal(scores.constants.rageHits, 8);
+  assert.equal(scores.constants.burstMult, 0.75);
+  assert.equal(scores.constants.guardMult, 2);
+  assert.equal(scores.constants.fightsPerGuard, 10);
+  assert.equal(scores.constants.paraBlock, 0.2);
+  assert.equal(scores.constants.confusionSelfHit, 0.33);
+  assert.deepEqual(scores.types, CANONICAL_TYPES);
+  assert.deepEqual(scores.chart, gameData.constants.typeChart);
+  assert.deepEqual(scores.regions, [
+    { key: 'kanto', names: { zh: '关都', en: 'Kanto' }, dex: [1, 151] },
+  ]);
+
+  assert.equal(scores.pokemon.length, 3);
+  assert.deepEqual(Object.keys(scores.pokemon[0]), [
+    'id',
+    'dex',
+    'names',
+    'types',
+    'rarity',
+    'shiny',
+    'region',
+    'stats',
+    'mv',
+  ]);
+  assert.equal(scores.pokemon[0].shiny, true);
+  assert.deepEqual(scores.pokemon[0].stats, {
+    hp: 180,
+    atk: 115,
+    def: 85,
+    spa: 105,
+    spd: 105,
+    spe: 185,
+  });
+  assert.deepEqual(scores.pokemon[0].mv, [0, 1]);
+  assert.deepEqual(scores.pokemon[2].mv, [0, 2]);
+
+  assert.equal(scores.moves.length, 3);
+  assert.deepEqual(Object.keys(scores.moves[0]), [
+    'id',
+    'names',
+    'type',
+    'category',
+    'power',
+    'accuracy',
+    'status',
+    'statusChance',
+  ]);
+
+  assert.equal(scores.bosses.length, 1);
+  assert.deepEqual(Object.keys(scores.bosses[0]), [
+    'mon',
+    'region',
+    'hp',
+    'bhp',
+    'counter',
+    'burst',
+    'o',
+    'd',
+    'med',
+    'x',
+  ]);
+  assert.equal(scores.bosses[0].mon, 0);
+  assert.deepEqual(scores.bosses[0].o, [100, 150, 50]);
+  assert.deepEqual(scores.bosses[0].d, [200, 100, 0]);
+  assert.deepEqual(scores.bosses[0].x[0], [
+    0,
+    null,
+    [1, 2],
+    null,
+    { nested: [null, 3] },
+  ]);
+
+  assert.equal(scores.biomes.length, 1);
+  assert.deepEqual(Object.keys(scores.biomes[0]), [
+    'id',
+    'names',
+    'types',
+    'guards',
+    'opponents',
+    'o',
+    'd',
+    'med',
+    'x',
+    'best',
+    'teams',
+  ]);
+  assert.deepEqual(scores.biomes[0].names, { zh: '水淹', en: 'Flooded' });
+  assert.deepEqual(scores.biomes[0].types, ['water', 'grass', 'electric']);
+  assert.deepEqual(scores.biomes[0].guards, [2]);
+  assert.equal(scores.biomes[0].opponents, 2);
+  assert.deepEqual(scores.biomes[0].best, [0, 1, 2]);
+  assert.deepEqual(scores.biomes[0].teams, [
+    [0, 1, 2],
+    [0, 1],
+  ]);
+
+  assert.deepEqual(Object.keys(scores.tower), ['opponents', 'o', 'd', 's', 'med', 'x']);
+  assert.equal(scores.tower.opponents, 3);
+  assert.deepEqual(scores.tower.s, [75, 125, 175]);
+
+  assert.equal(scores.league.length, 1);
+  assert.deepEqual(Object.keys(scores.league[0]), [
+    'region',
+    'name',
+    'type',
+    'champion',
+    'team',
+    'o',
+    'med',
+    'x',
+  ]);
+  assert.deepEqual(scores.league[0].name, { zh: '科拿', en: 'Lorelei' });
+  assert.deepEqual(scores.league[0].team, [0, 2]);
+  assert.deepEqual(scores.league[0].x[0], [10, [0.2, null]]);
+
+  assert.deepEqual(Object.keys(scores.chasm), [
+    'name',
+    'leader',
+    'first',
+    'power',
+    'rank',
+    'wipe',
+    'opponents',
+    'team',
+    'o',
+    'med',
+    'x',
+  ]);
+  assert.deepEqual(scores.chasm.name, { zh: '巨人洞窟', en: 'Giant Chasm' });
+  assert.deepEqual(scores.chasm.leader, { zh: '阿戴克', en: 'Alder' });
+  assert.deepEqual(scores.chasm.first, { zh: '11号道路', en: 'Route 11' });
+  assert.equal(scores.chasm.segments, undefined);
+  assert.equal(scores.chasm.bossTeam, undefined);
+  assert.equal(scores.chasm.segmentCounts, undefined);
+  assert.deepEqual(scores.chasm.x[0], [10, 2, [[0, 1, 1]], [null]]);
+
+  assert.ok(!result.jsText.includes('NaN'));
+  assert.ok(!result.jsText.includes('Infinity'));
+  const gradeArrays = [
+    ...scores.bosses.flatMap((boss) => [boss.o, boss.d]),
+    ...scores.biomes.flatMap((biome) => [biome.o, biome.d]),
+    scores.tower.o,
+    scores.tower.d,
+    scores.tower.s,
+    ...scores.league.map((trainer) => trainer.o),
+    scores.chasm.o,
+  ];
+  for (const grades of gradeArrays) {
+    assert.equal(grades.length, 3);
+    for (const grade of grades) {
+      assert.ok(Number.isFinite(grade) && grade >= 0 && grade <= 200);
+    }
+  }
+});
+
+test('exportScores is byte-identical across repeated runs and uses supplied meta', () => {
+  const gameData = makeSyntheticGameData();
+  const scored = makeSyntheticScored();
+  const customMeta = { ...META, built: '2025-01-02', version: '9.8.7' };
+  const first = exportScores(gameData, scored, customMeta);
+  const second = exportScores(
+    structuredClone(gameData),
+    structuredClone(scored),
+    structuredClone(customMeta),
+  );
+  assert.equal(first.jsText, second.jsText);
+  assert.equal(loadScores(first.jsText).scores.meta.built, '2025-01-02');
+  assert.equal(loadScores(first.jsText).scores.meta.version, '9.8.7');
+});
+
+test('exportScores derives display constants from GameData overrides', () => {
+  const gameData = makeSyntheticGameData();
+  gameData.constants = {
+    ...gameData.constants,
+    teamSize: 4,
+    statusMoveChance: 0.4,
+    bossStatus: { HURT: 30, PARA_BLOCK: 0.1 },
+    legendZone: { COUNTER: 0.5, RAGE: 12, BURST: 2 },
+    underground: { GUARD_MULT: 3, GUARD_EVERY: 5 },
+    confusionSelfHit: 0.25,
+  };
+  const { scores } = loadScores(exportScores(gameData, makeSyntheticScored(), META).jsText);
+  assert.equal(scores.constants.statusChance, 0.4);
+  assert.ok(Math.abs(scores.constants.bossTick - 1 / 30) < 1e-15);
+  assert.equal(scores.constants.teamSize, 4);
+  assert.equal(scores.constants.counterMult, 0.5);
+  assert.equal(scores.constants.rageHits, 12);
+  assert.ok(Math.abs(scores.constants.burstMult - ((4 / 12) * 2)) < 1e-15);
+  assert.equal(scores.constants.guardMult, 3);
+  assert.equal(scores.constants.fightsPerGuard, 5);
+  assert.equal(scores.constants.paraBlock, 0.1);
+  assert.equal(scores.constants.confusionSelfHit, 0.25);
+});
+
+test('exportScores rejects non-finite, out-of-range, or wrong-length final grades', () => {
+  const gameData = makeSyntheticGameData();
+  const badFinite = makeSyntheticScored();
+  badFinite.bosses.bosses[0].grades.o[1] = Infinity;
+  assert.throws(
+    () => exportScores(gameData, badFinite, META),
+    /grade.*finite|Invalid final grade/i,
+  );
+
+  const badNan = makeSyntheticScored();
+  badNan.underground.biomes[0].grades.d[0] = NaN;
+  assert.throws(() => exportScores(gameData, badNan, META), /grade/i);
+
+  const badRange = makeSyntheticScored();
+  badRange.tower.grades.s[2] = 201;
+  assert.throws(() => exportScores(gameData, badRange, META), /grade|200/i);
+
+  const badLength = makeSyntheticScored();
+  badLength.league.trainers[0].grades.o = [100, 100];
+  assert.throws(() => exportScores(gameData, badLength, META), /length/i);
+});
+
+test('buildScored runs every scorer with deterministic meta and underground overrides', () => {
+  const gameData = makeScoringGameData();
+  const options = {
+    now: NOW,
+    searchRuns: 1,
+    finalRuns: 0,
+    poolTop: 6,
+    poolSpecialists: 0,
+    poolScoreTop: 6,
+    assignTop: 1,
+    finalCandidates: 1,
+    seed: 1,
+    chasm: { runs: 1, seed: 0 },
+  };
+  const first = buildScored(gameData, options);
+  const second = buildScored(structuredClone(gameData), options);
+
+  assert.deepEqual(Object.keys(first), ['scores', 'meta']);
+  assert.deepEqual(Object.keys(first.scores), [
+    'bosses',
+    'underground',
+    'tower',
+    'league',
+    'chasm',
+  ]);
+  assert.deepEqual(first.meta, {
+    built: BUILT,
+    version: pkg.version,
+    clientVersion: '1.0.0',
+    clientSha: 'client-sha',
+    zhSha: 'zh-sha',
+    enSha: 'en-sha',
+  });
+  assert.equal(first.scores.bosses.bosses.length, 1);
+  assert.equal(first.scores.underground.biomes.length, 1);
+  assert.deepEqual(first.scores.underground.biomes[0].teams, [
+    [1, 3, 5],
+    [0, 2, 4],
+  ]);
+  assert.equal(first.scores.tower.opponents, 6);
+  assert.equal(first.scores.league.trainers.length, 1);
+  assert.equal(first.scores.chasm.team.length, 1);
+  assert.deepEqual(first, second);
+});
+
+test('validateScores accepts a complete fixture and warns only for an empty roster', () => {
+  const { scores } = loadScores(
+    exportScores(makeSyntheticGameData(), makeSyntheticScored(), META).jsText,
+  );
+  assert.deepEqual(validateScores(scores), { warnings: [] });
+  assert.throws(
+    () => validateScores(scores, { strict: true }),
+    /600|roster|Pokemon/i,
+  );
+
+  const empty = structuredClone(scores);
+  empty.pokemon = [];
+  empty.bosses = [];
+  empty.biomes = [];
+  empty.tower.o = [];
+  empty.tower.d = [];
+  empty.tower.s = [];
+  empty.tower.x = [];
+  empty.league = [];
+  empty.chasm.team = [];
+  empty.chasm.o = [];
+  empty.chasm.x = [];
+  assert.deepEqual(validateScores(empty), { warnings: ['Pokemon roster is empty'] });
+});
+
+test('validateScores rejects duplicate identifiers in strict mode', () => {
+  const { scores } = loadScores(
+    exportScores(makeSyntheticGameData(), makeSyntheticScored(), META).jsText,
+  );
+  const duplicatePokemon = structuredClone(scores);
+  duplicatePokemon.pokemon[1].id = duplicatePokemon.pokemon[0].id;
+  assert.throws(
+    () => validateScores(duplicatePokemon, { strict: true }),
+    /Duplicate pokemon id/i,
+  );
+
+  const duplicateMove = structuredClone(scores);
+  duplicateMove.moves[1].id = duplicateMove.moves[0].id;
+  assert.throws(
+    () => validateScores(duplicateMove, { strict: true }),
+    /Duplicate move id/i,
+  );
+
+  const duplicateRegion = structuredClone(scores);
+  duplicateRegion.regions.push(structuredClone(duplicateRegion.regions[0]));
+  assert.throws(
+    () => validateScores(duplicateRegion, { strict: true }),
+    /Duplicate region/i,
+  );
+
+  const duplicateBiome = structuredClone(scores);
+  duplicateBiome.biomes[0].id = 'flooded';
+  duplicateBiome.biomes.push({
+    ...structuredClone(duplicateBiome.biomes[0]),
+    id: 'flooded',
+  });
+  assert.throws(
+    () => validateScores(duplicateBiome, { strict: true }),
+    /Duplicate biome id/i,
+  );
+});
+
+test('validateScores rejects dangling indices and references in strict mode', () => {
+  const { scores } = loadScores(
+    exportScores(makeSyntheticGameData(), makeSyntheticScored(), META).jsText,
+  );
+  const mutations = [
+    [(value) => { value.pokemon[0].mv[0] = 99; }, /move index|Invalid move/i],
+    [(value) => { value.pokemon[0].region = 'missing'; }, /region/i],
+    [(value) => { value.bosses[0].mon = 99; }, /boss.*mon|mon index/i],
+    [(value) => { value.bosses[0].counter = 99; }, /counter/i],
+    [(value) => { value.bosses[0].burst = -2; }, /burst/i],
+    [(value) => { value.biomes[0].guards = [99]; }, /biome.*guard|guard.*index/i],
+    [(value) => { value.biomes[0].best = [99]; }, /biome.*best|best.*index/i],
+    [(value) => { value.biomes[0].teams = [[0, 99, 2]]; }, /biome.*team|team.*index/i],
+    [(value) => { value.league[0].team = [99]; }, /league.*team|team.*index/i],
+    [(value) => { value.chasm.team = [99]; }, /chasm.*team|team.*index/i],
+    [(value) => { value.moves[0].type = 'unknown'; }, /type/i],
+    [(value) => { value.chart.normal.unknown = 2; }, /type chart/i],
+  ];
+  for (const [mutate, expected] of mutations) {
+    const broken = structuredClone(scores);
+    mutate(broken);
+    assert.throws(() => validateScores(broken, { strict: true }), expected);
+  }
+});
+
+test('validateScores rejects missing bilingual names in strict mode', () => {
+  const { scores } = loadScores(
+    exportScores(makeSyntheticGameData(), makeSyntheticScored(), META).jsText,
+  );
+  const mutations = [
+    (value) => { value.pokemon[0].names.zh = ''; },
+    (value) => { value.moves[0].names.en = ''; },
+    (value) => { value.regions[0].names.zh = ''; },
+    (value) => { value.biomes[0].names.en = ''; },
+    (value) => { value.league[0].name.zh = ''; },
+    (value) => { value.chasm.name.en = ''; },
+    (value) => { value.chasm.leader.zh = ''; },
+    (value) => { value.chasm.first.en = ''; },
+  ];
+  for (const mutate of mutations) {
+    const broken = structuredClone(scores);
+    mutate(broken);
+    assert.throws(
+      () => validateScores(broken, { strict: true }),
+      /bilingual names/i,
+    );
+  }
+});
+
+test('validateScores rejects wrong grade/detail lengths and invalid grade values', () => {
+  const { scores } = loadScores(
+    exportScores(makeSyntheticGameData(), makeSyntheticScored(), META).jsText,
+  );
+  const lengthMutations = [
+    (value) => { value.bosses[0].o = [100, 100]; },
+    (value) => { value.biomes[0].d = [100, 100]; },
+    (value) => { value.tower.s = [100, 100]; },
+    (value) => { value.league[0].o = [100, 100]; },
+    (value) => { value.chasm.o = [100, 100]; },
+    (value) => { value.bosses[0].x = []; },
+    (value) => { value.biomes[0].x = []; },
+    (value) => { value.tower.x = []; },
+    (value) => { value.league[0].x = []; },
+    (value) => { value.chasm.x = []; },
+  ];
+  for (const mutate of lengthMutations) {
+    const broken = structuredClone(scores);
+    mutate(broken);
+    assert.throws(
+      () => validateScores(broken, { strict: true }),
+      /length|expected 3/i,
+    );
+  }
+
+  for (const invalid of [Number.NaN, Infinity, -1, 201]) {
+    const broken = structuredClone(scores);
+    broken.tower.o[1] = invalid;
+    assert.throws(
+      () => validateScores(broken, { strict: true }),
+      /grade|finite|0.*200/i,
+    );
+  }
+});
+
+test('validateScores strict accepts a production-scale fixture', () => {
+  const gameData = createGameData({ ...makeStrictSources(), now: NOW });
+  const scored = makeStrictScored(gameData, { now: NOW });
+  const { scores } = loadScores(
+    exportScores(gameData, scored.scores, scored.meta).jsText,
+  );
+  assert.deepEqual(validateScores(scores, { strict: true }), { warnings: [] });
+  assert.ok(scores.pokemon.length > 600);
+  assert.ok(scores.moves.length > 300);
+  assert.ok(scores.bosses.length > 40);
+  assert.equal(scores.biomes.length, 6);
+  assert.ok(scores.tower.opponents > 200);
+  assert.ok(scores.league.length > 20);
+});
+
+test('runUpdate writes atomically and check detects drift without overwriting', (t) => {
+  const dir = makeTempDir(t);
+  const paths = writeSources(dir, makeStrictSources());
+  const out = path.join(dir, 'docs', 'scores.js');
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  const builder = (gameData, options = {}) => makeStrictScored(gameData, options);
+
+  const written = runUpdate({
+    ...paths,
+    out,
+    now: NOW,
+    buildScored: builder,
+  });
+  assert.equal(written.wrote, true);
+  assert.equal(written.outputPath, path.resolve(out));
+  assert.match(written.jsText, /^window\.SCORES = /);
+  assert.equal(fs.readFileSync(out, 'utf8'), written.jsText);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)), ['scores.js']);
+
+  const clean = runUpdate({
+    ...paths,
+    out,
+    now: NOW,
+    check: true,
+    buildScored: builder,
+  });
+  assert.equal(clean.wrote, false);
+  assert.equal(clean.jsText, written.jsText);
+  assert.equal(fs.readFileSync(out, 'utf8'), written.jsText);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)), ['scores.js']);
+
+  const changed = `${written.jsText}// changed\n`;
+  fs.writeFileSync(out, changed);
+  assert.throws(
+    () => runUpdate({
+      ...paths,
+      out,
+      now: NOW,
+      check: true,
+      buildScored: builder,
+    }),
+    /differ|mismatch|out of date/i,
+  );
+  assert.equal(fs.readFileSync(out, 'utf8'), changed);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)), ['scores.js']);
+});
+
+test('runUpdate leaves existing output untouched when validation or scoring fails', (t) => {
+  const dir = makeTempDir(t);
+  const out = path.join(dir, 'docs', 'scores.js');
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  const sentinel = Buffer.from('existing generated output\n');
+  fs.writeFileSync(out, sentinel);
+
+  const brokenDir = path.join(dir, 'broken');
+  const brokenPaths = writeSources(brokenDir, {
+    ...miniFixture,
+    clientSource: miniFixture.clientSource.replace('a.LegendZones=', 'a.BrokenZones='),
+  });
+  assert.throws(
+    () => runUpdate({ ...brokenPaths, out, now: NOW }),
+    /Missing a\.LegendZones=/,
+  );
+  assert.deepEqual(fs.readFileSync(out), sentinel);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)), ['scores.js']);
+
+  const scoringDir = path.join(dir, 'scoring');
+  const scoringPaths = writeSources(scoringDir, miniFixture);
+  assert.throws(
+    () => runUpdate({
+      ...scoringPaths,
+      out,
+      now: NOW,
+      buildScored: () => {
+        throw new Error('injected scoring failure');
+      },
+    }),
+    /injected scoring failure/,
+  );
+  assert.deepEqual(fs.readFileSync(out), sentinel);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)), ['scores.js']);
+
+  assert.throws(
+    () => runUpdate({
+      ...scoringPaths,
+      out,
+      now: NOW,
+      buildScored: () => ({ scores: makeSyntheticScored(), meta: META }),
+    }),
+    /length|grade/i,
+  );
+  assert.deepEqual(fs.readFileSync(out), sentinel);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)), ['scores.js']);
+});
+
+test('runUpdate validateOnly checks inputs without scoring or writing', (t) => {
+  const dir = makeTempDir(t);
+  const paths = writeSources(dir, miniFixture);
+  const out = path.join(dir, 'docs', 'scores.js');
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, 'keep me\n');
+
+  const result = runUpdate({
+    ...paths,
+    out,
+    validateOnly: true,
+    now: NOW,
+    buildScored: () => {
+      throw new Error('scoring must not run in validate-only mode');
+    },
+  });
+  assert.equal(result.wrote, false);
+  assert.equal(result.jsText, null);
+  assert.equal(fs.readFileSync(out, 'utf8'), 'keep me\n');
+
+  const brokenDir = path.join(dir, 'broken');
+  const brokenPaths = writeSources(brokenDir, {
+    ...miniFixture,
+    clientSource: miniFixture.clientSource.replace('a.LegendZones=', 'a.BrokenZones='),
+  });
+  assert.throws(
+    () => runUpdate({ ...brokenPaths, out, validateOnly: true, now: NOW }),
+    /Missing a\.LegendZones=/,
+  );
+  assert.equal(fs.readFileSync(out, 'utf8'), 'keep me\n');
+});
+
+test('runCheck verifies generated scores against local inputs', (t) => {
+  const dir = makeTempDir(t);
+  const paths = writeSources(dir, makeStrictSources());
+  const docsDir = path.join(dir, 'docs');
+  fs.mkdirSync(docsDir, { recursive: true });
+  fs.writeFileSync(path.join(docsDir, 'icon.svg'), '<svg></svg>\n');
+  fs.writeFileSync(path.join(docsDir, 'scoring.md'), '# Scoring\n');
+  const builder = (gameData, options = {}) => makeStrictScored(gameData, options);
+  const out = path.join(docsDir, 'scores.js');
+  runUpdate({ ...paths, out, now: NOW, buildScored: builder });
+
+  const result = runCheck({ root: dir, now: NOW, buildScored: builder });
+  assert.equal(result.ok, true);
+  assert.equal(result.outputPath, path.resolve(out));
+
+  const changed = `${fs.readFileSync(out, 'utf8')}// drift\n`;
+  fs.writeFileSync(out, changed);
+  assert.throws(
+    () => runCheck({ root: dir, now: NOW, buildScored: builder }),
+    /differ|mismatch|out of date/i,
+  );
+  assert.equal(fs.readFileSync(out, 'utf8'), changed);
+});
+
+test('runCheck validates static files when the site is present', (t) => {
+  const dir = makeTempDir(t);
+  const docsDir = path.join(dir, 'docs');
+  fs.mkdirSync(docsDir, { recursive: true });
+  const { jsText } = exportScores(makeSyntheticGameData(), makeSyntheticScored(), META);
+  fs.writeFileSync(path.join(docsDir, 'scores.js'), jsText);
+  fs.writeFileSync(path.join(docsDir, 'icon.svg'), '<svg></svg>\n');
+  fs.writeFileSync(path.join(docsDir, 'scoring.md'), '# Scoring\n');
+  fs.writeFileSync(
+    path.join(docsDir, 'index.html'),
+    '<link rel="stylesheet" href="styles.css"><script src="app.js"></script>\n',
+  );
+  assert.throws(
+    () => runCheck({ root: dir }),
+    /Missing required static file|styles\.css|app\.js/i,
+  );
+
+  for (const file of ['styles.css', 'state.js', 'i18n.js', 'app.js']) {
+    fs.writeFileSync(path.join(docsDir, file), 'ok\n');
+  }
+  fs.writeFileSync(
+    path.join(docsDir, 'index.html'),
+    [
+      '<link rel="icon" href="icon.svg">',
+      '<link rel="stylesheet" href="styles.css">',
+      '<script src="scores.js"></script>',
+      '<script src="state.js"></script>',
+      '<script src="i18n.js"></script>',
+      '<script src="app.js"></script>',
+      '<a href="https://example.com">external</a>',
+    ].join('\n'),
+  );
+  const result = runCheck({ root: dir });
+  assert.equal(result.ok, true);
+
+  const emptyDir = makeTempDir(t);
+  fs.mkdirSync(path.join(emptyDir, 'docs'), { recursive: true });
+  assert.throws(
+    () => runCheck({ root: emptyDir }),
+    /Missing generated scores file|scores\.js/i,
+  );
+});

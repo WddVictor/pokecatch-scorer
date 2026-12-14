@@ -1,0 +1,89 @@
+const { createRules } = require('../lib/rules.cjs');
+const { scoreBosses } = require('../lib/score-bosses.cjs');
+const { scoreUnderground } = require('../lib/score-underground.cjs');
+const { scoreTower } = require('../lib/score-tower.cjs');
+const { scoreLeague } = require('../lib/score-league.cjs');
+const { scoreChasm } = require('../lib/score-chasm.cjs');
+const pkg = require('../package.json');
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function formatBuiltDate(value) {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [year, month, day] = value.split('-').map(Number);
+    const check = new Date(Date.UTC(year, month - 1, day));
+    if (
+      check.getUTCFullYear() !== year
+      || check.getUTCMonth() !== month - 1
+      || check.getUTCDate() !== day
+    ) {
+      throw new Error(`Invalid build date: ${value}`);
+    }
+    return value;
+  }
+
+  const date = value == null
+    ? new Date()
+    : value instanceof Date
+      ? value
+      : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw new Error(`Invalid build timestamp: ${String(value)}`);
+  }
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function createMeta(gameData = {}, options = {}) {
+  const input = isPlainObject(options) ? options : {};
+  const source = isPlainObject(gameData.meta) ? gameData.meta : {};
+  const now = input.now ?? source.generatedAt;
+  return {
+    built: formatBuiltDate(now),
+    version: typeof input.version === 'string' && input.version ? input.version : pkg.version,
+    clientVersion: source.clientVersion ?? '',
+    clientSha: source.clientSha ?? '',
+    zhSha: source.zhSha ?? '',
+    enSha: source.enSha ?? '',
+  };
+}
+
+function buildScored(gameData = {}, options = {}) {
+  const input = isPlainObject(options) ? options : {};
+  const rules = createRules(gameData);
+  const undergroundOptions = {
+    ...input,
+    ...(isPlainObject(input.underground) ? input.underground : {}),
+  };
+  const towerOptions = {
+    ...input,
+    ...(isPlainObject(input.tower) ? input.tower : {}),
+  };
+  const chasmOptions = {
+    ...input,
+    ...(isPlainObject(input.chasm) ? input.chasm : {}),
+  };
+
+  const scores = {
+    bosses: scoreBosses(gameData, rules),
+    underground: scoreUnderground(gameData, rules, undergroundOptions),
+    tower: scoreTower(gameData, rules, towerOptions),
+    league: scoreLeague(gameData, rules),
+    chasm: scoreChasm(gameData, rules, chasmOptions),
+  };
+
+  return {
+    scores,
+    meta: createMeta(gameData, input),
+  };
+}
+
+module.exports = {
+  buildScored,
+  createMeta,
+  formatBuiltDate,
+};
