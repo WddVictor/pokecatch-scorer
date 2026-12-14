@@ -235,6 +235,51 @@ const POKEMON = [
     moves: ['shadow', 'toxic'],
     underground: true,
   }),
+  makeMon(401, {
+    types: ['fire'],
+    stats: { hp: 85, atk: 85, def: 85, spa: 95, spd: 85, spe: 85 },
+    moves: ['flame', 'tackle'],
+  }),
+  makeMon(402, {
+    types: ['water'],
+    stats: { hp: 95, atk: 80, def: 95, spa: 90, spd: 90, spe: 75 },
+    moves: ['aqua', 'toxic'],
+  }),
+  makeMon(403, {
+    types: ['grass'],
+    stats: { hp: 80, atk: 75, def: 80, spa: 100, spd: 90, spe: 85 },
+    moves: ['grass-knot', 'tackle'],
+  }),
+  makeMon(404, {
+    types: ['electric'],
+    stats: { hp: 75, atk: 70, def: 75, spa: 105, spd: 85, spe: 105 },
+    moves: ['thunderbolt', 'tackle'],
+  }),
+  makeMon(405, {
+    types: ['rock'],
+    stats: { hp: 105, atk: 100, def: 115, spa: 55, spd: 75, spe: 45 },
+    moves: ['rockfall', 'tackle'],
+  }),
+  makeMon(406, {
+    types: ['normal'],
+    stats: { hp: 95, atk: 95, def: 90, spa: 65, spd: 85, spe: 80 },
+    moves: ['tackle'],
+  }),
+  makeMon(407, {
+    types: ['ghost'],
+    stats: { hp: 80, atk: 65, def: 80, spa: 105, spd: 90, spe: 90 },
+    moves: ['shadow', 'toxic'],
+  }),
+  makeMon(408, {
+    types: ['fire', 'rock'],
+    stats: { hp: 100, atk: 95, def: 105, spa: 75, spd: 80, spe: 55 },
+    moves: ['flame', 'rockfall'],
+  }),
+  makeMon(409, {
+    types: ['water', 'electric'],
+    stats: { hp: 85, atk: 75, def: 85, spa: 100, spd: 85, spe: 95 },
+    moves: ['aqua', 'thunderbolt'],
+  }),
 ];
 
 const BIOMES = [
@@ -368,9 +413,9 @@ function expectedPool(gameData, rules, biome, candidateIndex) {
 const SMALL_TEAM_OPTIONS = {
   searchRuns: 2,
   finalRuns: 2,
-  poolTop: 3,
+  poolTop: 24,
   poolSpecialists: 1,
-  poolScoreTop: 2,
+  poolScoreTop: 12,
   floors: 104,
   seed: 1,
 };
@@ -487,7 +532,7 @@ test('normalizes each biome over the full roster and aggregates biome grades and
   assert.ok(result.grades.d.every((value) => Number.isFinite(value) && value >= 0 && value <= 200));
 });
 
-test('small rosters without enough Pokémon for disjoint A/B teams still return finite scores', () => {
+test('fails loudly when the roster cannot supply disjoint A/B teams', () => {
   const pokemon = [
     POKEMON[0],
     POKEMON[6],
@@ -506,23 +551,16 @@ test('small rosters without enough Pokémon for disjoint A/B teams still return 
     }],
   };
   const rules = createRules(gameData);
-  const result = scoreUnderground(gameData, rules, {
-    searchRuns: 2,
-    finalRuns: 2,
-    poolTop: 4,
-    poolSpecialists: 1,
-    poolScoreTop: 4,
-    floors: 103,
-    seed: 1,
-  });
-
-  assert.equal(result.biomes.length, 1);
-  assert.equal(result.biomes[0].x.length, pokemon.length);
-  assert.ok(result.biomes[0].grades.o.every((value) => Number.isFinite(value) && value >= 0 && value <= 200));
-  assert.equal(result.biomes[0].best.length, 3);
-  assert.equal(result.biomes[0].teams.length, 2);
-  for (const team of [result.biomes[0].best, ...result.biomes[0].teams]) {
-    assert.equal(team.length, 3);
-    assert.equal(new Set(team).size, 3);
-  }
+  assert.throws(
+    () => scoreUnderground(gameData, rules, {
+      searchRuns: 2,
+      finalRuns: 2,
+      poolTop: 4,
+      poolSpecialists: 1,
+      poolScoreTop: 4,
+      floors: 103,
+      seed: 1,
+    }),
+    /Unable to assign disjoint Underground B teams/,
+  );
 });

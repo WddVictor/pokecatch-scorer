@@ -3,11 +3,15 @@ const assert = require('node:assert/strict');
 
 const { createRules } = require('../lib/rules.cjs');
 const {
+  bandMidpoint,
   buildUndergroundTeams,
   buildRunPlan,
-  floorStatMultiplier,
+  floorOpponentMultiplier,
+  floorRankInfo,
   isLegalTeam,
+  sampleFloorRank,
   simulateDepth,
+  statMult,
 } = require('../lib/teams.cjs');
 
 const TYPE_CHART = {
@@ -359,6 +363,48 @@ function makeDominantTrioGameData() {
   });
 }
 
+function makeSharedDominantGameData() {
+  const pokemon = [];
+  const biomes = [];
+  const allMoves = TYPES.map((type) => `move-${type}`);
+
+  for (let index = 0; index < 3; index += 1) {
+    pokemon.push(makeMon(3000 + index, {
+      types: ['normal'],
+      underground: false,
+      moves: allMoves,
+      stats: { hp: 250, atk: 250, def: 250, spa: 260, spd: 250, spe: 260 },
+    }));
+  }
+
+  let nextId = 4000;
+  for (const biome of BIOME_DEFS) {
+    const group = [];
+    for (let index = 0; index < 7; index += 1) {
+      const type = biome.types[index % biome.types.length];
+      const mon = makeMon(nextId, {
+        types: [type],
+        underground: true,
+        moves: [`move-${type}`, 'move-tackle'],
+        stats: {
+          hp: 70 + ((index * 5) % 20),
+          atk: 80 + ((index * 7) % 20),
+          def: 75 + ((index * 3) % 20),
+          spa: 80 + ((index * 11) % 20),
+          spd: 75 + ((index * 6) % 20),
+          spe: 70 + ((index * 9) % 25),
+        },
+      });
+      nextId += 1;
+      group.push(mon);
+      pokemon.push(mon);
+    }
+    biomes.push({ ...biome, guardIds: [group[0].id, group[1].id] });
+  }
+
+  return makeGameData({ pokemon, biomes });
+}
+
 function approx(actual, expected, tolerance = 1e-9, message = '') {
   assert.ok(
     Math.abs(actual - expected) <= tolerance,
@@ -404,6 +450,13 @@ test('simulateDepth carries HP, auto-switches to the cheapest member, camps heal
   ]];
   const guardPlan = makePlan([0, 0, 0, 0], [0, 0, 0, 0], [1, -1, -1, -1]);
   assert.equal(simulateDepth(team, equalCosts, guardPlan), 3);
+
+  const campedGuardPlan = makePlan([0, 0, 0, 0], [1, 0, 0, 0], [1, -1, -1, -1]);
+  assert.equal(
+    simulateDepth(team, equalCosts, campedGuardPlan),
+    3,
+    'a guard-floor camp heals before the guard and is not applied again after the guard',
+  );
 });
 
 test('buildRunPlan draws deterministic wild, camp, and guard-floor runs', () => {
@@ -445,13 +498,12 @@ test('buildRunPlan draws deterministic wild, camp, and guard-floor runs', () => 
   assert.ok(allCamps.camps.every((value) => value === 1));
 });
 
-test('floorStatMultiplier follows the reference 101 and DEEP_FROM thresholds', () => {
-  const underground = { OVER: 0.007, DEEP_FROM: 200, DEEP_OVER: 0.002 };
-  approx(floorStatMultiplier(100, underground), 1);
-  approx(floorStatMultiplier(101, underground), 1);
-  approx(floorStatMultiplier(150, underground), 1 + 49 * 0.007);
-  approx(floorStatMultiplier(200, underground), 1 + 99 * 0.007);
-  approx(floorStatMultiplier(250, underground), 1 + 99 * 0.007 + 50 * 0.002);
+test('statMult uses FOE_RANKS precedence and otherwise keeps the legacy tier curve', () => {
+  const legacy = { OVER: 0.007, DEEP_FROM: 200, DEEP_OVER: 0.002 };
+  approx(statMult(101, legacy), 1);
+  approx(statMult(150, legacy), 1 + 49 * 0.007);
+  approx(statMult(200, legacy), 1 + 99 * 0.007);
+  approx(statMult(250, legacy), 1 + 99 * 0.007 + 50 * 0.002);
 
   const threeTier = {
     OVER: 0.007,
@@ -461,12 +513,70 @@ test('floorStatMultiplier follows the reference 101 and DEEP_FROM thresholds', (
     DEEP2_OVER: 0.003,
   };
   approx(
-    floorStatMultiplier(300, threeTier),
+    statMult(300, threeTier),
     1 + 99 * 0.007 + 50 * 0.002 + 50 * 0.003,
   );
 
-  const custom = { OVER: 0.01, DEEP_FROM: 180, DEEP_OVER: 0.05 };
-  approx(floorStatMultiplier(190, custom), 1 + 79 * 0.01 + 10 * 0.05);
+  const live = {
+    FOE_RANKS: { FROM: 100, EVERY: 50, AFTER: 0.01 },
+    RANK_MAX: 5,
+    RANK_STAT: 1.15,
+    ...threeTier,
+  };
+  approx(statMult(150, live), 1, 1e-12, 'FOE_RANKS overrides legacy scaling below rank cap');
+  approx(statMult(350, live), 1, 1e-12);
+  approx(statMult(500, live), 2.5, 1e-12);
+});
+
+test('floorRankInfo and floorOpponentMultiplier apply interpolated FOE_RANKS stats', () => {
+  const live = {
+    FOE_RANKS: { FROM: 100, EVERY: 50, AFTER: 0.01 },
+    RANK_MAX: 5,
+    RANK_STAT: 1.15,
+    OVER: 0.007,
+    DEEP_FROM: 200,
+    DEEP_OVER: 0.002,
+  };
+
+  const at150 = floorRankInfo(150, live);
+  assert.equal(at150.enabled, true);
+  assert.equal(at150.points, 1);
+  assert.equal(at150.low, 1);
+  assert.equal(at150.high, 2);
+  assert.equal(at150.p, 0);
+  assert.equal(at150.expectedRank, 1);
+  approx(floorOpponentMultiplier(150, live), 1.15, 1e-12);
+
+  const at500 = floorRankInfo(500, live);
+  assert.equal(at500.points, 8);
+  assert.equal(at500.low, 5);
+  assert.equal(at500.high, 5);
+  assert.equal(at500.p, 0);
+  assert.equal(at500.expectedRank, 5);
+  approx(floorOpponentMultiplier(500, live), (1.15 ** 5) * 2.5, 1e-12);
+  approx(floorOpponentMultiplier(500, live), 5.02839296875, 1e-12);
+
+  const fractional = floorRankInfo(125, live);
+  assert.equal(fractional.low, 0);
+  assert.equal(fractional.high, 1);
+  assert.equal(fractional.p, 0.5);
+  assert.equal(sampleFloorRank(125, live, () => 0.49), 1);
+  assert.equal(sampleFloorRank(125, live, () => 0.5), 0);
+  assert.equal(floorOpponentMultiplier(125, live, { random: () => 0.49 }), 1.15);
+  assert.equal(floorOpponentMultiplier(125, live, { random: () => 0.5 }), 1);
+  assert.equal(floorOpponentMultiplier(150, live, { random: () => 0 }), 1.15);
+
+  const legacy = { OVER: 0.007, DEEP_FROM: 200, DEEP_OVER: 0.002 };
+  assert.equal(floorRankInfo(150, legacy).enabled, false);
+  assert.equal(floorRankInfo(150, legacy).expectedRank, 0);
+  approx(floorOpponentMultiplier(150, legacy), 1 + 49 * 0.007);
+});
+
+test('bandMidpoint clamps to the configured band and floor range', () => {
+  assert.equal(bandMidpoint(0, 100, 500, 50), 125);
+  assert.equal(bandMidpoint(7, 100, 500, 50), 475);
+  assert.equal(bandMidpoint(8, 100, 500, 50), 500);
+  assert.equal(bandMidpoint(0, 100, 106, 50), 106);
 });
 
 test('buildUndergroundTeams assigns disjoint legal A/B teams across six biomes deterministically', () => {
@@ -536,6 +646,42 @@ test('best teams may repeat A members and are never worse than A', () => {
   );
 });
 
+test('assigns disjoint A/B teams even when every biome prefers the same dominant trio', () => {
+  const { gameData, rules } = makeSharedDominantGameData();
+  const options = {
+    searchRuns: 4,
+    finalRuns: 4,
+    poolTop: 10,
+    poolSpecialists: 2,
+    floors: 106,
+    startFloor: 100,
+    seed: 31,
+    finalSeed: 32,
+  };
+  const result = buildUndergroundTeams(gameData, rules, options);
+  const rerun = buildUndergroundTeams(gameData, rules, options);
+  assert.deepEqual(rerun, result, 'fixed seeds produce identical teams');
+
+  const allA = [];
+  const allB = [];
+  for (const biome of BIOME_DEFS) {
+    const entry = result[biome.id];
+    assert.ok(entry, `missing result for ${biome.id}`);
+    for (const team of [entry.best, ...entry.teams]) {
+      assert.equal(team.length, 3);
+      assert.equal(new Set(team).size, 3);
+      assert.equal(isLegalTeam(team, gameData, { teamSize: 3 }), true);
+    }
+    allA.push(...entry.teams[0]);
+    allB.push(...entry.teams[1]);
+  }
+
+  assert.equal(new Set(allA).size, 18, 'A teams are pairwise disjoint');
+  assert.equal(new Set(allB).size, 18, 'B teams are pairwise disjoint');
+  const aSet = new Set(allA);
+  assert.ok(allB.every((member) => !aSet.has(member)), 'B teams are disjoint from all A teams');
+});
+
 test('buildUndergroundTeams fails loudly instead of returning an illegal team', () => {
   const pokemon = [386, 38601, 38602, 38603, 38604, 38605].map((id) => makeMon(id, {
     baseId: 386,
@@ -561,6 +707,33 @@ test('buildUndergroundTeams fails loudly instead of returning an illegal team', 
       poolTop: 6,
       floors: 101,
     }),
-    /No legal Underground team/,
+    /Unable to assign disjoint Underground A teams/,
+  );
+});
+
+test('buildUndergroundTeams fails loudly when B cannot be disjoint from A', () => {
+  const pokemon = [1, 2, 3, 4, 5].map((id) => makeMon(id, {
+    types: ['fire'],
+    underground: id === 1 || id === 2 || id === 3,
+    moves: ['move-fire'],
+  }));
+  const { gameData, rules } = makeGameData({
+    pokemon,
+    biomes: [{
+      id: 'volcanic',
+      names: { zh: '火山', en: 'Volcanic' },
+      types: ['fire'],
+      guardIds: [1],
+    }],
+  });
+
+  assert.throws(
+    () => buildUndergroundTeams(gameData, rules, {
+      searchRuns: 1,
+      finalRuns: 1,
+      poolTop: 5,
+      floors: 101,
+    }),
+    /Unable to assign disjoint Underground B teams/,
   );
 });
