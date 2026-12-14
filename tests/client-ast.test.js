@@ -259,6 +259,35 @@ test('bindingsAt hoists var declarations from preceding sibling blocks', () => {
   assert.equal(readLiteral(functionNode, functionSource, { bindings: functionBindings }), 7);
 });
 
+test('hoisted loop var bindings fail loudly instead of fabricating undefined', () => {
+  const ofSource = 'for (var x of [7]) {} a.X=x;';
+  const ofAst = parse(ofSource, { ecmaVersion: 'latest' });
+  const ofNode = extractNode(ofSource, 'a.X=');
+  const ofBindings = bindingsAt(ofAst, ofNode.start);
+  assert.throws(
+    () => readLiteral(ofNode, ofSource, { bindings: ofBindings }),
+    /Unsupported data expression/,
+  );
+
+  const inSource = 'for (var x in { a: 1 }) {} a.X=x;';
+  const inAst = parse(inSource, { ecmaVersion: 'latest' });
+  const inNode = extractNode(inSource, 'a.X=');
+  const inBindings = bindingsAt(inAst, inNode.start);
+  assert.throws(
+    () => readLiteral(inNode, inSource, { bindings: inBindings }),
+    /Unsupported data expression/,
+  );
+
+  const destructuredSource = 'for (var { x } of [[7]]) {} a.X=x;';
+  const destructuredAst = parse(destructuredSource, { ecmaVersion: 'latest' });
+  const destructuredNode = extractNode(destructuredSource, 'a.X=');
+  const destructuredBindings = bindingsAt(destructuredAst, destructuredNode.start);
+  assert.throws(
+    () => readLiteral(destructuredNode, destructuredSource, { bindings: destructuredBindings }),
+    /Unsupported data expression/,
+  );
+});
+
 test('var initializers evaluate in the lexical scope of their declaration', () => {
   const source = 'function f(){ { const value=2; var x=value; } a.X=x; }';
   const ast = parse(source, { ecmaVersion: 'latest' });
