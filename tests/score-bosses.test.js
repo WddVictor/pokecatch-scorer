@@ -136,6 +136,13 @@ const MOVES = [
     status: 'burn',
     statusChance: 1,
   }),
+  makeMove('toxic', {
+    type: 'poison',
+    category: 'status',
+    power: 0,
+    status: 'poison',
+    statusChance: 1,
+  }),
   makeMove('thunder-wave', {
     type: 'electric',
     category: 'status',
@@ -216,6 +223,7 @@ const POKEMON = [
     types: ['normal'],
     moves: ['tackle', 'spore', 'will-o-wisp'],
   }),
+  makeMon(18, { types: ['normal'], moves: ['tackle', 'toxic'] }),
 ];
 
 const BOSSES = [
@@ -391,7 +399,7 @@ test('offense uses mean roll, DOT fixed point, and status-move turn cost', () =>
   assert.deepEqual(burnTuple[2], [MOVE_INDEX.get('will-o-wisp')]);
   approx(burnTuple[3], burnStatusShare, 1e-12, 'burn statusShare');
   approx(burnTuple[4], burnHitShare * (1 - burnStatusShare) + burnMajor / 60, 1e-12, 'burn offenseRaw');
-  approx(burnTuple[12], burnMajor / 60, 1e-12, 'burn dot');
+  approx(burnTuple[12], burnMajor, 1e-12, 'burn dot occupancy');
   assert.equal(burnTuple[13], 0);
   assert.equal(burnTuple[14], 0);
   assert.equal(burnTuple[15], 0);
@@ -423,7 +431,7 @@ test('elite-5 resistance and team HP scaling affect raw values', () => {
 
   const rate = 0.3;
   const major = (4 * rate) / (1 + 4 * rate);
-  approx(burnUnresisted[12], major / 60, 1e-12, 'unresisted burn dot');
+  approx(burnUnresisted[12], major, 1e-12, 'unresisted burn dot occupancy');
   approx(burnUnresisted[3], 0.3 * (1 - major), 1e-12, 'unresisted burn statusShare');
 
   const { result: noAllyHp } = score({
@@ -454,7 +462,13 @@ test('elite-5 resistance and team HP scaling affect raw values', () => {
   const customBurn = bossById(customStatus, 101).x[burnIndex];
   const customRate = 0.3 * 0.6;
   const customMajor = (2 * customRate) / (1 + 2 * customRate);
-  approx(customBurn[12], customMajor / 30, 1e-12, 'custom bossStatus DOT');
+  approx(customBurn[12], customMajor, 1e-12, 'custom bossStatus DOT occupancy');
+  approx(
+    customBurn[4],
+    customBurn[1] * (1 - customBurn[3]) + customMajor / 30,
+    1e-12,
+    'custom bossStatus DOT damage',
+  );
   approx(customBurn[3], 0.3 * (1 - customMajor), 1e-12, 'custom bossStatus duration');
 });
 
@@ -501,13 +515,15 @@ test('boss status effects reduce normal, counter, and burst damage in defense', 
   const paraIndex = POKEMON.findIndex((mon) => mon.id === 6);
   const paraTuple = bossNormal.x[paraIndex];
   const paraRate = 0.3 * AVERAGE_RESIST * 0.6;
-  const paraMajor = (4 * paraRate) / (1 + 4 * paraRate);
-  approx(paraTuple[13], paraMajor, 1e-12, 'paralysis occupancy');
+  const paraTurns = 1.5;
+  const para = (paraTurns * paraRate) / (1 + paraTurns * paraRate);
+  assert.equal(paraTuple[12], 0);
+  approx(paraTuple[13], para, 1e-12, 'paralysis occupancy');
   assert.equal(paraTuple[14], 0);
   assert.equal(paraTuple[15], 0);
   const paraPerRound = (
     tackleDamage / 6
-    + (1 - 0.2 * paraMajor) * 0.3 * tackleDamage
+    + (1 - 0.2 * para) * 0.3 * tackleDamage
     + (6 / 8) * tackleDamage
   );
   approx(paraTuple[11], bossHpStat / paraPerRound, 1e-9, 'paralysis defenseRaw');
@@ -515,13 +531,17 @@ test('boss status effects reduce normal, counter, and burst damage in defense', 
   const sleepIndex = POKEMON.findIndex((mon) => mon.id === 7);
   const sleepTuple = bossNormal.x[sleepIndex];
   const sleepRate = 0.3 * AVERAGE_RESIST * 0.6;
-  const sleepMajor = (4 * sleepRate) / (1 + 4 * sleepRate);
-  approx(sleepTuple[14], sleepMajor, 1e-12, 'lock occupancy');
+  const lockTurns = 7 / 6;
+  const lockCooldown = 3;
+  const lock = (lockTurns * sleepRate)
+    / (1 + (lockTurns + lockCooldown) * sleepRate);
+  assert.equal(sleepTuple[12], 0);
+  approx(sleepTuple[14], lock, 1e-12, 'lock occupancy');
   assert.equal(sleepTuple[13], 0);
   assert.equal(sleepTuple[15], 0);
   const sleepPerRound = (
-    (1 - sleepMajor) * tackleDamage / 6
-    + (1 - sleepMajor) * 0.3 * tackleDamage
+    (1 - lock) * tackleDamage / 6
+    + (1 - lock) * 0.3 * tackleDamage
     + (6 / 8) * tackleDamage
   );
   approx(sleepTuple[11], bossHpStat / sleepPerRound, 1e-9, 'lock defenseRaw');
@@ -569,7 +589,7 @@ test('parameterizes legendZone constants in defense and keeps grades finite', ()
   }
 });
 
-test('splits attack secondary statuses across DOT, paralysis, and lock occupancies', () => {
+test('Tri Attack DOT uses only the burn branch; paralysis and freeze do not add DOT', () => {
   const { result } = score();
   const bossNormal = bossById(result, 101);
   const triIndex = POKEMON.findIndex((mon) => mon.id === 16);
@@ -581,13 +601,19 @@ test('splits attack secondary statuses across DOT, paralysis, and lock occupanci
   const paraRate = 0.1 * AVERAGE_RESIST * 0.6;
   const freezeRate = 0.1 * AVERAGE_RESIST * 0.6;
   const totalRate = burnRate + paraRate + freezeRate;
-  const major = (4 * totalRate) / (1 + 4 * totalRate);
+  const held = (4 * totalRate) / (1 + 4 * totalRate);
+  const dot = held * (burnRate / totalRate);
+  const para = (1.5 * paraRate) / (1 + 1.5 * paraRate);
+  const lockTurns = 7 / 6;
+  const lockCooldown = 3;
+  const lock = (lockTurns * freezeRate) / (1 + (lockTurns + lockCooldown) * freezeRate);
 
   assert.equal(tuple[3], 0);
-  approx(tuple[4], hitShare + major / 60, 1e-12, 'tri-attack offenseRaw');
-  approx(tuple[12], major / 60, 1e-12, 'tri-attack dot');
-  approx(tuple[13], major * (paraRate / totalRate), 1e-12, 'tri-attack para');
-  approx(tuple[14], major * (freezeRate / totalRate), 1e-12, 'tri-attack lock');
+  approx(tuple[4], hitShare + dot / 60, 1e-12, 'tri-attack offenseRaw');
+  approx(tuple[12], dot, 1e-12, 'tri-attack burn-only dot');
+  assert.ok(tuple[12] < held, 'paralysis and freeze branches must not inflate DOT');
+  approx(tuple[13], para, 1e-12, 'tri-attack para');
+  approx(tuple[14], lock, 1e-12, 'tri-attack lock');
   assert.equal(tuple[15], 0);
 });
 
@@ -601,8 +627,142 @@ test('uses the last applicable status move while still reporting all applicable 
 
   assert.deepEqual(tuple[2], [MOVE_INDEX.get('spore'), MOVE_INDEX.get('will-o-wisp')]);
   approx(tuple[3], 0.3 * (1 - major), 1e-12, 'last-applicable statusShare');
-  approx(tuple[12], major / 60, 1e-12, 'last-applicable dot');
+  approx(tuple[4], tuple[1] * (1 - tuple[3]) + major / 60, 1e-12, 'last-applicable offenseRaw');
+  approx(tuple[12], major, 1e-12, 'last-applicable dot occupancy');
   assert.equal(tuple[13], 0);
   assert.equal(tuple[14], 0);
   assert.equal(tuple[15], 0);
+});
+
+test('only burn and poison contribute DOT; paralysis, sleep, and freeze add zero DOT', () => {
+  const { result } = score();
+  const bossNormal = bossById(result, 101);
+  const bossHp = 775 * (1 + 0.7 * 5);
+  const tackleHitShare = 53.4 * MEAN_ROLL / bossHp;
+
+  const paraIndex = POKEMON.findIndex((mon) => mon.id === 6);
+  const paraTuple = bossNormal.x[paraIndex];
+  assert.equal(paraTuple[12], 0);
+  assert.ok(paraTuple[13] > 0);
+  approx(
+    paraTuple[4],
+    tackleHitShare * (1 - paraTuple[3]),
+    1e-12,
+    'Thunder Wave must not add DOT offense',
+  );
+
+  const sleepIndex = POKEMON.findIndex((mon) => mon.id === 7);
+  const sleepTuple = bossNormal.x[sleepIndex];
+  assert.equal(sleepTuple[12], 0);
+  assert.ok(sleepTuple[14] > 0);
+  approx(
+    sleepTuple[4],
+    tackleHitShare * (1 - sleepTuple[3]),
+    1e-12,
+    'Spore must not add DOT offense',
+  );
+
+  const burnIndex = POKEMON.findIndex((mon) => mon.id === 5);
+  const burnTuple = bossNormal.x[burnIndex];
+  assert.ok(burnTuple[12] > 0);
+  approx(
+    burnTuple[4],
+    tackleHitShare * (1 - burnTuple[3]) + burnTuple[12] / 60,
+    1e-12,
+    'Will-O-Wisp adds DOT offense',
+  );
+
+  const poisonIndex = POKEMON.findIndex((mon) => mon.id === 18);
+  const poisonTuple = bossNormal.x[poisonIndex];
+  assert.ok(poisonTuple[12] > 0);
+  assert.equal(poisonTuple[13], 0);
+  assert.equal(poisonTuple[14], 0);
+  assert.equal(poisonTuple[15], 0);
+  approx(
+    poisonTuple[4],
+    tackleHitShare * (1 - poisonTuple[3]) + poisonTuple[12] / 60,
+    1e-12,
+    'Toxic adds DOT offense',
+  );
+});
+
+test('paralysis blocks counters only while sleep/freeze lock normal and counter attacks', () => {
+  const { result } = score();
+  const bossNormal = bossById(result, 101);
+  const bossHpStat = 310;
+  const targetedDamage = 53.4;
+  const counterDamage = 53.4;
+  const burstDamage = 53.4;
+  const baselinePerRound = (
+    targetedDamage / 6
+    + 0.3 * counterDamage
+    + (6 / 8) * burstDamage
+  );
+
+  const paraIndex = POKEMON.findIndex((mon) => mon.id === 6);
+  const paraTuple = bossNormal.x[paraIndex];
+  const para = paraTuple[13];
+  const paraPerRound = (
+    targetedDamage / 6
+    + (1 - 0.2 * para) * 0.3 * counterDamage
+    + (6 / 8) * burstDamage
+  );
+  approx(paraTuple[11], bossHpStat / paraPerRound, 1e-9, 'paralysis defenseRaw');
+  assert.ok(paraTuple[11] > bossHpStat / baselinePerRound);
+
+  const sleepIndex = POKEMON.findIndex((mon) => mon.id === 7);
+  const sleepTuple = bossNormal.x[sleepIndex];
+  const lock = sleepTuple[14];
+  const lockPerRound = (
+    (1 - lock) * targetedDamage / 6
+    + (1 - lock) * 0.3 * counterDamage
+    + (6 / 8) * burstDamage
+  );
+  approx(sleepTuple[11], bossHpStat / lockPerRound, 1e-9, 'lock defenseRaw');
+  assert.ok(sleepTuple[11] > paraTuple[11]);
+});
+
+test('parameterizes repeat resist, paralysis/lock fade turns, and lock cooldown', () => {
+  const paraIndex = POKEMON.findIndex((mon) => mon.id === 6);
+  const sleepIndex = POKEMON.findIndex((mon) => mon.id === 7);
+  const { result: base } = score();
+  const basePara = bossById(base, 101).x[paraIndex][13];
+  const baseLock = bossById(base, 101).x[sleepIndex][14];
+
+  const { result: floorRaised } = score({
+    constants: {
+      statusResist: { ...STATUS_RESIST, FLOOR: 0.5 },
+    },
+  });
+  assert.ok(
+    bossById(floorRaised, 101).x[paraIndex][13] > basePara,
+    'higher repeat-resist floor raises paralysis occupancy',
+  );
+  assert.ok(
+    bossById(floorRaised, 101).x[sleepIndex][14] > baseLock,
+    'higher repeat-resist floor raises lock occupancy',
+  );
+
+  const { result: oneTurnPara } = score({
+    constants: {
+      bossStatus: {
+        ...CONSTANTS.bossStatus,
+        FADE: { ...CONSTANTS.bossStatus.FADE, paralysis: [1] },
+      },
+    },
+  });
+  assert.ok(
+    bossById(oneTurnPara, 101).x[paraIndex][13] < basePara,
+    'shorter paralysis fade lowers paralysis occupancy',
+  );
+
+  const { result: shortCooldown } = score({
+    constants: {
+      bossStatus: { ...CONSTANTS.bossStatus, LOCK_CD: 0 },
+    },
+  });
+  assert.ok(
+    bossById(shortCooldown, 101).x[sleepIndex][14] > baseLock,
+    'shorter lock cooldown raises lock occupancy',
+  );
 });
