@@ -65,13 +65,13 @@ function formatBuiltDate(value) {
   return `${year}-${month}-${day}`;
 }
 
-function sanitizeRaw(value, ancestors = new WeakSet()) {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+function sanitizeValue(value, transformNumber, ancestors) {
+  if (typeof value === 'number') return transformNumber(value);
   if (value === null || value === undefined) return null;
   if (Array.isArray(value)) {
     if (ancestors.has(value)) throw new Error('Cannot serialize cyclic score detail');
     ancestors.add(value);
-    const result = value.map((entry) => sanitizeRaw(entry, ancestors));
+    const result = value.map((entry) => sanitizeValue(entry, transformNumber, ancestors));
     ancestors.delete(value);
     return result;
   }
@@ -80,12 +80,32 @@ function sanitizeRaw(value, ancestors = new WeakSet()) {
     ancestors.add(value);
     const result = {};
     for (const [key, entry] of Object.entries(value)) {
-      result[key] = sanitizeRaw(entry, ancestors);
+      result[key] = sanitizeValue(entry, transformNumber, ancestors);
     }
     ancestors.delete(value);
     return result;
   }
   return value;
+}
+
+function sanitizeRaw(value, ancestors = new WeakSet()) {
+  return sanitizeValue(
+    value,
+    (number) => (Number.isFinite(number) ? number : null),
+    ancestors,
+  );
+}
+
+function sanitizeDetail(value, ancestors = new WeakSet()) {
+  return sanitizeValue(
+    value,
+    (number) => {
+      if (!Number.isFinite(number)) return null;
+      if (Number.isInteger(number)) return number;
+      return Number(number.toPrecision(4));
+    },
+    ancestors,
+  );
 }
 
 function copyNames(names) {
@@ -120,7 +140,7 @@ function gradeArray(values, expectedLength, label) {
         `Invalid final grade ${label}[${index}]: expected finite 0..200, got ${String(value)}`,
       );
     }
-    return value;
+    return Math.round(value * 10) / 10;
   });
 }
 
@@ -271,14 +291,14 @@ function exportScores(gameData, scored, meta, rules) {
   const bosses = bossEntries.map((boss, index) => ({
     mon: sanitizeRaw(boss.mon),
     region: boss.region,
-    hp: sanitizeRaw(boss.hp),
-    bhp: sanitizeRaw(boss.bhp),
+    hp: sanitizeDetail(boss.hp),
+    bhp: sanitizeDetail(boss.bhp),
     counter: boss.counter == null ? -1 : sanitizeRaw(boss.counter),
     burst: boss.burst == null ? -1 : sanitizeRaw(boss.burst),
     o: gradeArray(boss.grades?.o, pokemonCount, `bosses[${index}].o`),
     d: gradeArray(boss.grades?.d, pokemonCount, `bosses[${index}].d`),
-    med: sanitizeRaw({ o: boss.med?.o, d: boss.med?.d }),
-    x: sanitizeRaw(boss.x),
+    med: sanitizeDetail({ o: boss.med?.o, d: boss.med?.d }),
+    x: sanitizeDetail(boss.x),
   }));
 
   const biomeEntries = readBiomes(scored);
@@ -295,8 +315,8 @@ function exportScores(gameData, scored, meta, rules) {
       opponents: sanitizeRaw(biome.opponents),
       o: gradeArray(biome.grades?.o, pokemonCount, `biomes[${index}].o`),
       d: gradeArray(biome.grades?.d, pokemonCount, `biomes[${index}].d`),
-      med: sanitizeRaw({ o: biome.med?.o, d: biome.med?.d }),
-      x: sanitizeRaw(biome.x),
+      med: sanitizeDetail({ o: biome.med?.o, d: biome.med?.d }),
+      x: sanitizeDetail(biome.x),
       best: Array.isArray(biome.best) ? sanitizeRaw(biome.best) : [],
       teams: Array.isArray(biome.teams)
         ? biome.teams.map((team) => (
@@ -312,12 +332,12 @@ function exportScores(gameData, scored, meta, rules) {
     o: gradeArray(towerInput.grades?.o, pokemonCount, 'tower.o'),
     d: gradeArray(towerInput.grades?.d, pokemonCount, 'tower.d'),
     s: gradeArray(towerInput.grades?.s, pokemonCount, 'tower.s'),
-    med: sanitizeRaw({
+    med: sanitizeDetail({
       o: towerInput.med?.o,
       d: towerInput.med?.d,
       s: towerInput.med?.s,
     }),
-    x: sanitizeRaw(towerInput.x),
+    x: sanitizeDetail(towerInput.x),
   };
 
   const trainerEntries = readLeague(scored);
@@ -328,8 +348,8 @@ function exportScores(gameData, scored, meta, rules) {
     champion: Boolean(trainer.champion),
     team: Array.isArray(trainer.team) ? sanitizeRaw(trainer.team) : [],
     o: gradeArray(trainer.grades?.o, pokemonCount, `league[${index}].o`),
-    med: sanitizeRaw({ o: trainer.med?.o }),
-    x: sanitizeRaw(trainer.x),
+    med: sanitizeDetail({ o: trainer.med?.o }),
+    x: sanitizeDetail(trainer.x),
   }));
 
   const chasmInput = readChasm(scored);
@@ -343,8 +363,8 @@ function exportScores(gameData, scored, meta, rules) {
     opponents: sanitizeRaw(chasmInput.opponents),
     team: Array.isArray(chasmInput.team) ? sanitizeRaw(chasmInput.team) : [],
     o: gradeArray(chasmInput.grades?.o, pokemonCount, 'chasm.o'),
-    med: sanitizeRaw({ o: chasmInput.med?.o }),
-    x: sanitizeRaw(chasmInput.x),
+    med: sanitizeDetail({ o: chasmInput.med?.o }),
+    x: sanitizeDetail(chasmInput.x),
   };
 
   const SCORES = {
@@ -373,5 +393,6 @@ module.exports = {
   buildConstants,
   exportScores,
   formatBuiltDate,
+  sanitizeDetail,
   sanitizeRaw,
 };

@@ -776,6 +776,8 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
     'x',
   ]);
   assert.equal(scores.bosses[0].mon, 0);
+  assert.equal(scores.bosses[0].hp, 500);
+  assert.equal(scores.bosses[0].bhp, 3000);
   assert.deepEqual(scores.bosses[0].o, [100, 150, 50]);
   assert.deepEqual(scores.bosses[0].d, [200, 100, 0]);
   assert.deepEqual(scores.bosses[0].x[0], [
@@ -882,6 +884,160 @@ test('exportScores is byte-identical across repeated runs and uses supplied meta
   assert.equal(first.jsText, second.jsText);
   assert.equal(loadScores(first.jsText).scores.meta.built, '2025-01-02');
   assert.equal(loadScores(first.jsText).scores.meta.version, '9.8.7');
+});
+
+test('exportScores rounds final grades to one decimal after validation', () => {
+  const gameData = makeSyntheticGameData();
+  const scored = makeSyntheticScored();
+  scored.bosses.bosses[0].grades.o = [100.04, 150.06, 50.08];
+  scored.bosses.bosses[0].grades.d = [199.94, 0.04, 88.88];
+  scored.underground.biomes[0].grades.o = [1.26, 2.34, 3.46];
+  scored.tower.grades.o = [10.06, 20.16, 30.26];
+  scored.league.trainers[0].grades.o = [40.04, 50.06, 60.08];
+  scored.chasm.grades.o = [70.04, 80.06, 90.08];
+
+  const { scores } = loadScores(exportScores(gameData, scored, META).jsText);
+  assert.deepEqual(scores.bosses[0].o, [100, 150.1, 50.1]);
+  assert.deepEqual(scores.bosses[0].d, [199.9, 0, 88.9]);
+  assert.deepEqual(scores.biomes[0].o, [1.3, 2.3, 3.5]);
+  assert.deepEqual(scores.tower.o, [10.1, 20.2, 30.3]);
+  assert.deepEqual(scores.league[0].o, [40, 50.1, 60.1]);
+  assert.deepEqual(scores.chasm.o, [70, 80.1, 90.1]);
+
+  const outOfRangeBeforeRounding = makeSyntheticScored();
+  outOfRangeBeforeRounding.tower.grades.s[2] = 200.04;
+  assert.throws(
+    () => exportScores(gameData, outOfRangeBeforeRounding, META),
+    /grade|200/i,
+  );
+});
+
+test('exportScores rounds score details to four significant digits and keeps exact fields', () => {
+  const gameData = makeSyntheticGameData();
+  gameData.pokemon[0].id = 64901;
+  gameData.pokemon[0].dex = 64901;
+  gameData.pokemon[0].stats = {
+    hp: 12345,
+    atk: 6789,
+    def: 4321,
+    spa: 9876,
+    spd: 5555,
+    spe: 6490,
+  };
+
+  const scored = makeSyntheticScored();
+  scored.bosses.bosses[0].mon = 2;
+  scored.bosses.bosses[0].counter = 2;
+  scored.bosses.bosses[0].burst = 1;
+  scored.bosses.bosses[0].hp = 500.123456;
+  scored.bosses.bosses[0].bhp = 3000.987654;
+  scored.bosses.bosses[0].med = { o: 1234.5678, d: 0.000123456789 };
+  scored.bosses.bosses[0].x = [
+    [1.23456789, 12345.6789, 99999, 0.000123456789, Infinity, NaN, -Infinity, { nested: 987.654321 }],
+    [42],
+    [3000],
+  ];
+  scored.underground.biomes[0].opponents = 12345;
+  scored.underground.biomes[0].guards = [2];
+  scored.underground.biomes[0].best = [0, 2, 1];
+  scored.underground.biomes[0].teams = [
+    [0, 1, 2],
+    [2, 1],
+  ];
+  scored.underground.biomes[0].med = { o: 2.345678, d: 3.456789 };
+  scored.underground.biomes[0].x = [
+    [4.567891, Infinity],
+    [5],
+    [6],
+  ];
+  scored.tower.opponents = 23456;
+  scored.tower.med = { o: 5.678912, d: 6.789123, s: 0.1234567 };
+  scored.tower.x = [
+    [7.891234, NaN],
+    [],
+    [],
+  ];
+  scored.league.trainers[0].team = [2, 0];
+  scored.league.trainers[0].med = { o: 8.912345 };
+  scored.league.trainers[0].x = [
+    [9.123456, [0.987654321]],
+    [],
+    [],
+  ];
+  scored.chasm.opponents = 34567;
+  scored.chasm.team = [2, 1, 0];
+  scored.chasm.med = { o: 10.123456 };
+  scored.chasm.x = [
+    [11.234567, [12.345678], { deep: 13.456789 }],
+    [],
+    [],
+  ];
+
+  const first = exportScores(gameData, scored, META);
+  const second = exportScores(
+    structuredClone(gameData),
+    structuredClone(scored),
+    META,
+  );
+  assert.equal(first.jsText, second.jsText);
+  assert.ok(!first.jsText.includes('NaN'));
+  assert.ok(!first.jsText.includes('Infinity'));
+
+  const { scores } = loadScores(first.jsText);
+  assert.deepEqual(validateScores(scores), { warnings: [] });
+  assert.equal(scores.pokemon[0].id, 64901);
+  assert.equal(scores.pokemon[0].dex, 64901);
+  assert.deepEqual(scores.pokemon[0].mv, [0, 1]);
+  assert.deepEqual(scores.pokemon[0].stats, {
+    hp: 24800,
+    atk: 13583,
+    def: 8647,
+    spa: 19757,
+    spd: 11115,
+    spe: 12985,
+  });
+
+  assert.equal(scores.bosses[0].mon, 2);
+  assert.equal(scores.bosses[0].counter, 2);
+  assert.equal(scores.bosses[0].burst, 1);
+  assert.equal(scores.bosses[0].hp, 500.1);
+  assert.equal(scores.bosses[0].bhp, 3001);
+  assert.deepEqual(scores.bosses[0].med, { o: 1235, d: 0.0001235 });
+  assert.deepEqual(scores.bosses[0].x[0], [
+    1.235,
+    12350,
+    99999,
+    0.0001235,
+    null,
+    null,
+    null,
+    { nested: 987.7 },
+  ]);
+  assert.equal(scores.bosses[0].x[1][0], 42);
+  assert.equal(scores.bosses[0].x[2][0], 3000);
+
+  assert.equal(scores.biomes[0].opponents, 12345);
+  assert.deepEqual(scores.biomes[0].guards, [2]);
+  assert.deepEqual(scores.biomes[0].best, [0, 2, 1]);
+  assert.deepEqual(scores.biomes[0].teams, [
+    [0, 1, 2],
+    [2, 1],
+  ]);
+  assert.deepEqual(scores.biomes[0].med, { o: 2.346, d: 3.457 });
+  assert.deepEqual(scores.biomes[0].x[0], [4.568, null]);
+
+  assert.equal(scores.tower.opponents, 23456);
+  assert.deepEqual(scores.tower.med, { o: 5.679, d: 6.789, s: 0.1235 });
+  assert.deepEqual(scores.tower.x[0], [7.891, null]);
+
+  assert.deepEqual(scores.league[0].team, [2, 0]);
+  assert.deepEqual(scores.league[0].med, { o: 8.912 });
+  assert.deepEqual(scores.league[0].x[0], [9.123, [0.9877]]);
+
+  assert.equal(scores.chasm.opponents, 34567);
+  assert.deepEqual(scores.chasm.team, [2, 1, 0]);
+  assert.deepEqual(scores.chasm.med, { o: 10.12 });
+  assert.deepEqual(scores.chasm.x[0], [11.23, [12.35], { deep: 13.46 }]);
 });
 
 test('exportScores derives display constants from GameData overrides', () => {
