@@ -1,0 +1,57 @@
+---
+name: maintain-scorer-site
+description: Use when editing the PokeCatch Scorer static site, bilingual copy, shareable hash filters, themes, ranking details, or GitHub Pages deployment.
+---
+
+# Maintain PokeCatch Scorer Site
+
+The public site is the dependency-free static directory `docs/`. It loads local files only, works from GitHub Pages at `/pokecatch-scorer/` and directly over `file://`, and reads rankings exclusively from `window.SCORES` in `docs/scores.js`.
+
+## File map
+
+- `docs/index.html`: page shell, accessibility landmarks, script order.
+- `docs/state.js`: pure hash, filter, and display-score helpers exported as `PokeCatchScorerState`.
+- `docs/app.js`: rendering, dialogs, theme/i18n wiring, hash updates, and event handling.
+- `docs/i18n.js`: Simplified Chinese and English dictionaries.
+- `docs/styles.css`: themes, responsive layout, focus states, and sprite fallback.
+- `docs/scoring.md`: bilingual scoring guide.
+- `docs/scores.js`: generated data; never edit by hand.
+
+## Site invariants
+
+- Keep the site pure static: no runtime dependencies, backend, save access, account integration, or network fetch.
+- Use relative asset paths so GitHub Pages project URLs and `file://` both work.
+- Preserve the reference-compatible hash keys: `tab`, `region`, `rarity`, `types`, `q`, and `fields`. Type values are lowercase, `fields` uses canonical mode order, `region` applies only to Bosses/League, and commas remain unescaped in the URL.
+- Internal hash updates use `history.replaceState` with a `location.hash` fallback; external `hashchange` events re-render. The `#main` fragment is reserved for the skip link and must not reset view state.
+- Every literal `t("key")` must exist in both Chinese and English dictionaries. Keep scoring language, labels, and formula explanations in parity across both languages.
+- Escape rendered HTML. Sprite URLs use the form ID (`pokemon.id`), while the missing-sprite fallback label uses the Pokédex number (`pokemon.dex`).
+- Offensive type charts show one attacking type at a time. Never multiply both attacker types together.
+- Filters only narrow visible rows or Overall mode selection; never recompute grades in the browser.
+
+## Workflow
+
+1. Make the smallest change in the relevant `docs/` file. If scoring data or rules are affected, use the `update-scoring-rules` or `refresh-pokecatch-scores` skill instead of editing generated data.
+2. Keep Chinese and English copy aligned when changing UI text or documentation.
+3. Run the full tests and static/data checks:
+
+   ```sh
+   TZ=Asia/Shanghai npm test
+   node --expose-internals scripts/check.cjs
+   ```
+
+4. Preview locally:
+
+   ```sh
+   node scripts/serve.cjs
+   ```
+
+   Open `http://127.0.0.1:4173` and verify the changed interaction, the reference share-link hash, language and theme toggles, the detail dialog, and mobile width. Also check `docs/index.html` over `file://`, form sprites, missing-sprite fallback, and zero console errors.
+
+5. GitHub Pages publishes `main` / `docs`. Only push or change deployment settings when the user asks.
+
+## Guardrails
+
+- Do not add a build step or third-party runtime library.
+- Do not commit `dev/local/` or generated raw client files.
+- Do not hard-code build dates, client hashes, or dataset snapshot counts in documentation; point readers to `window.SCORES.meta` and the page header.
+- Do not change the public URL hash format or remove the no-save/no-backend boundary without explicit approval.

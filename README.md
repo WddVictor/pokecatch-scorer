@@ -59,10 +59,19 @@ scripts/
   score.cjs / export.cjs / validate.cjs
 lib/                        # 客户端字面量解析、各模式评分、规则与校验
 tests/                      # node:test 单元、数据、站点与文档测试
+.agents/skills/             # 项目专用 Codex skills
 .github/workflows/
   update-data.yml           # 手动触发的数据更新工作流
 dev/local/                  # gitignored 原始输入，永不提交
 ```
+
+### 仓库内 Skills
+
+`.agents/skills/` 提供三个项目专用 skill：
+
+- `refresh-pokecatch-scores`：对比线上客户端与 `docs/scores.js`，重新生成并验证数据。
+- `update-scoring-rules`：修改评分公式、归一化、对手池或战斗模拟时的流程与不变量。
+- `maintain-scorer-site`：修改静态站点、双语文案、hash 筛选、主题或 Pages 部署时的约束与验证。
 
 ### GitHub Pages 与手动更新
 
@@ -134,10 +143,19 @@ scripts/
   score.cjs / export.cjs / validate.cjs
 lib/                        # Safe client-literal parsing, per-mode scoring, rules, and validation
 tests/                      # node:test unit, data, site, and documentation tests
+.agents/skills/             # Project-specific Codex skills
 .github/workflows/
   update-data.yml           # Manual data update workflow
 dev/local/                  # Gitignored raw inputs; never commit
 ```
+
+### Repository skills
+
+`.agents/skills/` provides three project-specific skills:
+
+- `refresh-pokecatch-scores`: compare the live client with `docs/scores.js`, recompute, and verify generated data.
+- `update-scoring-rules`: workflow and invariants for changing scoring formulas, normalization, opponent pools, or battle simulation.
+- `maintain-scorer-site`: constraints and verification for the static UI, bilingual copy, hash filters, themes, and Pages deployment.
 
 ### GitHub Pages and manual updates
 
