@@ -143,6 +143,31 @@ test('scoring guide and README document the display-only Mega toggle', () => {
   assert.match(read('README.md'), /Mega/);
 });
 
+test('scoring guide and README document the R5 max-taste board in both languages', () => {
+  const scoring = read('docs/scoring.md');
+  const zh = sectionBetween(scoring, '## 简体中文', '## English');
+  const en = sectionBetween(scoring, '## English', null);
+
+  for (const [label, section] of [['Chinese', zh], ['English', en]]) {
+    assert.match(section, /R5/, `${label}: missing R5 max-build assumption`);
+    assert.match(section, /满配|max-build|max build/i, `${label}: missing max-build board`);
+    assert.match(
+      section,
+      /(?:2|two)[^。.\n]{0,40}(?:喜欢|liked)/i,
+      `${label}: missing two-liked-flavor rule`,
+    );
+    assert.match(
+      section,
+      /(?:1|one)[^。.\n]{0,40}(?:讨厌|disliked)/i,
+      `${label}: missing disliked-flavor rule`,
+    );
+  }
+
+  const readme = read('README.md');
+  assert.match(readme, /满配/);
+  assert.match(readme, /max-build|max build/i);
+});
+
 test('scoring guide distinguishes general paralysis from boss PARA_BLOCK in both languages', () => {
   const scoring = read('docs/scoring.md');
   const zh = sectionBetween(scoring, '## 简体中文', '## English');

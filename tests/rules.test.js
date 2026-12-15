@@ -138,6 +138,46 @@ test('statsOf computes level-100 stats, shiny candidate bonus, and rank scaling'
   });
 });
 
+test('statsOf applies multiple liked tastes and one disliked taste', () => {
+  const mon = makeMon({
+    shinyEligible: false,
+    stats: { hp: 100, atk: 100, def: 100, spa: 100, spd: 100, spe: 100 },
+  });
+  mon.taste = { ups: ['atk', 'spe'], down: 'spa' };
+  assert.deepEqual(rules.statsOf(mon, { candidate: true }), {
+    hp: 310,
+    atk: 246,
+    def: 205,
+    spa: 164,
+    spd: 205,
+    spe: 246,
+  });
+  assert.deepEqual(rules.statsOf(mon, { candidate: false }), {
+    hp: 310,
+    atk: 205,
+    def: 205,
+    spa: 205,
+    spd: 205,
+    spe: 205,
+  });
+
+  const customRules = createRules({
+    ...mini,
+    constants: {
+      ...mini.constants,
+      tastes: { ...mini.constants.tastes, CAP: 0.25, DIS0: 0.1 },
+    },
+  });
+  assert.deepEqual(customRules.statsOf(mon, { candidate: true }), {
+    hp: 310,
+    atk: 256,
+    def: 205,
+    spa: 184,
+    spd: 205,
+    spe: 256,
+  });
+});
+
 test('battleHp applies level scaling and the non-zone boost', () => {
   const mon = makeMon({ shinyEligible: true });
   assert.equal(rules.battleHp(mon, { candidate: false, zone: false }), 852);

@@ -40,6 +40,7 @@ const POKEMON_KEYS = [
   'region',
   'stats',
   'hp',
+  'hp5',
   'mv',
 ];
 const MOVE_KEYS = [
@@ -186,6 +187,119 @@ function validateBuiltDate(value) {
   ) {
     throw new Error(`Invalid meta.built date: ${value}`);
   }
+}
+
+function validateFullTastes(tastes, pokemonCount) {
+  requireArray(tastes, 'full.tastes');
+  if (tastes.length !== pokemonCount) {
+    throw new Error(
+      `Invalid full.tastes length: expected ${pokemonCount}, got ${tastes.length}`,
+    );
+  }
+  tastes.forEach((taste, index) => {
+    const label = `full.tastes[${index}]`;
+    requireKeys(taste, ['ups', 'down', 'delta'], label);
+    requireArray(taste.ups, `${label}.ups`);
+    if (taste.ups.length === 0 || taste.ups.length >= TASTE_STATS.length) {
+      throw new Error(`Invalid ${label}.ups length: ${taste.ups.length}`);
+    }
+    const seen = new Set();
+    for (const stat of taste.ups) {
+      if (!TASTE_STATS.includes(stat) || seen.has(stat)) {
+        throw new Error(`Invalid ${label}.ups stat ${String(stat)}`);
+      }
+      seen.add(stat);
+    }
+    if (!TASTE_STATS.includes(taste.down) || seen.has(taste.down)) {
+      throw new Error(`Invalid ${label}.down stat ${String(taste.down)}`);
+    }
+    requireFiniteNumber(taste.delta, `${label}.delta`, { min: -200, max: 200 });
+  });
+}
+
+function validateModeBundle(scores, bundle, {
+  pokemonCount,
+  regionKeys,
+  typeSet,
+  labelPrefix = '',
+}) {
+  requireArray(bundle.bosses, `${labelPrefix}bosses`);
+  bundle.bosses.forEach((boss, index) => {
+    const label = `${labelPrefix}bosses[${index}]`;
+    requireKeys(boss, BOSS_KEYS, label);
+    requireIndex(boss.mon, pokemonCount, `${label}.mon`);
+    if (!regionKeys.has(boss.region)) {
+      throw new Error(`${label} references unknown region ${String(boss.region)}`);
+    }
+    requireFiniteNumber(boss.hp, `${label}.hp`, { min: 0 });
+    requireFiniteNumber(boss.bhp, `${label}.bhp`, { min: 0 });
+    requireIndex(boss.counter, scores.moves.length, `${label}.counter`, { allowNone: true });
+    requireIndex(boss.burst, scores.moves.length, `${label}.burst`, { allowNone: true });
+    requireGradeArray(boss.o, pokemonCount, `${label}.o`);
+    requireGradeArray(boss.d, pokemonCount, `${label}.d`);
+    requireMedian(boss.med, ['o', 'd'], `${label}.med`);
+    requireDetailArray(boss.x, pokemonCount, `${label}.x`);
+  });
+
+  requireArray(bundle.biomes, `${labelPrefix}biomes`);
+  const biomeIds = new Set();
+  bundle.biomes.forEach((biome, index) => {
+    const label = `${labelPrefix}biomes[${index}]`;
+    requireKeys(biome, BIOME_KEYS, label);
+    requireNonEmptyString(biome.id, `${label}.id`);
+    if (biomeIds.has(biome.id)) throw new Error(`Duplicate biome id ${biome.id}`);
+    biomeIds.add(biome.id);
+    requireBilingualNames(biome.names, `biome ${biome.id}`);
+    requireArray(biome.types, `${label}.types`);
+    if (biome.types.length === 0) throw new Error(`biome ${biome.id} is missing types`);
+    for (const type of biome.types) {
+      if (!typeSet.has(type)) {
+        throw new Error(`biome ${biome.id} references unknown type ${String(type)}`);
+      }
+    }
+    requireIndexArray(biome.guards, pokemonCount, `${label}.guards`);
+    requireFiniteNumber(biome.opponents, `${label}.opponents`, { min: 0 });
+    requireGradeArray(biome.o, pokemonCount, `${label}.o`);
+    requireGradeArray(biome.d, pokemonCount, `${label}.d`);
+    requireMedian(biome.med, ['o', 'd'], `${label}.med`);
+    requireDetailArray(biome.x, pokemonCount, `${label}.x`);
+    requireIndexArray(biome.best, pokemonCount, `${label}.best`);
+    requireArray(biome.teams, `${label}.teams`);
+    biome.teams.forEach((team, teamIndex) => {
+      requireIndexArray(team, pokemonCount, `${label}.teams[${teamIndex}]`);
+    });
+  });
+
+  requireKeys(bundle.tower, TOWER_KEYS, `${labelPrefix}tower`);
+  const tower = bundle.tower;
+  requireFiniteNumber(tower.opponents, `${labelPrefix}tower.opponents`, { min: 0 });
+  requireGradeArray(tower.o, pokemonCount, `${labelPrefix}tower.o`);
+  requireGradeArray(tower.d, pokemonCount, `${labelPrefix}tower.d`);
+  requireGradeArray(tower.s, pokemonCount, `${labelPrefix}tower.s`);
+  requireMedian(tower.med, ['o', 'd', 's'], `${labelPrefix}tower.med`);
+  requireDetailArray(tower.x, pokemonCount, `${labelPrefix}tower.x`);
+
+  requireArray(bundle.league, `${labelPrefix}league`);
+  bundle.league.forEach((trainer, index) => {
+    const label = `${labelPrefix}league[${index}]`;
+    requireKeys(trainer, LEAGUE_KEYS, label);
+    if (!regionKeys.has(trainer.region)) {
+      throw new Error(`${label} references unknown region ${String(trainer.region)}`);
+    }
+    requireBilingualNames(trainer.name, `league trainer ${index}`);
+    if (!typeSet.has(trainer.type)) {
+      throw new Error(`${label} references unknown type ${String(trainer.type)}`);
+    }
+    if (typeof trainer.champion !== 'boolean') {
+      throw new Error(`${label}.champion must be a boolean`);
+    }
+    requireIndexArray(trainer.team, pokemonCount, `${label}.team`);
+    requireGradeArray(trainer.o, pokemonCount, `${label}.o`);
+    requireMedian(trainer.med, ['o'], `${label}.med`);
+    requireDetailArray(trainer.x, pokemonCount, `${label}.x`);
+  });
+
+  return { tower };
 }
 
 function validateScores(scores, options = {}) {
@@ -346,6 +460,7 @@ function validateScores(scores, options = {}) {
       requireFiniteNumber(pokemon.stats[stat], `${label}.stats.${stat}`, { min: 0 });
     }
     requireFiniteNumber(pokemon.hp, `${label}.hp`, { min: 0 });
+    requireFiniteNumber(pokemon.hp5, `${label}.hp5`, { min: 0 });
     requireArray(pokemon.mv, `${label}.mv`);
     pokemon.mv.forEach((moveIndex, movePosition) => {
       requireIndex(
@@ -356,81 +471,22 @@ function validateScores(scores, options = {}) {
     });
   });
 
-  requireArray(scores.bosses, 'bosses');
-  scores.bosses.forEach((boss, index) => {
-    const label = `bosses[${index}]`;
-    requireKeys(boss, BOSS_KEYS, label);
-    requireIndex(boss.mon, pokemonCount, `${label}.mon`);
-    if (!regionKeys.has(boss.region)) {
-      throw new Error(`${label} references unknown region ${String(boss.region)}`);
-    }
-    requireFiniteNumber(boss.hp, `${label}.hp`, { min: 0 });
-    requireFiniteNumber(boss.bhp, `${label}.bhp`, { min: 0 });
-    requireIndex(boss.counter, scores.moves.length, `${label}.counter`, { allowNone: true });
-    requireIndex(boss.burst, scores.moves.length, `${label}.burst`, { allowNone: true });
-    requireGradeArray(boss.o, pokemonCount, `${label}.o`);
-    requireGradeArray(boss.d, pokemonCount, `${label}.d`);
-    requireMedian(boss.med, ['o', 'd'], `${label}.med`);
-    requireDetailArray(boss.x, pokemonCount, `${label}.x`);
+  const { tower } = validateModeBundle(scores, scores, {
+    pokemonCount,
+    regionKeys,
+    typeSet,
   });
-
-  requireArray(scores.biomes, 'biomes');
-  const biomeIds = new Set();
-  scores.biomes.forEach((biome, index) => {
-    const label = `biomes[${index}]`;
-    requireKeys(biome, BIOME_KEYS, label);
-    requireNonEmptyString(biome.id, `${label}.id`);
-    if (biomeIds.has(biome.id)) throw new Error(`Duplicate biome id ${biome.id}`);
-    biomeIds.add(biome.id);
-    requireBilingualNames(biome.names, `biome ${biome.id}`);
-    requireArray(biome.types, `${label}.types`);
-    if (biome.types.length === 0) throw new Error(`biome ${biome.id} is missing types`);
-    for (const type of biome.types) {
-      if (!typeSet.has(type)) {
-        throw new Error(`biome ${biome.id} references unknown type ${String(type)}`);
-      }
-    }
-    requireIndexArray(biome.guards, pokemonCount, `${label}.guards`);
-    requireFiniteNumber(biome.opponents, `${label}.opponents`, { min: 0 });
-    requireGradeArray(biome.o, pokemonCount, `${label}.o`);
-    requireGradeArray(biome.d, pokemonCount, `${label}.d`);
-    requireMedian(biome.med, ['o', 'd'], `${label}.med`);
-    requireDetailArray(biome.x, pokemonCount, `${label}.x`);
-    requireIndexArray(biome.best, pokemonCount, `${label}.best`);
-    requireArray(biome.teams, `${label}.teams`);
-    biome.teams.forEach((team, teamIndex) => {
-      requireIndexArray(team, pokemonCount, `${label}.teams[${teamIndex}]`);
+  if (scores.full != null) {
+    if (!isPlainObject(scores.full)) throw new Error('full must be an object');
+    requireKeys(scores.full, ['bosses', 'biomes', 'tower', 'league', 'tastes'], 'full');
+    validateFullTastes(scores.full.tastes, pokemonCount);
+    validateModeBundle(scores, scores.full, {
+      pokemonCount,
+      regionKeys,
+      typeSet,
+      labelPrefix: 'full.',
     });
-  });
-
-  requireKeys(scores.tower, TOWER_KEYS, 'tower');
-  const tower = scores.tower;
-  requireFiniteNumber(tower.opponents, 'tower.opponents', { min: 0 });
-  requireGradeArray(tower.o, pokemonCount, 'tower.o');
-  requireGradeArray(tower.d, pokemonCount, 'tower.d');
-  requireGradeArray(tower.s, pokemonCount, 'tower.s');
-  requireMedian(tower.med, ['o', 'd', 's'], 'tower.med');
-  requireDetailArray(tower.x, pokemonCount, 'tower.x');
-
-  requireArray(scores.league, 'league');
-  scores.league.forEach((trainer, index) => {
-    const label = `league[${index}]`;
-    requireKeys(trainer, LEAGUE_KEYS, label);
-    if (!regionKeys.has(trainer.region)) {
-      throw new Error(`${label} references unknown region ${String(trainer.region)}`);
-    }
-    requireBilingualNames(trainer.name, `league trainer ${index}`);
-    if (!typeSet.has(trainer.type)) {
-      throw new Error(`${label} references unknown type ${String(trainer.type)}`);
-    }
-    if (typeof trainer.champion !== 'boolean') {
-      throw new Error(`${label}.champion must be a boolean`);
-    }
-    requireIndexArray(trainer.team, pokemonCount, `${label}.team`);
-    requireGradeArray(trainer.o, pokemonCount, `${label}.o`);
-    requireMedian(trainer.med, ['o'], `${label}.med`);
-    requireDetailArray(trainer.x, pokemonCount, `${label}.x`);
-  });
+  }
 
   if (strict) {
     if (pokemonCount <= 600) {

@@ -134,6 +134,7 @@
       q: params.get('q') ?? '',
       fields,
       mega: params.get('mega') !== '0',
+      full: params.get('full') === '1',
     };
   }
 
@@ -152,6 +153,7 @@
 
     params.set('tab', tab);
     if (source.mega === false) params.set('mega', '0');
+    if (source.full === true) params.set('full', '1');
     if ((tab === 'bosses' || tab === 'league') && region) {
       params.set('region', region);
     }
@@ -296,7 +298,10 @@
         values[key] = null;
         continue;
       }
-      const canBoost = key !== 'hp' && taste?.up === key;
+      const tasteUps = Array.isArray(taste?.ups)
+        ? taste.ups
+        : (taste?.up ? [taste.up] : []);
+      const canBoost = key !== 'hp' && tasteUps.includes(key);
       const canLower = key !== 'hp' && taste?.down === key;
       const tasteScale = useTaste ? (canBoost ? 1.2 : canLower ? 0.8 : 1) : 1;
       values[key] = Math.floor(base * rankScale * tasteScale);

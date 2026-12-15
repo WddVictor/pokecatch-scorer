@@ -128,6 +128,15 @@ test('exposes scoring constants and single-form groups', () => {
   assert.deepEqual(mini.constants.teamApart, [[3, [2]]]);
   assert.ok(mini.constants.singleForms.includes(2));
   assert.equal(mini.constants.elite.HP['5'], 1.25);
+  assert.deepEqual(mini.constants.tastes, {
+    MAX: 25,
+    CAP: 0.2,
+    LIN: 0.4,
+    LIKE0: 0.1,
+    DIS0: 0.2,
+    RAISED: 2,
+    FLAVORS: { atk: 'spicy', def: 'sour', spa: 'dry', spd: 'bitter', spe: 'sweet' },
+  });
   assert.deepEqual(mini.typeChart, mini.constants.typeChart);
   assert.equal(mini.constants.accCurve[0], 40);
 });

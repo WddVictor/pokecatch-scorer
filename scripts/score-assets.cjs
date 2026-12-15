@@ -15,20 +15,34 @@ function asEntities(group) {
   return Array.isArray(group) ? group : [group];
 }
 
+function splitModeAssets(core, source, mode, idPrefix, files) {
+  const entities = asEntities(source[mode]);
+  const json = JSON.stringify(entities.map((entity) => entity.x));
+  const revision = revisionOf(json);
+  const id = idPrefix + mode + '-' + revision;
+  const headers = entities.map(({ x, ...header }) => header);
+  core[mode] = Array.isArray(source[mode]) ? headers : headers[0];
+  files.set('matchups/' + id + '.js',
+    'window.' + REGISTRY + ' = window.' + REGISTRY + ' || {};\n'
+    + 'window.' + REGISTRY + '[' + JSON.stringify(id) + '] = ' + json + ';\n');
+  return revision;
+}
+
 function createScoreAssets(scores) {
   const core = { ...scores, matchups: {} };
   const files = new Map();
   for (const mode of MODES) {
-    const entities = asEntities(scores[mode]);
-    const json = JSON.stringify(entities.map((entity) => entity.x));
-    const revision = revisionOf(json);
-    const id = mode + '-' + revision;
-    core.matchups[mode] = revision;
-    const headers = entities.map(({ x, ...header }) => header);
-    core[mode] = Array.isArray(scores[mode]) ? headers : headers[0];
-    files.set('matchups/' + id + '.js',
-      'window.' + REGISTRY + ' = window.' + REGISTRY + ' || {};\n'
-      + 'window.' + REGISTRY + '[' + JSON.stringify(id) + '] = ' + json + ';\n');
+    core.matchups[mode] = splitModeAssets(core, scores, mode, '', files);
+  }
+  if (scores.full) {
+    const full = { ...scores.full, matchups: {} };
+    for (const mode of MODES) {
+      if (scores.full[mode] == null) {
+        throw new Error('Missing full-build mode ' + mode);
+      }
+      full.matchups[mode] = splitModeAssets(full, scores.full, mode, 'full-', files);
+    }
+    core.full = full;
   }
   return { jsText: 'window.SCORES = ' + JSON.stringify(core) + ';\n', files };
 }
@@ -81,6 +95,30 @@ function readScoreBundle(outputPath) {
       files.push(file);
     }
     delete scores.matchups;
+  }
+  if (scores.full && scores.full.matchups) {
+    const full = scores.full;
+    for (const mode of MODES) {
+      const revision = full.matchups[mode];
+      if (!REVISION.test(revision)) {
+        throw new Error('Invalid full matchup revision for ' + mode);
+      }
+      const id = 'full-' + mode + '-' + revision;
+      const file = path.join(path.dirname(outputPath), 'matchups', id + '.js');
+      read(file);
+      const rows = window[REGISTRY]?.[id];
+      const entities = asEntities(full[mode]);
+      if (
+        !Array.isArray(rows)
+        || rows.length !== entities.length
+        || revisionOf(JSON.stringify(rows)) !== revision
+      ) {
+        throw new Error('Invalid full matchup data in ' + file);
+      }
+      entities.forEach((entity, index) => { entity.x = rows[index]; });
+      files.push(file);
+    }
+    delete full.matchups;
   }
   return { scores: JSON.parse(JSON.stringify(scores)), files };
 }

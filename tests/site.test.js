@@ -24,6 +24,10 @@ const REQUIRED_IDS = [
   'types',
   'rarity',
   'mega-toggle',
+  'view-bar',
+  'full-toggle',
+  'full-view-state',
+  'help-full',
   'region',
   'fields',
   'reset',
@@ -158,6 +162,31 @@ test('docs/index.html loads local scripts in the required order', () => {
 
   assert.match(html, /<title>[^<]+<\/title>/i);
   assert.match(html, /<meta\s+name=["']viewport["']/i);
+});
+
+test('docs/index.html places the full-build switch directly below the filters', () => {
+  const html = readFile('docs/index.html');
+  const filtersStart = html.indexOf('class="filters"');
+  const filtersEnd = html.indexOf('</section>', filtersStart);
+  const viewBar = html.indexOf('id="view-bar"');
+  const toggle = html.indexOf('id="full-toggle"');
+  const rankingHead = html.indexOf('class="ranking-head"');
+
+  assert.ok(filtersStart >= 0 && filtersEnd > filtersStart, 'missing filters section');
+  assert.ok(viewBar > filtersEnd, 'view bar must follow the filters section');
+  assert.ok(toggle > viewBar, 'full-build switch must be inside the view bar');
+  assert.ok(rankingHead > toggle, 'full-build switch must precede the ranking list');
+
+  const toggleTag = extractTags(html, 'input')
+    .find((tag) => readAttr(tag, 'id') === 'full-toggle');
+  assert.ok(toggleTag, 'missing full-build switch input');
+  assert.equal(readAttr(toggleTag, 'type'), 'checkbox');
+  assert.equal(readAttr(toggleTag, 'role'), 'switch');
+  assert.match(
+    html,
+    /<label[^>]*class=["'][^"']*view-toggle[^"']*["'][^>]*>[\s\S]*?id=["']full-toggle["']/i,
+    'the switch must use a visible label wrapper',
+  );
 });
 
 test('docs/index.html configures the optional GoatCounter site code via metadata', () => {
@@ -317,6 +346,11 @@ test('docs/styles.css defines dark/light themes, responsive layout, focus, and s
   assert.match(css, /\.is-missing/);
   assert.match(css, /aria-pressed=["']true["']/);
   assert.match(css, /aria-selected=["']true["']/);
+  assert.match(css, /\.view-bar\s*\{/);
+  assert.match(css, /\.view-toggle\s*\{/);
+  assert.match(css, /\.rank-badge-wrap\s*\{/);
+  assert.match(css, /\.rank-delta\b/);
+  assert.match(css, /\.taste-pair-full\s*\{/);
   assert.match(
     css,
     /\.tabs\s*\{[^}]*grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\)/s,
@@ -365,6 +399,7 @@ test('docs/i18n.js exports matching Chinese and English key sets with complete c
     'filters.mega',
     'filters.megaLabel',
     'filters.megaHint',
+    'filters.fullToggle',
     'filters.regionLabel',
     'filters.regionAll',
     'filters.fieldsLabel',
@@ -397,6 +432,15 @@ test('docs/i18n.js exports matching Chinese and English key sets with complete c
     'detail.tasteNet',
     'detail.tasteToggle',
     'detail.tasteNeutral',
+    'detail.fullTasteTitle',
+    'detail.fullTasteToggle',
+    'view.baseline',
+    'view.full',
+    'view.announceFull',
+    'view.announceBaseline',
+    'card.rankUp',
+    'card.rankDown',
+    'card.rankSame',
     'taste.atk',
     'taste.def',
     'taste.spa',
@@ -542,6 +586,26 @@ test('matchup scripts load on demand, deduplicate requests, and can retry after 
   assert.equal(createMatchupLoader(doc, win, {}, () => {}).status('bosses'), 'ready');
 });
 
+test('matchup loader supports prefixed full-build bundles', () => {
+  const { createMatchupLoader } = require('../docs/app.js');
+  const scripts = [];
+  const doc = {
+    createElement: () => ({ remove() { this.removed = true; } }),
+    head: { appendChild: (script) => scripts.push(script) },
+  };
+  const win = { setTimeout: (callback) => callback, clearTimeout() {} };
+  const revision = 'b'.repeat(24);
+  const scores = { pokemon: [{}], bosses: [{}], matchups: { bosses: revision } };
+  const loader = createMatchupLoader(doc, win, scores, () => {}, { prefix: 'full-' });
+  loader.load('bosses');
+  assert.equal(scripts.length, 1);
+  assert.equal(scripts[0].src, `matchups/full-bosses-${revision}.js`);
+  win.PokeCatchScorerMatchups = { [`full-bosses-${revision}`]: [['full-detail']] };
+  scripts[0].onload();
+  assert.equal(loader.status('bosses'), 'ready');
+  assert.deepEqual(scores.bosses[0].x, ['full-detail']);
+});
+
 test('docs/app.js uses local data, escaping, sprite fallbacks, hash state, and no network fetch', () => {
   const app = readFile('docs/app.js');
 
@@ -560,6 +624,11 @@ test('docs/app.js uses local data, escaping, sprite fallbacks, hash state, and n
   assert.match(app, /history\.replaceState/);
   assert.match(app, /hashchange/);
   assert.match(app, /isReservedInPageHash\(currentHash\)/);
+  assert.match(app, /scores\.full/);
+  assert.match(app, /state\.full/);
+  assert.match(app, /full-toggle/);
+  assert.match(app, /rank-delta/);
+  assert.match(app, /rankChanges/);
   assert.match(app, /skipLink\.addEventListener\('click'/);
   assert.match(app, /preventDefault\(\)/);
   assert.match(app, /localStorage/);
@@ -587,6 +656,7 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
     'modeEntityCounts',
     'rankIndices',
     'rankEntity',
+    'rankChanges',
     'typeEffectiveness',
     'defensiveProfile',
     'offensiveProfile',
@@ -722,6 +792,14 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
   const filteredRows = app.rankIndices(scores, State, modeGrades, filteredState);
   assert.deepEqual(filteredRows.map((row) => row.index), [1]);
   assert.equal(filteredRows[0].score, overallRows[0].score, 'filtering must not change grades');
+
+  const changes = app.rankChanges(
+    [{ index: 0, score: 130 }, { index: 1, score: 120 }, { index: 2, score: 110 }],
+    [{ index: 2, score: 140 }, { index: 0, score: 130 }, { index: 1, score: 120 }],
+  );
+  assert.equal(changes.get(0), -1);
+  assert.equal(changes.get(1), -1);
+  assert.equal(changes.get(2), 2);
 
   const megaScores = structuredClone(scores);
   megaScores.pokemon[0].mega = true;

@@ -12,6 +12,7 @@ const { validateScores } = require('../scripts/validate.cjs');
 const { runUpdate } = require('../scripts/update.cjs');
 const { runCheck } = require('../scripts/check.cjs');
 const { createScoreAssets, writeScoreAssets, readScoreBundle } = require('../scripts/score-assets.cjs');
+const { TASTE_STATS } = require('../lib/rules.cjs');
 const miniFixture = require('./fixtures/mini-client.cjs');
 const pkg = require('../package.json');
 
@@ -705,6 +706,7 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
     'region',
     'stats',
     'hp',
+    'hp5',
     'mv',
   ]);
   assert.equal(scores.pokemon[0].shiny, true);
@@ -718,6 +720,16 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
   });
   assert.equal(scores.pokemon[0].hp, 198, 'effective HP applies the candidate shiny bonus');
   assert.equal(scores.pokemon[2].hp, 198, 'non-shiny effective HP matches neutral HP');
+  assert.equal(
+    scores.pokemon[0].hp5,
+    Math.floor(180 * 1.1 * (1.15 ** 5)),
+    'rank-5 effective HP applies the candidate shiny bonus',
+  );
+  assert.equal(
+    scores.pokemon[2].hp5,
+    Math.floor(198 * (1.15 ** 5)),
+    'rank-5 effective HP matches neutral HP for non-shiny candidates',
+  );
   assert.deepEqual(scores.pokemon[0].mv, [0, 1]);
   assert.deepEqual(scores.pokemon[2].mv, [0, 2]);
 
@@ -1053,6 +1065,14 @@ test('buildScored runs every scorer with deterministic meta and underground over
     'tower',
     'league',
     'tastes',
+    'full',
+  ]);
+  assert.deepEqual(Object.keys(first.scores.full), [
+    'bosses',
+    'underground',
+    'tower',
+    'league',
+    'tastes',
   ]);
   assert.deepEqual(first.meta, {
     built: BUILT,
@@ -1073,9 +1093,79 @@ test('buildScored runs every scorer with deterministic meta and underground over
   const { SCORES } = exportScores(gameData, first.scores, first.meta);
   assert.equal(SCORES.constants.rankStat, gameData.constants.rankStat);
   assert.equal(first.scores.tastes.length, gameData.pokemon.length);
+  assert.equal(first.scores.full.tastes.length, gameData.pokemon.length);
+  assert.ok(first.scores.full.tastes.every((taste) => (
+    Array.isArray(taste.ups)
+    && taste.ups.length === 2
+    && new Set(taste.ups).size === 2
+    && taste.ups.every((stat) => TASTE_STATS.includes(stat))
+    && TASTE_STATS.includes(taste.down)
+    && !taste.ups.includes(taste.down)
+    && Number.isFinite(taste.delta)
+  )));
   assert.ok(SCORES.pokemon.every(({ taste }) => taste.up !== taste.down && Number.isFinite(taste.delta)));
+  assert.ok(SCORES.pokemon.every(({ hp5 }) => Number.isFinite(hp5) && hp5 >= 0));
+  assert.ok(SCORES.full);
+  assert.ok(SCORES.full.tastes.every((taste) => (
+    Array.isArray(taste.ups)
+    && taste.ups.length === 2
+    && new Set(taste.ups).size === 2
+    && !taste.ups.includes(taste.down)
+    && Number.isFinite(taste.delta)
+  )));
   assert.deepEqual(validateScores(SCORES), { warnings: [] });
   assert.deepEqual(first, second);
+});
+
+test('full-build scores export and split into their own matchup assets', (t) => {
+  const gameData = makeScoringGameData();
+  const built = buildScored(gameData, {
+    now: NOW,
+    searchRuns: 1,
+    finalRuns: 0,
+    poolTop: 6,
+    poolSpecialists: 0,
+    poolScoreTop: 6,
+    assignTop: 1,
+    finalCandidates: 1,
+    seed: 1,
+  });
+  const { SCORES } = exportScores(gameData, built.scores, built.meta);
+  assert.deepEqual(Object.keys(SCORES.full), [
+    'bosses',
+    'biomes',
+    'tower',
+    'league',
+    'tastes',
+  ]);
+  assert.equal(SCORES.full.bosses.length, SCORES.bosses.length);
+  assert.equal(SCORES.full.biomes.length, SCORES.biomes.length);
+  assert.equal(SCORES.full.league.length, SCORES.league.length);
+  assert.equal(SCORES.full.bosses[0].o.length, SCORES.pokemon.length);
+  assert.equal(SCORES.full.tastes.length, SCORES.pokemon.length);
+  assert.deepEqual(validateScores(SCORES), { warnings: [] });
+
+  const assets = createScoreAssets(SCORES);
+  assert.equal(assets.files.size, 8);
+  const core = loadScores(assets.jsText).scores;
+  assert.deepEqual(Object.keys(core.full.matchups), ['bosses', 'biomes', 'tower', 'league']);
+  assert.equal(Object.hasOwn(core.full.bosses[0], 'x'), false);
+  assert.equal(Object.hasOwn(core.full.biomes[0], 'x'), false);
+  assert.equal(Object.hasOwn(core.full.tower, 'x'), false);
+  assert.equal(Object.hasOwn(core.full.league[0], 'x'), false);
+
+  const dir = makeTempDir(t);
+  const out = path.join(dir, 'scores.js');
+  writeScoreAssets(out, assets);
+  assert.deepEqual(readScoreBundle(out).scores, SCORES);
+
+  const badTaste = structuredClone(SCORES);
+  badTaste.full.tastes[0].ups = [badTaste.full.tastes[0].down];
+  assert.throws(() => validateScores(badTaste), /full\.tastes|taste/i);
+
+  const badGrades = structuredClone(SCORES);
+  badGrades.full.tower.o.pop();
+  assert.throws(() => validateScores(badGrades), /full\.tower\.o|length/i);
 });
 
 test('validateScores accepts a complete fixture and warns only for an empty roster', () => {
@@ -1579,7 +1669,13 @@ test('generated scores omit Giant Chasm and expose boolean mega flags', () => {
   const { scores } = loadScores(jsText);
   assert.equal(scores.meta.version, pkg.version);
   assert.equal(Object.hasOwn(scores, 'chasm'), false);
+  assert.ok(scores.full, 'generated scores must include the full-build board');
+  assert.equal(scores.full.tastes.length, scores.pokemon.length);
+  assert.equal(scores.full.bosses.length, scores.bosses.length);
+  assert.equal(scores.full.biomes.length, scores.biomes.length);
+  assert.equal(scores.full.league.length, scores.league.length);
   assert.ok(scores.pokemon.every((entry) => typeof entry.mega === 'boolean'));
+  assert.ok(scores.pokemon.every((entry) => Number.isFinite(entry.hp5) && entry.hp5 >= 0));
   assert.equal(scores.pokemon.some((entry) => entry.mega), true);
   assert.equal(scores.pokemon.some((entry) => entry.mega === false), true);
 });

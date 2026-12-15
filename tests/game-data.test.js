@@ -51,6 +51,7 @@ test('createGameData exposes every contract key and normalizes moves', () => {
     'bossStatus',
     'elite',
     'legendZone',
+    'tastes',
     'underground',
     'tower',
     'trainerItemEvoLevel',
@@ -156,6 +157,12 @@ test('validateGameData rejects missing or coerced client scoring constants and n
     () => validateGameData(missingTrainerEvo),
     /Missing constants\.trainerItemEvoLevel/,
   );
+  const missingTastes = structuredClone(gameData);
+  delete missingTastes.constants.tastes;
+  assert.throws(
+    () => validateGameData(missingTastes),
+    /Missing constants\.tastes/,
+  );
 
   const missingOverPt = structuredClone(gameData);
   delete missingOverPt.tower.overPt;
@@ -166,6 +173,9 @@ test('validateGameData rejects missing or coerced client scoring constants and n
 
   const mutators = [
     [(data, value) => { data.constants.trainerItemEvoLevel = value; }, 'constants.trainerItemEvoLevel'],
+    [(data, value) => { data.constants.tastes.CAP = value; }, 'constants.tastes.CAP'],
+    [(data, value) => { data.constants.tastes.DIS0 = value; }, 'constants.tastes.DIS0'],
+    [(data, value) => { data.constants.tastes.RAISED = value; }, 'constants.tastes.RAISED'],
     [(data, value) => { data.tower.overPt = value; }, 'tower.overPt'],
     [(data, value) => { data.constants.typeChart.fire.grass = value; }, 'type chart multiplier'],
     [(data, value) => { data.moves[0].power = value; }, 'move power'],

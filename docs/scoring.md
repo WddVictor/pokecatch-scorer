@@ -17,12 +17,18 @@ PokeCatch Scorer 使用 **0–200** 相对评分。对每场对局，先在该�
 
 ### 候选假设与公共数值
 
-- 候选统一按等级 100、排名 0 计算；League 使用排名 5。可闪光候选按客户端当前闪光加成（全属性 ×1.1）参与评分；模拟对手从不按闪光计算。
-- 不建模性格、口味、好友加成等个性化属性。每个物种、战斗形态和独立形态各占一行，包含进化前形态、传说和幻之宝可梦；没有可用伤害招式的宝可梦（例如只会变身的百变怪）和事件专用 `unique` 副本不进入榜单，因此也不会出现在任何对手池中（百变怪不是对手）。客户端运行时生成的 27 个外观型未知图腾字母形态（ID `20101–20127`）属性、种族值与招式相同，为匹配参考口径而有意不进入榜单和对手池；基础未知图腾（`201`）保留。每个列出的形态只占一行，不按普通与闪光拆成两行。
+- 基准榜候选统一按等级 100、排名 0 计算；League 使用排名 5。满配榜候选统一按等级 100、排名 5 计算（League 同为排名 5）。可闪光候选按客户端当前闪光加成（全属性 ×1.1）参与评分；模拟对手从不按闪光计算。
+- 基准榜不建模性格、口味、好友加成等个性化属性；满配榜按下方「满配榜」规则模拟满配口味，但仍不建模性格、好友加成、玩家操作等。每个物种、战斗形态和独立形态各占一行，包含进化前形态、传说和幻之宝可梦；没有可用伤害招式的宝可梦（例如只会变身的百变怪）和事件专用 `unique` 副本不进入榜单，因此也不会出现在任何对手池中（百变怪不是对手）。客户端运行时生成的 27 个外观型未知图腾字母形态（ID `20101–20127`）属性、种族值与招式相同，为匹配参考口径而有意不进入榜单和对手池；基础未知图腾（`201`）保留。每个列出的形态只占一行，不按普通与闪光拆成两行。
 - 对手池只从榜单中的完全进化基础形态取样：没有伤害招式的百变怪不是对手；多边兽（`137`）因客户端原始进化图含 `137 -> 233` 而不视为完全进化，不进入 Tower 与 Underground 对手池；客户端家族链接只用于稀有度/家族计算。
 - 等级 100 的基础数值为 `HP = 2 * baseHP + 110`，其余五项为 `2 * base + 5`，再乘客户端排名倍率 `rankStat` 的排名次方（当前 `rankStat = 1.15`）与候选闪光倍率（如适用）。用于防守比值的有效 HP 取该等级 100 HP 数值；击杀回合、Boss 战斗 HP、Underground / League 的 HP 消耗使用战斗 HP，即有效 HP 再乘 `min(hpLevelMax, 1 + hpLevelScale * L / 100)`（当前 `hpLevelScale = 1.5`、`hpLevelMax = 2.5`），并在 Boss/传说区域外再乘 `hpBoost`（当前 `1.1`）。
 - 伤害公式为 `((2L/5 + 2) * power * Atk/Def / 50 + 2) * STAB * 属性克制 * 命中率`；物理/特殊招式按分类取攻防，STAB 为 1.5。命中率使用客户端 `ACC_CURVE` 调整，状态招式使用自身命中率；多段招式的威力按客户端倍率折算期望总威力；被禁用、被覆盖和签名招式的加成以当前客户端配置为准。速度比较中，胜出记 1、同速记 0.5、落后记 0。
 - 跨对手的回合数与承伤采用加权几何平均，让 ×2 与 ×0.5 的克制关系对称抵消。免疫或无法破防按游戏 200 回合上限处理；对手完全打不动候选时，单次承伤按最小值 1 处理。
+
+### 满配榜（R5 + 口味拉满）
+
+- 筛选条下方的开关在基准榜和满配榜之间切换；两套榜单都离线预计算，切换只改变卡片排序与显示分数，不在浏览器中重新计算。
+- 满配榜候选统一为 Lv.100、R5。客户端 `TASTES` 最多支持 `RAISED=2` 个喜欢口味，每个拉满为 `+CAP`，并有一个讨厌口味 `−DIS0`（当前 `CAP=0.2`、`DIS0=0.2`）。每只宝可梦在 30 种「2 个喜欢口味 +20% / 1 个讨厌口味 −20%」组合中，按基准条件下默认总览（Boss 战、地下、竞技塔）的模拟得分选出最优组，再叠加 R5 对每个对手重新归一化。
+- 满配榜沿用基准的条件：对手池、对手数值和模式规则不变（Boss 当前数值、Tower 默认第 140 层、Underground 生态池；League 对手为 R5）。Overall 仍是已勾选模式满配分数的等权平均。卡片顶部的小标识和数字显示当前筛选列表内相对基准榜的名次变化。
 
 ### Overall（总览）
 
@@ -32,6 +38,7 @@ Overall 对当前勾选的模式分数做等权算术平均，不对已归一化
 
 - 能力横条默认显示 Lv.100、R0、中性口味。R5 与推荐口味可分别预览。同一形态共用一套刻度，启用的倍率依次应用，最后向下取整。口味对两项不同能力分别应用 ×1.20 和 ×0.80，HP 只随排名变化。
 - 推荐在相同对手池和原榜单中位数下比较 20 种口味组合，选择默认总览（Boss 战、地下、竞技塔）模拟得分最高的一组。预估净收益是两项同时生效后与中性口味的分差。榜单根据上文的候选假设计分。
+- 满配榜详情切换到满配口味：2 个喜欢口味各 +20%、1 个讨厌口味 −20%，并按 R5 口径显示能力与对局拆解；能力预览默认同时启用 R5 与满配口味。
 
 ### Bosses（Boss 战）
 
@@ -68,7 +75,7 @@ Overall 对当前勾选的模式分数做等权算术平均，不对已归一化
 ### 限制
 
 - 不读取存档或盒子，不提供按盒子评分、账号、登录、云同步或扩展联动。
-- 这是期望值模型：以当前客户端常量、平均命中/伤害浮动估算表现，不模拟性格、口味、好友加成、玩家操作或逐场随机波动，不保证实战结果。
+- 这是期望值模型：以当前客户端常量、平均命中/伤害浮动估算表现。基准榜不模拟性格、口味、好友加成、玩家操作或逐场随机波动；满配榜按上述 R5 与 2 喜欢 + 1 讨厌口味规则计算，仍不模拟性格、好友加成、玩家操作或逐场随机波动，不保证实战结果。
 - 游戏更新可能改变属性、招式、Boss、生态、竞技塔或联盟数据，从而改变分数和排名；不同构建日期的分数不保证可比，请先对齐页头的构建日期、客户端版本与客户端 SHA。
 - 覆盖范围取决于当前客户端：某个地区在某模式没有数据时不会出现在该模式；界面当前只提供简体中文与英文。本项目仅参考公开站点的功能与评分口径，不复用其源码或生成数据。
 
@@ -89,12 +96,18 @@ PokeCatch Scorer uses a relative **0–200** scale. For each matchup, the median
 
 ### Candidate assumptions and shared values
 
-- Candidates are evaluated at level 100, rank 0; League uses rank 5. Shiny-eligible candidates receive the client's current shiny bonus (×1.1 to all stats), while simulated opponents are never shiny.
-- Natures, tastes, friendship bonuses, and other personalization are not modeled. Every species, battle form, and distinct form is its own row, including pre-evolutions, Legendary, and Mythical Pokémon. Pokémon with no usable damaging move (such as a Ditto that only knows Transform) and event-only `unique` entries are excluded from the rankings and therefore from every opponent pool (Ditto is not an opponent). The 27 runtime-generated cosmetic Unown letter forms (IDs `20101–20127`) have identical stats, types, and moves and are intentionally excluded from the ranked roster and opponent pools to match the reference convention; base Unown (`201`) remains. Each listed form occupies one row and is never split into separate normal and shiny rows.
+- Baseline candidates are evaluated at level 100, rank 0; League uses rank 5. Max-build candidates are evaluated at level 100, rank 5 (League also uses rank 5). Shiny-eligible candidates receive the client's current shiny bonus (×1.1 to all stats), while simulated opponents are never shiny.
+- The baseline board does not model natures, tastes, friendship bonuses, or other personalization. The max-build board applies the max tastes described below, but still does not model natures, friendship bonuses, player skill, or other personalization. Every species, battle form, and distinct form is its own row, including pre-evolutions, Legendary, and Mythical Pokémon. Pokémon with no usable damaging move (such as a Ditto that only knows Transform) and event-only `unique` entries are excluded from the rankings and therefore from every opponent pool (Ditto is not an opponent). The 27 runtime-generated cosmetic Unown letter forms (IDs `20101–20127`) have identical stats, types, and moves and are intentionally excluded from the ranked roster and opponent pools to match the reference convention; base Unown (`201`) remains. Each listed form occupies one row and is never split into separate normal and shiny rows.
 - Opponent pools draw only from fully evolved base species in the ranked roster: Ditto, which has no damaging move, is not an opponent; Porygon (`137`) is not considered fully evolved because the raw client evolution graph contains `137 -> 233`, so it is excluded from Tower and Underground opponent pools; client family links drive rarity/family calculation only.
 - Level-100 base stats are `HP = 2 * baseHP + 110` and `2 * base + 5` for the other five stats, then multiplied by the client rank multiplier `rankStat` raised to the rank (currently `rankStat = 1.15`) and the candidate shiny multiplier where applicable. Defense ratios use effective HP, which is that level-100 HP value. KO rounds, boss battle HP, and Underground / League HP costs use battle HP: effective HP multiplied by `min(hpLevelMax, 1 + hpLevelScale * L / 100)` (currently `hpLevelScale = 1.5`, `hpLevelMax = 2.5`), and outside the boss/legend zone also by `hpBoost` (currently `1.1`).
 - Damage uses `((2L/5 + 2) * power * Atk/Def / 50 + 2) * STAB * type effectiveness * accuracy`; physical and special moves use their matching attack and defense stats, and STAB is 1.5. Accuracy is adjusted with the client's `ACC_CURVE`, status moves use their own accuracy, multi-hit power is converted to expected total power with client multipliers, and blacklist, power-override, and signature-move bonuses follow current client configuration. Speed comparisons score 1 for a win, 0.5 for a tie, and 0 for a loss.
 - Rounds and incoming damage across opponents use weighted geometric means so ×2 and ×0.5 matchups cancel symmetrically. Immunity or an unbreakable matchup uses the game's 200-round cap; when an opponent cannot damage the candidate at all, the single-hit incoming floor is 1.
+
+### Max-build board (R5 + max tastes)
+
+- The switch below the filter bar toggles between the baseline board and the max-build board. Both boards are precomputed offline; the switch only changes card order and displayed scores and never recalculates in the browser.
+- Max-build candidates are evaluated at Lv.100, R5. Client `TASTES` allows up to `RAISED=2` liked flavors at `+CAP` each and one disliked flavor at `−DIS0` (currently `CAP=0.2`, `DIS0=0.2`). Each Pokémon chooses the best of 30 combinations with two liked flavors (+20% each) and one disliked flavor (−20%) using the baseline default Overall (Bosses, Underground, and Tower) score, then that taste and R5 are re-normalized against the same opponents.
+- Opponents, opponent values, and mode rules stay unchanged from the baseline (current Boss values, Tower floor 140, Underground biome pools, and League opponents at rank 5). Overall is still the equal-weight mean of the selected max-build mode scores. The small badge and number at the top of each card show its rank change versus the baseline within the current filtered list.
 
 ### Overall
 
@@ -104,6 +117,7 @@ Overall is the equal-weight arithmetic mean of the currently selected mode score
 
 - The stat bars default to Lv.100, R0, and neutral tastes. R5 and the recommended tastes can be previewed independently. Each form uses one scale across all four states. The preview applies the selected multipliers before rounding down. Taste applies ×1.20 and ×0.80 to two different stats, and HP scales with rank alone.
 - The recommendation compares 20 taste pairs using the original opponent pools and ranking medians. It shows the highest simulated score under the default Overall modes (Bosses, Underground, and Tower). The estimated net change compares the combined effect of both tastes with neutral tastes. The rankings use the candidate assumptions above.
+- In the max-build view, the detail dialog switches to the max tastes: two liked flavors at +20% each and one disliked flavor at −20%, with stats and matchup breakdowns shown at R5. The stat preview also starts with R5 and max tastes enabled.
 
 ### Bosses
 
@@ -140,6 +154,6 @@ Overall is the equal-weight arithmetic mean of the currently selected mode score
 ### Limitations
 
 - It does not read saves or boxes and offers no box-based advice, account, login, cloud sync, or extension integration.
-- This is an expected-value model: current client constants and average accuracy/damage rolls estimate performance. It does not model natures, tastes, friendship bonuses, player skill, or every battle-level random outcome, and it does not guarantee in-game results.
+- This is an expected-value model: current client constants and average accuracy/damage rolls estimate performance. The baseline board does not model natures, tastes, friendship bonuses, player skill, or every battle-level random outcome; the max-build board applies the R5 and two-liked / one-disliked max-taste rules above but still does not model natures, friendship bonuses, player skill, or every battle-level random outcome, and it does not guarantee in-game results.
 - Game updates can change types, moves, bosses, biomes, Tower floors, or League data, which changes grades and rankings. Scores from different build dates are not guaranteed comparable; match the build date, client version, and client SHA shown in the header first.
 - Coverage depends on the current client: a region without data for a mode is omitted from that mode. The UI currently supports Simplified Chinese and English only. This project references the public site only for feature parity and scoring conventions and does not reuse its source code or generated data.

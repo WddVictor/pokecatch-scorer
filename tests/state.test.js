@@ -48,6 +48,15 @@ test('detail bars keep their scale across all rank and taste combinations', () =
   assert.ok(results.every((result) => result.max === results[0].max));
   assert.ok(results[0].max >= Math.max(...Object.values(results[3].values)));
   assert.deepEqual(detailStatPreview(base, null, undefined, { useTaste: true }).values, base);
+  const maxTaste = { ups: ['atk', 'spe'], down: 'spa' };
+  const maxPreview = detailStatPreview(base, maxTaste, 1.15, { r5: true, useTaste: true });
+  assert.deepEqual(maxPreview.values, {
+    ...results[1].values,
+    atk: Math.floor(base.atk * rankScale * 1.2),
+    spa: Math.floor(base.spa * rankScale * 0.8),
+    spe: Math.floor(base.spe * rankScale * 1.2),
+  });
+  assert.ok(maxPreview.max >= Math.max(...Object.values(maxPreview.values)));
 });
 
 const REGIONS = [
@@ -107,6 +116,7 @@ function makeState(overrides = {}) {
     q: '',
     fields: ['bosses', 'biomes', 'tower'],
     mega: true,
+    full: false,
     ...overrides,
   };
 }
@@ -163,6 +173,7 @@ test('parseHash parses the reference Overall share link', () => {
       q: '',
       fields: ['bosses', 'biomes', 'tower', 'league'],
       mega: true,
+      full: false,
     },
   );
 });
@@ -182,6 +193,7 @@ test('parseHash defaults missing values and ignores invalid filter entries', () 
     q: '',
     fields: ['bosses', 'biomes', 'tower'],
     mega: true,
+    full: false,
   });
 
   assert.deepEqual(
@@ -196,6 +208,7 @@ test('parseHash defaults missing values and ignores invalid filter entries', () 
       q: 'Bulba',
       fields: ['bosses', 'tower'],
       mega: true,
+      full: false,
     },
   );
 
@@ -229,6 +242,13 @@ test('parseHash defaults Mega on and treats only mega=0 as off', () => {
   assert.equal(parseHash('#mega=0&mega=1').mega, false);
 });
 
+test('parseHash defaults the full-build view off and treats only full=1 as on', () => {
+  assert.equal(parseHash('').full, false);
+  assert.equal(parseHash('#full=0').full, false);
+  assert.equal(parseHash('#full=1').full, true);
+  assert.equal(parseHash('#full=yes').full, false);
+});
+
 test('serializeHash emits exactly tab=overall for the default state', () => {
   assert.equal(serializeHash(makeState()), 'tab=overall');
   assert.equal(serializeHash({}), 'tab=overall');
@@ -239,6 +259,13 @@ test('serializeHash emits mega=0 only when Mega is off and round-trips', () => {
   assert.equal(serializeHash(makeState()), 'tab=overall');
   assert.equal(serializeHash(makeState({ mega: false })), 'tab=overall&mega=0');
   assert.deepEqual(parseHash('#tab=overall&mega=0'), makeState({ mega: false }));
+});
+
+test('serializeHash emits full=1 only when the full-build view is on and round-trips', () => {
+  assert.equal(serializeHash(makeState()), 'tab=overall');
+  assert.equal(serializeHash(makeState({ full: true })), 'tab=overall&full=1');
+  assert.deepEqual(parseHash('#tab=overall&full=1'), makeState({ full: true }));
+  assert.deepEqual(parseHash('#tab=tower&full=1'), makeState({ tab: 'tower', full: true }));
 });
 
 test('serializeHash keeps commas unescaped and round-trips Overall filters', () => {

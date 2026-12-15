@@ -4,7 +4,7 @@
 
 ## 简体中文
 
-PokeCatch Scorer 是一个公开、双语、纯静态的 PokeCatch 评分站，独立于浏览器扩展。它使用 0–200 相对评分展示五个页签：Overall（总览）、Bosses（Boss 战）、Underground（地下）、Tower（竞技塔）和 League（联盟）。每个页签都提供宝可梦排名与公式拆解，并支持中英文名称/图鉴编号搜索、18 种属性、4 个稀有度、Mega 形态开关（默认开启）、地区筛选（Bosses/League）、Overall 模式勾选、可分享的 URL hash、深/浅主题和详情弹窗。
+PokeCatch Scorer 是一个公开、双语、纯静态的 PokeCatch 评分站，独立于浏览器扩展。它使用 0–200 相对评分展示五个页签：Overall（总览）、Bosses（Boss 战）、Underground（地下）、Tower（竞技塔）和 League（联盟）。每个页签都提供宝可梦排名与公式拆解，并支持中英文名称/图鉴编号搜索、18 种属性、4 个稀有度、Mega 形态开关（默认开启）、基准 / 满配（R5 + 口味拉满）榜单切换开关、地区筛选（Bosses/League）、Overall 模式勾选、可分享的 URL hash、深/浅主题和详情弹窗。
 
 站点主体是纯静态的：`docs/index.html` 先加载 `docs/scores.js` 与本地 CSS/JS，按需加载 `docs/matchups/` 中的对局明细，不需要构建步骤或运行时依赖，由 GitHub Pages 从 `main` 分支的 `/docs` 目录发布。它不读取存档、不登录、不接账号、不依赖后端或游戏 API，也不提供盒子联动或云同步；所有榜单都已预计算，筛选只影响展示。可选接入的 GoatCounter 仅用于统计访问量，详见下方“访问统计”。
 
@@ -88,13 +88,13 @@ dev/local/                  # gitignored 原始输入，永不提交
 ### 限制
 
 - 不读取存档或盒子，不提供“按我的盒子评分”、账号、登录、云同步或扩展联动。
-- 榜单是基于当前客户端常量的期望值模型：不模拟性格、口味、好友加成或玩家操作，不保证逐场实战结果。
+- 榜单是基于当前客户端常量的期望值模型：基准榜不模拟性格、口味、好友加成或玩家操作；满配榜按 R5 与「2 个喜欢口味 +20% / 1 个讨厌口味 −20%」模拟，仍不模拟性格、好友加成或玩家操作，不保证逐场实战结果。
 - 游戏客户端更新后，属性、招式、Boss、生态、竞技塔层或联盟数据可能改变，分数和排名也会随之变化。请用页头的构建日期、客户端版本和客户端 SHA 对齐比较版本。
 - 榜单只覆盖当前客户端提供的数据；某个地区在某个模式没有对应数据时，该模式不包含该地区。界面当前只提供简体中文与英文。
 
 ## English
 
-PokeCatch Scorer is a public, bilingual, pure-static PokeCatch scoring site, independent of the browser extension. It ranks Pokémon across five tabs — Overall, Bosses, Underground, Tower, and League — with score formula breakdowns on every tab. It supports Chinese/English name and Pokédex number search, 18 types, 4 rarities, an on-by-default Mega form toggle, region filters (Bosses/League), Overall mode toggles, shareable URL hashes, dark/light themes, and a detail dialog.
+PokeCatch Scorer is a public, bilingual, pure-static PokeCatch scoring site, independent of the browser extension. It ranks Pokémon across five tabs — Overall, Bosses, Underground, Tower, and League — with score formula breakdowns on every tab. It supports Chinese/English name and Pokédex number search, 18 types, 4 rarities, an on-by-default Mega form toggle, a baseline / max-build (R5 + max tastes) board switch, region filters (Bosses/League), Overall mode toggles, shareable URL hashes, dark/light themes, and a detail dialog.
 
 The site itself is static: `docs/index.html` loads `docs/scores.js` and local CSS/JS first, then loads matchup details from `docs/matchups/` as needed, with no build step or runtime dependencies, and is published by GitHub Pages from the `/docs` directory of `main`. It does not read saves, sign in, connect an account, use a backend or game API, or provide box integration or cloud sync; every ranking is precomputed and filters only narrow the display. Optional GoatCounter analytics only records page views; see Analytics below.
 
@@ -178,6 +178,6 @@ dev/local/                  # Gitignored raw inputs; never commit
 ### Limitations
 
 - It does not read saves or boxes and offers no box-based advice, save integration, account, login, cloud sync, or extension integration.
-- Rankings use an expected-value model based on current client constants: they do not model natures, tastes, friendship bonuses, or player skill, and do not promise individual battle outcomes.
+- Rankings use an expected-value model based on current client constants: the baseline board does not model natures, tastes, friendship bonuses, or player skill; the max-build board applies R5 and two liked (+20% each) / one disliked (−20%) max tastes but still does not model natures, friendship bonuses, or player skill, and does not promise individual battle outcomes.
 - Game updates can change types, moves, bosses, biomes, Tower floors, or League data, which changes scores and rankings. Compare builds only after matching the build date, client version, and client SHA shown in the header.
 - Coverage depends on data present in the current client; a region without data for a mode is omitted from that mode. The UI currently supports Simplified Chinese and English only.

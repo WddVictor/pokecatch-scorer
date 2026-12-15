@@ -188,6 +188,7 @@ const clientSource = [
     'TOWER:{MAX_DEX:721,BOSS_EVERY:10,BOSS_TOP:8,SIZE:3,LEVEL_START:50,LEVEL_STEP:1.5,LEVEL_MAX:100,THEME_FLOORS:10,BOSS_LEVEL:3,RANKS:{CURVE:[[35,0],[65,3],[85,6],[160,15]],BOSS:2,OVER_PT:.1}},' +
     'UNDERGROUND:{RANK_MAX:5,RANK_STAT:1.15,GUARD_POOL:10,GUARD_EVERY:10,GUARD_MULT:2,TEAM:3,THEMES:[{key:"flooded",name:"Inondés",types:["water","grass","electric"]},{key:"volcanic",name:"Volcaniques",types:["fire","rock","ground"]},{key:"crystal",name:"Cristaux",types:["ice","psychic","steel"]},{key:"dark",name:"Obscurs",types:["ghost","dark","poison"]},{key:"ancient",name:"Anciens",types:["dragon","fighting"]},{key:"galleries",name:"Galeries",types:["normal","bug","flying"]}]},' +
     'LEGEND_ZONE:{HP:3,POWER:.5,COUNTER:.3,RAGE:8,BURST:1},' +
+    'TASTES:{MAX:25,CAP:.2,LIN:.4,LIKE0:.1,DIS0:.2,RAISED:2,FLAVORS:{atk:"spicy",def:"sour",spa:"dry",spd:"bitter",spe:"sweet"}},' +
     'ELITE:{ON:true,OVER:.1,TIERS:[1,2,3,4,5],REWARDS:{5:"frame"},HURT:{5:60},RESIST:{5:.6},BASE:{hp:6,power:1},HP:{1:1,2:1,3:1,4:1,5:1.25},POWER:{1:1,2:1,3:1,4:1,5:1.25},LEAGUE:{POWER:{1:1,2:1,3:1,4:1,5:1.25},FRAMES:[5]},LEGENDS:1},' +
     'ACC_CURVE:[40,150,80],MOVE_POWER_OVERRIDES:{"seismic-toss":60},SIGNATURE_POWER:{aeroblast:150},' +
     'MULTI_HIT:{"double-kick":2},MULTI_HIT_ODDS:[.35,.35,.15,.15],' +
