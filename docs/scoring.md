@@ -28,6 +28,11 @@ PokeCatch Scorer 使用 **0–200** 相对评分。对每场对局，先在该�
 
 Overall 对当前勾选的模式分数做等权算术平均，不对已归一化的模式分再次归一化。默认勾选 Bosses、Underground、Tower；未勾选的模式不参与，缺失分数的模式不按 0 分计入，且至少保留一个模式。
 
+### 详情能力与推荐口味
+
+- 能力横条默认显示 Lv.100、R0、中性口味。R5 与推荐口味可分别预览。同一形态共用一套刻度，启用的倍率依次应用，最后向下取整。口味对两项不同能力分别应用 ×1.20 和 ×0.80，HP 只随排名变化。
+- 推荐在相同对手池和原榜单中位数下比较 20 种口味组合，选择默认总览（Boss 战、地下、竞技塔）模拟得分最高的一组。预估净收益是两项同时生效后与中性口味的分差。榜单根据上文的候选假设计分。
+
 ### Bosses（Boss 战）
 
 - 覆盖当前客户端全部精英 5 阶 Boss。Boss 战按 6 人队处理：Boss 战斗 HP = 战斗 HP × `(1 + enemyHpPerAlly × 5)` × Boss HP 倍率（当前 `enemyHpPerAlly = 0.7`）。Boss 的普通攻击平均每 6 次落到候选一次；候选每次受击触发 ×0.3 的反击，Boss 每 8 次受击触发一次全队爆发。
@@ -94,6 +99,11 @@ PokeCatch Scorer uses a relative **0–200** scale. For each matchup, the median
 ### Overall
 
 Overall is the equal-weight arithmetic mean of the currently selected mode scores, with no second normalization of already normalized mode scores. Bosses, Underground, and Tower are selected by default; unselected modes are excluded, missing mode scores are never treated as zero, and at least one mode stays selected.
+
+### Detail stats and recommended tastes
+
+- The stat bars default to Lv.100, R0, and neutral tastes. R5 and the recommended tastes can be previewed independently. Each form uses one scale across all four states. The preview applies the selected multipliers before rounding down. Taste applies ×1.20 and ×0.80 to two different stats, and HP scales with rank alone.
+- The recommendation compares 20 taste pairs using the original opponent pools and ranking medians. It shows the highest simulated score under the default Overall modes (Bosses, Underground, and Tower). The estimated net change compares the combined effect of both tastes with neutral tastes. The rankings use the candidate assumptions above.
 
 ### Bosses
 

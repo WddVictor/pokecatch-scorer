@@ -20,7 +20,35 @@ const {
   scoreFromGrades,
   modeScore,
   overallScore,
+  detailStatPreview,
 } = require('../docs/state.js');
+
+test('detail bars keep their scale across all rank and taste combinations', () => {
+  const base = { hp: 266, atk: 265, def: 227, spa: 265, spd: 175, spe: 205 };
+  const taste = { up: 'atk', down: 'spa', delta: 3.1 };
+  const rankScale = 1.15 ** 5;
+  const combinations = [[false, false], [true, false], [false, true], [true, true]];
+  const results = combinations.map(([r5, useTaste]) => (
+    detailStatPreview(base, taste, 1.15, { r5, useTaste })
+  ));
+  assert.deepEqual(results[0].values, base);
+  assert.deepEqual(results[1].values, Object.fromEntries(Object.entries(base).map(([k, v]) => (
+    [k, Math.floor(v * rankScale)]
+  ))));
+  assert.deepEqual(results[2].values, { ...base, atk: 318, spa: 212 });
+  assert.deepEqual(results[3].values, {
+    ...results[1].values,
+    atk: Math.floor(base.atk * rankScale * 1.2),
+    spa: Math.floor(base.spa * rankScale * 0.8),
+  });
+  assert.equal(results[3].values.atk, 639);
+  assert.equal(detailStatPreview(base, { up: 'spd', down: 'atk' }, 1.15, {
+    r5: true, useTaste: true,
+  }).values.spd, 422);
+  assert.ok(results.every((result) => result.max === results[0].max));
+  assert.ok(results[0].max >= Math.max(...Object.values(results[3].values)));
+  assert.deepEqual(detailStatPreview(base, null, undefined, { useTaste: true }).values, base);
+});
 
 const REGIONS = [
   { key: 'kanto', names: { zh: '关都', en: 'Kanto' } },

@@ -51,6 +51,13 @@ test('normalizeScores includes speed only when a score provides it', () => {
   assert.equal(result.med.s, 20);
 });
 
+test('normalizeScores can compare modified candidates with the original medians', () => {
+  const medians = { o: 4, d: 10, s: 0.2 };
+  assert.deepEqual(normalizeScores([{ offense: 8, defense: 5, speed: 0.4 }], medians), {
+    o: [150], d: [50], s: [150], med: medians,
+  });
+});
+
 test('geomean supports unweighted and weighted geometric means', () => {
   assert.equal(geomean([1, 4]), 2);
   assert.ok(Math.abs(geomean([1, 4], [1, 3]) - 2.82842712474619) < 1e-12);

@@ -3,6 +3,7 @@ const { scoreBosses } = require('../lib/score-bosses.cjs');
 const { scoreUnderground } = require('../lib/score-underground.cjs');
 const { scoreTower } = require('../lib/score-tower.cjs');
 const { scoreLeague } = require('../lib/score-league.cjs');
+const { scoreTastes } = require('../lib/score-tastes.cjs');
 const pkg = require('../package.json');
 
 function isPlainObject(value) {
@@ -69,6 +70,10 @@ function buildScored(gameData = {}, options = {}) {
     tower: scoreTower(gameData, rules, towerOptions),
     league: scoreLeague(gameData, rules),
   };
+  scores.tastes = scoreTastes(gameData, rules, scores, {
+    underground: undergroundOptions,
+    tower: towerOptions,
+  });
 
   return {
     scores,

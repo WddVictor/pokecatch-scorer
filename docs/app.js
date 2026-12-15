@@ -2114,6 +2114,63 @@
       return '';
     }
 
+    function detailTasteHtml(taste) {
+      if (!taste) return '';
+      const change = Math.round(Math.abs(taste.delta) * 10) / 10;
+      const sign = change === 0 ? '' : taste.delta > 0 ? '+' : '−';
+      const card = (stat, label, rate) => (
+        `<div class="taste-card" data-stat="${escapeHtml(stat)}">`
+        + '<div>'
+        + `<span class="taste-role">${escapeHtml(label)}</span>`
+        + `<strong class="taste-name">${escapeHtml(t(`taste.${stat}`))}</strong>`
+        + '</div><div class="taste-effect">'
+        + `<span>${escapeHtml(t(`stat.${stat}`))}</span><strong>${rate}</strong>`
+        + '</div></div>'
+      );
+      return '<section class="detail-section" aria-labelledby="detail-taste-heading">'
+        + '<div class="detail-section-heading">'
+        + `<h3 id="detail-taste-heading">${escapeHtml(t('detail.tasteTitle'))}</h3>`
+        + `<span class="note">${escapeHtml(t('detail.tasteNet', { delta: sign + formatScore(change) }))}</span>`
+        + '</div><div class="taste-pair">'
+        + card(taste.up, t('detail.tasteUp'), '+20%')
+        + card(taste.down, t('detail.tasteDown'), '−20%')
+        + '</div></section>';
+    }
+
+    function detailStatValuesHtml(pokemon) {
+      const selection = dialogState.statPreview;
+      const { values, max } = State.detailStatPreview(pokemon.stats, pokemon.taste, scores.constants?.rankStat, selection);
+      const rank = selection.r5 ? 'R5' : 'R0';
+      const taste = selection.useTaste ? t('detail.tasteToggle') : t('detail.tasteNeutral');
+      const rows = STAT_KEYS.map((key) => (
+        `<div class="stat-row" data-stat="${key}">`
+        + `<dt>${escapeHtml(t(`stat.${key}`))}</dt><dd>`
+        + '<span class="stat-track" aria-hidden="true">'
+        + `<span class="stat-fill" style="width:${100 * (values[key] ?? 0) / max}%"></span></span>`
+        + `<strong class="stat-value">${escapeHtml(formatNumber(values[key], 0))}</strong>`
+        + '</dd></div>'
+      )).join('');
+      return `<p class="note stat-context">${escapeHtml(t('detail.statContext', { rank, taste }))}</p>`
+        + `<dl class="stat-list">${rows}</dl>`;
+    }
+
+    function detailStatsHtml(pokemon) {
+      const toggle = (key, label) => (
+        '<label class="stat-toggle">'
+        + `<input type="checkbox" role="switch" data-detail-stat-toggle="${key}"${dialogState.statPreview[key] ? ' checked' : ''}>`
+        + `<span>${escapeHtml(label)}</span></label>`
+      );
+      return '<section class="detail-section" aria-labelledby="detail-stats-heading">'
+        + '<div class="detail-section-heading">'
+        + `<h3 id="detail-stats-heading">${escapeHtml(t('detail.statsTitle'))}</h3>`
+        + '<div class="stat-controls">'
+        + toggle('r5', 'R5')
+        + (pokemon.taste ? toggle('useTaste', t('detail.tasteToggle')) : '')
+        + '</div></div>'
+        + `<div data-detail-stat-values aria-live="polite">${detailStatValuesHtml(pokemon)}</div>`
+        + '</section>';
+    }
+
     function detailHtml(pokemon) {
       const index = dialogState.index;
       const tab = dialogState.tab;
@@ -2129,12 +2186,6 @@
       }, index);
       const band = scoreBand(currentScore);
       const rarity = pokemon.rarity || 'common';
-      const statsHtml = STAT_KEYS.map((key) => (
-        `<div class="stat-cell${key === 'hp' ? ' is-hp' : ''}">`
-        + `<span class="stat-label">${escapeHtml(t(`stat.${key}`))}</span>`
-        + `<strong class="stat-value">${escapeHtml(formatNumber(pokemon.stats && pokemon.stats[key], 0))}</strong>`
-        + '</div>'
-      )).join('');
       const moves = (pokemon.mv || []).map((moveIndex) => scores.moves[moveIndex]).filter(Boolean);
 
       return `<section class="detail-hero">`
@@ -2147,18 +2198,14 @@
         + '<div class="detail-tags">'
         + `<span class="tag rarity-${escapeHtml(rarity)}">${escapeHtml(t(`rarity.${rarity}`))}</span>`
         + `<span class="tag">${escapeHtml(regionName(pokemon.region))}</span>`
-        + `<span class="tag">${escapeHtml(pokemon.shiny ? t('detail.shinyYes') : t('detail.shinyNo'))}</span>`
         + '</div></div>'
         + '<div class="detail-score-box">'
         + `<span class="muted small">${escapeHtml(t('score.current', { tab: t(`tabs.${tab}`) }))}</span>`
         + `<strong class="detail-score score-text-${band}">${escapeHtml(currentScore == null ? '—' : formatScore(currentScore))}</strong>`
         + `<span class="muted small">${escapeHtml(t('results.scaleHint'))}</span>`
         + '</div></section>'
-        + '<section class="detail-section">'
-        + `<h3>${escapeHtml(t('detail.statsTitle'))}</h3>`
-        + `<div class="stat-grid">${statsHtml}</div>`
-        + `<p class="note">${escapeHtml(t('detail.statsNote'))}</p>`
-        + '</section>'
+        + detailTasteHtml(pokemon.taste)
+        + detailStatsHtml(pokemon)
         + '<section class="detail-section">'
         + `<h3 id="detail-moves" tabindex="-1">${escapeHtml(t('detail.movesTitle', { count: moves.length }))}</h3>`
         + movesTableHtml(pokemon)
@@ -2230,6 +2277,7 @@
         focusBoss: Number.isInteger(ctx.bossIndex) ? ctx.bossIndex : null,
         focusBiome: Number.isInteger(ctx.biomeIndex) ? ctx.biomeIndex : null,
         focusTrainer: Number.isInteger(ctx.trainerIndex) ? ctx.trainerIndex : null,
+        statPreview: { r5: false, useTaste: false },
         returnFocus: doc.activeElement,
       };
       renderDetail();
@@ -2249,6 +2297,15 @@
 
     function onDetailChange(event) {
       if (!dialogState) return;
+      const toggle = event.target.closest('[data-detail-stat-toggle]');
+      if (toggle) {
+        const key = toggle.dataset.detailStatToggle;
+        if (!Object.hasOwn(dialogState.statPreview, key)) return;
+        dialogState.statPreview[key] = toggle.checked;
+        const preview = els.dialogBody.querySelector('[data-detail-stat-values]');
+        preview.innerHTML = detailStatValuesHtml(scores.pokemon[dialogState.index]);
+        return;
+      }
       const select = event.target.closest('[data-detail-select]');
       if (!select) return;
       const kind = select.dataset.detailSelect;

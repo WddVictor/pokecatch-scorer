@@ -11,6 +11,7 @@
   const DEFAULT_FIELDS = ['bosses', 'biomes', 'tower'];
   const TABS = ['overall', ...MODES];
   const RARITIES = ['common', 'uncommon', 'rare', 'legendary'];
+  const STAT_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
   const TYPES = [
     'normal',
     'fire',
@@ -284,6 +285,26 @@
     return count > 0 ? sum / count : undefined;
   }
 
+  function detailStatPreview(stats, taste, rankStat = 1.15, { r5 = false, useTaste = false } = {}) {
+    const fullRankScale = rankStat ** 5;
+    const rankScale = r5 ? fullRankScale : 1;
+    const values = {};
+    let max = 1;
+    for (const key of STAT_KEYS) {
+      const base = stats?.[key];
+      if (!Number.isFinite(base)) {
+        values[key] = null;
+        continue;
+      }
+      const canBoost = key !== 'hp' && taste?.up === key;
+      const canLower = key !== 'hp' && taste?.down === key;
+      const tasteScale = useTaste ? (canBoost ? 1.2 : canLower ? 0.8 : 1) : 1;
+      values[key] = Math.floor(base * rankScale * tasteScale);
+      max = Math.max(max, Math.floor(base * Math.max(1, fullRankScale) * (canBoost ? 1.2 : 1)));
+    }
+    return { values, max };
+  }
+
   return {
     MODES,
     DEFAULT_FIELDS,
@@ -298,5 +319,6 @@
     scoreFromGrades,
     modeScore,
     overallScore,
+    detailStatPreview,
   };
 });
