@@ -258,7 +258,7 @@ test('the data update bumps, commits, and publishes only after the inputs change
 
   const addCommands = [...workflow.matchAll(/^\s*(git add\b[^\n]*)$/gm)].map((match) => match[1].trim());
   assert.deepEqual(addCommands, [
-    'git add -- package.json docs/scores.js docs/matchups docs/locales',
+    'git add -- package.json docs/scores.js docs/scores docs/matchups docs/locales',
   ]);
   assert.doesNotMatch(workflow, /\bgit add\s+(?:-A|--all|\.)\b/, 'workflow must not stage the whole repository');
   assert.match(workflow, /inputs\.bundle\.sha256 !== meta\.clientSha/);

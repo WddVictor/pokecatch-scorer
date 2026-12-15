@@ -5,7 +5,7 @@ description: Use when editing the PokeCatch Scorer static site, multilingual cop
 
 # Maintain PokeCatch Scorer Site
 
-The public site is the dependency-free static directory `docs/`. It loads local application files, works from GitHub Pages at `/pokecatch-scorer/` and directly over `file://`, and reads rankings exclusively from `window.SCORES` in `docs/scores.js`. Locale UI and localized game names are same-origin relative scripts loaded on demand. When `docs/index.html` sets a valid `goatcounter-site` meta value, `docs/analytics.js` loads the external GoatCounter page-view script; this is the only permitted external runtime request and must never be required for rendering or scoring.
+The public site is the dependency-free static directory `docs/`. It works from GitHub Pages at `/pokecatch-scorer/` and directly over `file://`. `window.SCORES` starts with baseline mode averages and an asset index in `docs/scores.js`. The application loads further score assets and the active locale through relative scripts. When `docs/index.html` sets a valid `goatcounter-site` meta value, `docs/analytics.js` loads the optional GoatCounter page-view script independently of rankings.
 
 ## File map
 
@@ -18,7 +18,7 @@ The public site is the dependency-free static directory `docs/`. It loads local 
 - `docs/styles.css`: themes, responsive layout, focus states, and sprite fallback.
 - `docs/analytics.js`: optional GoatCounter page-view loader; disabled unless configured on a public origin.
 - `docs/scoring.md`: Chinese/English scoring guide.
-- `docs/scores.js` and `docs/matchups/`: generated rankings and on-demand matchup details. Regenerate both through the update script.
+- `docs/scores.js`, `docs/scores/`, and `docs/matchups/`: generated score index, on-demand score assets, and matchup details. Regenerate them through the update script.
 
 ## Site invariants
 

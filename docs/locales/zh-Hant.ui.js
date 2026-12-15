@@ -157,6 +157,8 @@
     'empty.loadError': '無法載入評分資料，請重試。',
     'common.retry': '重試',
     'detail.matchupLoading': '正在載入對局明細…',
+    'scores.loading': '正在載入評分資料…',
+    'scores.loadError': '無法載入評分資料。',
     'detail.matchupLoadError': '無法載入對局明細，請重試。',
     'sprite.fallback': '暫無圖像：{name}',
 

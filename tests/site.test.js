@@ -5,6 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
+const vm = require('node:vm');
+const { pathToFileURL, fileURLToPath } = require('node:url');
 
 const root = path.resolve(__dirname, '..');
 const docsDir = path.join(root, 'docs');
@@ -110,9 +112,9 @@ test('docs/index.html loads local scripts in the required order', () => {
     .map((src) => src.split('?')[0]);
 
   assert.deepEqual(scripts, [
+    'i18n.js',
     'scores.js',
     'state.js',
-    'i18n.js',
     'app.js',
     'analytics.js',
   ]);
@@ -663,6 +665,34 @@ test('matchup loader supports prefixed full-build bundles', () => {
   assert.deepEqual(scores.bosses[0].x, ['full-detail']);
 });
 
+test('score asset requests share pending data, reuse success, and retry failures', () => {
+  const { createScoreLoader } = require('../docs/app.js');
+  const scripts = [];
+  const doc = {
+    createElement: () => ({ remove() {} }),
+    head: { appendChild: (script) => scripts.push(script) },
+  };
+  const win = { setTimeout: (callback) => callback, clearTimeout() {} };
+  const revision = 'a'.repeat(24);
+  const id = 'moves-' + revision;
+  const loader = createScoreLoader(doc, win, { moves: revision }, () => {});
+  loader.load('moves');
+  loader.load('moves');
+  assert.equal(scripts.length, 1);
+  assert.equal(scripts[0].src, 'scores/' + id + '.js');
+  scripts[0].onerror();
+  assert.equal(loader.status('moves'), 'error');
+  loader.load('moves');
+  assert.equal(scripts.length, 1);
+  loader.load('moves', true);
+  win.PokeCatchScorerScoreAssets = { [id]: ['move'] };
+  scripts[1].onload();
+  assert.equal(loader.status('moves'), 'ready');
+  assert.deepEqual(loader.get('moves'), ['move']);
+  loader.load('moves', true);
+  assert.equal(scripts.length, 2);
+});
+
 test('locale loader fetches UI and names on demand, deduplicates, caches, and retries', async () => {
   const { createLocaleLoader } = require('../docs/app.js');
   const I18n = require('../docs/i18n.js');
@@ -729,6 +759,75 @@ test('locale loader fetches UI and names on demand, deduplicates, caches, and re
   retryScripts.find((script) => script.src.includes('.names.js')).onerror();
   retryLoader.load('en');
   assert.equal(retryScripts.length, 4, 'failed locale must be retryable');
+});
+
+test('early locale requests preload only the preferred language at the loader URLs', () => {
+  const I18n = require('../docs/i18n.js');
+  const { createLocaleLoader } = require('../docs/app.js');
+  const nodes = [];
+  const doc = {
+    querySelector: () => ({ content: 'abcdef12' + '0'.repeat(32) }),
+    createElement: (tag) => ({ tag }),
+    head: { appendChild: (node) => nodes.push(node) },
+  };
+  const win = {
+    localStorage: { getItem: () => 'zh-TW' },
+    navigator: { languages: ['en-US'] },
+    location: { protocol: 'https:' },
+  };
+  I18n.preloadLocale(doc, win);
+  assert.deepEqual(nodes.map((node) => [node.tag, node.rel, node.as, node.href]), [
+    ['link', 'preload', 'script', 'locales/zh-Hant.ui.js?v=abcdef12'],
+    ['link', 'preload', 'script', 'locales/zh-Hant.names.js?v=abcdef12'],
+  ]);
+  const loader = createLocaleLoader(doc, win, I18n, { version: I18n.localeAssetVersion(doc) });
+  loader.load('zh-TW');
+  assert.deepEqual(nodes.slice(2).map((script) => script.src), nodes.slice(0, 2).map((link) => link.href));
+  I18n.preloadLocale(doc, { ...win, location: { protocol: 'file:' } });
+  assert.equal(nodes.length, 4);
+});
+
+test('a local file can open directly on a full-build board when its matrix arrives first', async () => {
+  const { init } = require('../docs/app.js');
+  const scripts = [];
+  const containers = { top: { setAttribute() {} }, boards: { setAttribute() {} } };
+  const base = pathToFileURL(path.join(docsDir, 'index.html'));
+  const doc = {
+    getElementById: (id) => containers[id] || null,
+    querySelector: () => null,
+    createElement: () => ({ remove() {} }),
+    addEventListener() {},
+    head: { appendChild: (script) => scripts.push(script) },
+  };
+  const win = {
+    location: { protocol: 'file:', hash: '#tab=bosses&full=1' },
+    navigator: { languages: ['en'] },
+    PokeCatchScorerState: require('../docs/state.js'),
+    PokeCatchScorerI18n: require('../docs/i18n.js'),
+    setTimeout: (callback) => callback,
+    clearTimeout() {},
+  };
+  const evaluateFile = (file) => vm.runInNewContext(fs.readFileSync(file, 'utf8'), { window: win });
+  const complete = (pattern) => {
+    const script = scripts.find((entry) => pattern.test(entry.src));
+    assert.ok(script, String(pattern));
+    assert.ok(!script.src.includes('?'));
+    evaluateFile(fileURLToPath(new URL(script.src, base)));
+    script.onload();
+  };
+
+  evaluateFile(path.join(docsDir, 'scores.js'));
+  const initializing = init({ window: win, document: doc });
+  complete(/^scores\/full-bosses-/);
+  complete(/^locales\/en\.ui\.js$/);
+  complete(/^locales\/en\.names\.js$/);
+  const app = await initializing;
+  assert.ok(app.getState().full);
+  assert.match(containers.top.innerHTML, /Loading score data/);
+  complete(/^scores\/full-[a-f0-9]+\.js$/);
+  assert.match(containers.top.innerHTML, /rank-card/);
+  assert.match(containers.boards.innerHTML, /column-row/);
+  assert.equal(scripts.length, 4);
 });
 
 test('docs/app.js uses local data, escaping, sprite fallbacks, hash state, and no network fetch', () => {

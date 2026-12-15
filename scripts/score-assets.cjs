@@ -2,13 +2,15 @@ const { createHash, randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { MODES } = require('../docs/state.js');
+const { MODES, meanGrades } = require('../docs/state.js');
 const { LOCALE_CODES } = require('../docs/i18n.js');
 const { validateLocaleNames } = require('./validate.cjs');
 
 const REGISTRY = 'PokeCatchScorerMatchups';
+const SCORE_REGISTRY = 'PokeCatchScorerScoreAssets';
 const LOCALE_REGISTRY = 'PokeCatchScorerLocaleNames';
 const REVISION = /^[a-f0-9]{24}$/;
+const MATRIX_MODES = MODES.filter((mode) => mode !== 'tower');
 
 function revisionOf(json) {
   return createHash('sha256').update(json).digest('hex').slice(0, 24);
@@ -18,17 +20,30 @@ function asEntities(group) {
   return Array.isArray(group) ? group : [group];
 }
 
-function splitModeAssets(core, source, mode, idPrefix, files) {
-  const entities = asEntities(source[mode]);
-  const json = JSON.stringify(entities.map((entity) => entity.x));
+function addAsset(files, directory, registry, key, value) {
+  const json = JSON.stringify(value);
   const revision = revisionOf(json);
-  const id = idPrefix + mode + '-' + revision;
+  const id = key + '-' + revision;
+  files.set(directory + '/' + id + '.js',
+    'window.' + registry + ' = window.' + registry + ' || {};\n'
+    + 'window.' + registry + '[' + JSON.stringify(id) + '] = ' + json + ';\n');
+  return revision;
+}
+
+function splitModeAssets(core, source, mode, idPrefix, files, assets) {
+  const entities = asEntities(source[mode]);
   const headers = entities.map(({ x, ...header }) => header);
   core[mode] = Array.isArray(source[mode]) ? headers : headers[0];
-  files.set('matchups/' + id + '.js',
-    'window.' + REGISTRY + ' = window.' + REGISTRY + ' || {};\n'
-    + 'window.' + REGISTRY + '[' + JSON.stringify(id) + '] = ' + json + ';\n');
-  return revision;
+  const key = idPrefix + mode;
+  core.matchups[mode] = addAsset(files, 'matchups', REGISTRY, key, entities.map((entry) => entry.x));
+  if (mode === 'tower') return;
+
+  core.aggregates[mode] = meanGrades(headers);
+  const matrices = headers.map(({ o, d, s, ...header }, index) => {
+    headers[index] = header;
+    return { o, ...(d && { d }), ...(s && { s }) };
+  });
+  assets[key] = addAsset(files, 'scores', SCORE_REGISTRY, key, matrices);
 }
 
 function localeAssetText(locale) {
@@ -46,20 +61,22 @@ function localeAssetText(locale) {
 }
 
 function createScoreAssets(scores, locales) {
-  const core = { ...scores, matchups: {} };
+  const { moves, full: fullSource, ...metadata } = scores;
+  const core = { ...metadata, matchups: {}, aggregates: {}, assets: {} };
   const files = new Map();
+  core.assets.moves = addAsset(files, 'scores', SCORE_REGISTRY, 'moves', moves);
   for (const mode of MODES) {
-    core.matchups[mode] = splitModeAssets(core, scores, mode, '', files);
+    splitModeAssets(core, scores, mode, '', files, core.assets);
   }
-  if (scores.full) {
-    const full = { ...scores.full, matchups: {} };
+  if (fullSource) {
+    const full = { ...fullSource, matchups: {}, aggregates: {} };
     for (const mode of MODES) {
-      if (scores.full[mode] == null) {
+      if (fullSource[mode] == null) {
         throw new Error('Missing full-build mode ' + mode);
       }
-      full.matchups[mode] = splitModeAssets(full, scores.full, mode, 'full-', files);
+      splitModeAssets(full, fullSource, mode, 'full-', files, core.assets);
     }
-    core.full = full;
+    core.assets.full = addAsset(files, 'scores', SCORE_REGISTRY, 'full', full);
   }
   if (locales != null) {
     if (!locales || typeof locales !== 'object' || Array.isArray(locales)) {
@@ -108,6 +125,42 @@ function readScoreBundle(outputPath) {
   const scores = window.SCORES;
   if (!scores || typeof scores !== 'object') throw new Error('Missing window.SCORES in ' + outputPath);
   const files = [];
+  if (scores.assets) {
+    const load = (key) => {
+      const revision = scores.assets[key];
+      if (!REVISION.test(revision)) throw new Error('Invalid score asset revision for ' + key);
+      const id = key + '-' + revision;
+      const file = path.join(path.dirname(outputPath), 'scores', id + '.js');
+      read(file);
+      const value = window[SCORE_REGISTRY]?.[id];
+      if (value == null || revisionOf(JSON.stringify(value)) !== revision) {
+        throw new Error('Invalid score asset in ' + file);
+      }
+      delete window[SCORE_REGISTRY][id];
+      files.push(file);
+      return value;
+    };
+    const restoreMatrices = (view, prefix) => {
+      for (const mode of MATRIX_MODES) {
+        const matrices = load(prefix + mode);
+        if (!Array.isArray(matrices) || matrices.length !== view[mode]?.length) {
+          throw new Error('Invalid score matrix for ' + prefix + mode);
+        }
+        view[mode].forEach((entity, index) => Object.assign(entity, matrices[index]));
+        if (JSON.stringify(view.aggregates?.[mode]) !== JSON.stringify(meanGrades(view[mode]))) {
+          throw new Error('Invalid aggregate scores for ' + prefix + mode);
+        }
+      }
+      delete view.aggregates;
+    };
+    scores.moves = load('moves');
+    restoreMatrices(scores, '');
+    if (Object.hasOwn(scores.assets, 'full')) {
+      scores.full = load('full');
+      restoreMatrices(scores.full, 'full-');
+    }
+    delete scores.assets;
+  }
   if (scores.matchups) {
     for (const mode of MODES) {
       const revision = scores.matchups[mode];

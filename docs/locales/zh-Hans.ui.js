@@ -157,6 +157,8 @@
     'empty.loadError': '无法加载评分数据，请重试。',
     'common.retry': '重试',
     'detail.matchupLoading': '正在加载对局明细…',
+    'scores.loading': '正在加载评分数据…',
+    'scores.loadError': '无法加载评分数据。',
     'detail.matchupLoadError': '无法加载对局明细，请重试。',
     'sprite.fallback': '暂无图像：{name}',
 

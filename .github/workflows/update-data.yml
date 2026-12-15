@@ -61,7 +61,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- package.json docs/scores.js docs/matchups docs/locales
+          git add -- package.json docs/scores.js docs/scores docs/matchups docs/locales
           git commit -m "data: update from game bundle"
           git push
           echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"

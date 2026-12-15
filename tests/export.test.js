@@ -1181,13 +1181,15 @@ test('full-build scores export and split into their own matchup assets', (t) => 
   assert.deepEqual(validateScores(SCORES), { warnings: [] });
 
   const assets = createScoreAssets(SCORES, makeLocaleAssets(SCORES));
-  assert.equal(assets.files.size, 11);
   const core = loadScores(assets.jsText).scores;
-  assert.deepEqual(Object.keys(core.full.matchups), ['bosses', 'biomes', 'tower', 'league']);
-  assert.equal(Object.hasOwn(core.full.bosses[0], 'x'), false);
-  assert.equal(Object.hasOwn(core.full.biomes[0], 'x'), false);
-  assert.equal(Object.hasOwn(core.full.tower, 'x'), false);
-  assert.equal(Object.hasOwn(core.full.league[0], 'x'), false);
+  assert.equal(core.full, undefined);
+  assert.equal(core.moves, undefined);
+  assert.equal(core.bosses[0].o, undefined);
+  assert.equal(core.league[0].o, undefined);
+  assert.ok(assets.files.has('scores/full-' + core.assets.full + '.js'));
+  assert.ok(assets.files.has('scores/full-bosses-' + core.assets['full-bosses'] + '.js'));
+  assert.ok(assets.files.has('scores/moves-' + core.assets.moves + '.js'));
+  assert.deepEqual(core.aggregates.bosses.o, SCORES.bosses[0].o);
 
   const dir = makeTempDir(t);
   const out = path.join(dir, 'scores.js');
@@ -1398,7 +1400,7 @@ test('runUpdate writes atomically and check detects drift without overwriting', 
   assert.match(written.jsText, /^window\.SCORES = /);
   assert.equal(loadScores(written.jsText).scores.meta.built, BUILT);
   assert.equal(fs.readFileSync(out, 'utf8'), written.jsText);
-  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['locales', 'matchups', 'scores.js']);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['locales', 'matchups', 'scores', 'scores.js']);
   const detailPath = new URL(
     'matchups/bosses-' + loadScores(written.jsText).scores.matchups.bosses + '.js',
     require('node:url').pathToFileURL(out),
@@ -1421,7 +1423,7 @@ test('runUpdate writes atomically and check detects drift without overwriting', 
   assert.equal(clean.wrote, false);
   assert.equal(clean.jsText, written.jsText);
   assert.equal(fs.readFileSync(out, 'utf8'), written.jsText);
-  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['locales', 'matchups', 'scores.js']);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['locales', 'matchups', 'scores', 'scores.js']);
 
   fs.appendFileSync(paths.bundle, '\n');
   assert.throws(
@@ -1451,7 +1453,7 @@ test('runUpdate writes atomically and check detects drift without overwriting', 
     /differ|mismatch|out of date/i,
   );
   assert.equal(fs.readFileSync(out, 'utf8'), changed);
-  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['locales', 'matchups', 'scores.js']);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['locales', 'matchups', 'scores', 'scores.js']);
 });
 
 test('the split score bundle reconstructs all matchup data and keeps prior versions readable', (t) => {
@@ -1461,7 +1463,6 @@ test('the split score bundle reconstructs all matchup data and keeps prior versi
   const full = exportScores(gameData, makeSyntheticScored(), META).SCORES;
   const assets = createScoreAssets(full, makeLocaleAssets(full));
   const core = loadScores(assets.jsText).scores;
-  assert.equal(assets.files.size, 7);
   assert.deepEqual(core.pokemon, full.pokemon);
   assert.ok(!Object.hasOwn(core.bosses[0], 'x') && !Object.hasOwn(core.tower, 'x'));
   writeScoreAssets(out, assets);
@@ -1474,6 +1475,10 @@ test('the split score bundle reconstructs all matchup data and keeps prior versi
   assert.deepEqual(readScoreBundle(out).scores, updated);
   assert.ok([...assets.files.keys()].every((file) => fs.existsSync(path.join(dir, file))));
   assert.notEqual(loadScores(next.jsText).scores.matchups.bosses, core.matchups.bosses);
+  assert.equal(loadScores(next.jsText).scores.assets.bosses, core.assets.bosses);
+  const matrix = path.join(dir, 'scores', 'bosses-' + core.assets.bosses + '.js');
+  fs.unlinkSync(matrix);
+  assert.throws(() => readScoreBundle(out), /bosses-.*\.js/);
 });
 
 test('runUpdate check rejects missing or malformed existing output', (t) => {
@@ -1707,11 +1712,7 @@ test('runCheck rejects a partial local input cache and names missing files', (t)
 });
 
 test('generated scores omit Giant Chasm and expose boolean mega flags', () => {
-  const jsText = fs.readFileSync(
-    path.join(__dirname, '..', 'docs', 'scores.js'),
-    'utf8',
-  );
-  const { scores } = loadScores(jsText);
+  const { scores } = readScoreBundle(path.join(__dirname, '..', 'docs', 'scores.js'));
   assert.equal(scores.meta.version, pkg.version);
   assert.equal(Object.hasOwn(scores, 'chasm'), false);
   assert.ok(scores.full, 'generated scores must include the full-build board');

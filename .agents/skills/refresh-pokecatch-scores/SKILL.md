@@ -5,7 +5,7 @@ description: Use when checking whether the live PokeCatch client changed, refres
 
 # Refresh PokeCatch Scores
 
-`docs/scores.js`, `docs/matchups/` and `docs/locales/*.names.js` are generated from the current public PokeCatch client and language packs. Keep raw inputs in the gitignored `dev/local/` directory and commit the derived data together.
+`docs/scores.js`, `docs/scores/`, `docs/matchups/`, and `docs/locales/*.names.js` are generated from the current public PokeCatch client and language packs. Keep raw inputs in the gitignored `dev/local/` directory and commit the derived data together.
 
 ## Quick start
 
@@ -25,7 +25,7 @@ The helper downloads public inputs only and never writes `dev/local/` or `docs/s
 
 ## Update workflow
 
-1. Fetch the current public client and language packs, recompute every mode, validate the payload, and publish `docs/scores.js` after its referenced matchup and locale name files:
+1. Fetch the current public client and language packs, recompute every mode, validate the payload, and publish `docs/scores.js` after its score, matchup, and locale name assets:
 
    ```sh
    npm run update -- --fetch
@@ -49,7 +49,7 @@ The helper downloads public inputs only and never writes `dev/local/` or `docs/s
 4. Inspect the generated change and metadata:
 
    ```sh
-   git diff --stat -- docs/scores.js docs/matchups docs/locales
+   git diff --stat -- docs/scores.js docs/scores docs/matchups docs/locales
    git status --short
    ```
 

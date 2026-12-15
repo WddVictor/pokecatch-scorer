@@ -157,6 +157,8 @@
     'empty.loadError': 'Unable to load score data. Please try again.',
     'common.retry': 'Retry',
     'detail.matchupLoading': 'Loading matchup details…',
+    'scores.loading': 'Loading score data…',
+    'scores.loadError': 'Could not load score data.',
     'detail.matchupLoadError': 'Unable to load matchup details. Please try again.',
     'sprite.fallback': 'Image unavailable: {name}',
 

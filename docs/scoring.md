@@ -2,7 +2,7 @@
 
 ## 简体中文
 
-PokeCatch Scorer 在首屏加载离线预计算的 `docs/scores.js`，按需加载 `docs/matchups/` 中对应玩法的对局明细。完整榜单由当前公开游戏客户端重新计算，不读取存档、不登录、不接账号，也不调用游戏 API。
+PokeCatch Scorer 在首屏加载 `docs/scores.js` 中离线预计算的基准汇总分，按需加载 `docs/scores/` 中的满配汇总分、玩法分栏和招式表，以及 `docs/matchups/` 中的对局明细。完整榜单由当前公开游戏客户端重新计算，不读取存档、不登录、不接账号，也不调用游戏 API。
 
 ### 0–200 归一化
 
@@ -81,7 +81,7 @@ Overall 对当前勾选的模式分数做等权算术平均，不对已归一化
 
 ## English
 
-PokeCatch Scorer loads offline-precomputed rankings from `docs/scores.js` and matchup details from `docs/matchups/` as needed. All rankings are recomputed from the current public game client. The site does not read saves, sign in, connect an account, or call game APIs.
+PokeCatch Scorer loads precomputed baseline averages from `docs/scores.js`. It loads max-build averages, per-opponent grades, and move data from `docs/scores/` and matchup details from `docs/matchups/` as needed. All rankings are recomputed from the current public game client. The site does not read saves, sign in, connect an account, or call game APIs.
 
 ### 0–200 normalization
 

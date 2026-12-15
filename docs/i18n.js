@@ -3,6 +3,7 @@
     module.exports = factory();
   } else {
     root.PokeCatchScorerI18n = factory();
+    if (root.document) root.PokeCatchScorerI18n.preloadLocale(root.document, root);
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
@@ -63,6 +64,39 @@
     return DEFAULT_LOCALE;
   }
 
+  function preferredLocale(win) {
+    let stored;
+    try {
+      stored = win.localStorage?.getItem('lang');
+    } catch {
+      stored = null;
+    }
+    return detectLocale(win.navigator, stored);
+  }
+
+  function localeAssetVersion(doc) {
+    const commit = doc.querySelector('meta[name="site-commit"]')?.content || '';
+    return /^[a-f0-9]{40}$/.test(commit) ? commit.slice(0, 8) : '';
+  }
+
+  function localeAssetUrl(code, kind, version, basePath = 'locales/') {
+    const query = version ? '?v=' + encodeURIComponent(version) : '';
+    return basePath + encodeURIComponent(code) + '.' + kind + '.js' + query;
+  }
+
+  function preloadLocale(doc, win) {
+    if (!['http:', 'https:'].includes(win.location?.protocol)) return;
+    const code = preferredLocale(win);
+    const version = localeAssetVersion(doc);
+    for (const kind of ['ui', 'names']) {
+      const link = doc.createElement('link');
+      link.rel = 'preload';
+      link.as = 'script';
+      link.href = localeAssetUrl(code, kind, version);
+      doc.head.appendChild(link);
+    }
+  }
+
   return {
     LOCALES,
     LOCALE_CODES,
@@ -71,5 +105,9 @@
     normalizeLocale,
     localeByCode,
     detectLocale,
+    preferredLocale,
+    localeAssetVersion,
+    localeAssetUrl,
+    preloadLocale,
   };
 });
