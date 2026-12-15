@@ -1187,6 +1187,7 @@ test('full-build scores export and split into their own matchup assets', (t) => 
   assert.equal(core.bosses[0].o, undefined);
   assert.equal(core.league[0].o, undefined);
   assert.ok(assets.files.has('scores/full-' + core.assets.full + '.js'));
+  assert.ok(assets.files.has('matchups/full-bosses-' + core.fullMatchups?.bosses + '.js'));
   assert.ok(assets.files.has('scores/full-bosses-' + core.assets['full-bosses'] + '.js'));
   assert.ok(assets.files.has('scores/moves-' + core.assets.moves + '.js'));
   assert.deepEqual(core.aggregates.bosses.o, SCORES.bosses[0].o);

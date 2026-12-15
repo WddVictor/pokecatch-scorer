@@ -665,6 +665,66 @@ test('matchup loader supports prefixed full-build bundles', () => {
   assert.deepEqual(scores.bosses[0].x, ['full-detail']);
 });
 
+test('background prefetch waits for paint, prioritizes score packs, and skips active requests', () => {
+  const { prefetchScoreAssets } = require('../docs/app.js');
+  const frames = [];
+  const idle = [];
+  const links = [];
+  const doc = {
+    createElement: () => ({ relList: { supports: () => true }, remove() {} }),
+    head: { appendChild: (link) => links.push(link) },
+  };
+  const win = {
+    location: { protocol: 'https:' },
+    navigator: {},
+    requestAnimationFrame: (callback) => frames.push(callback),
+    requestIdleCallback: (callback) => idle.push(callback),
+    setTimeout: () => 1,
+    clearTimeout() {},
+  };
+  const full = '1'.repeat(24);
+  const matrix = '2'.repeat(24);
+  const baselineMatchup = '3'.repeat(24);
+  const fullMatchup = '4'.repeat(24);
+  const scores = {
+    assets: { bosses: matrix, full },
+    matchups: { tower: baselineMatchup },
+    fullMatchups: { tower: fullMatchup },
+  };
+  let bossStatus = 'idle';
+  const scoreStatus = (key) => key === 'bosses' ? bossStatus : 'idle';
+  prefetchScoreAssets(doc, win, scores, scoreStatus, () => 'idle');
+  assert.equal(links.length, 0);
+  frames.shift()();
+  assert.equal(links.length, 0);
+  frames.shift()();
+  idle.shift()();
+  assert.deepEqual(links.map(({ rel, href }) => [rel, href]), [['prefetch', 'scores/full-' + full + '.js']]);
+
+  bossStatus = 'loading';
+  links[0].onload();
+  idle.shift()();
+  assert.equal(links[1].href, 'matchups/tower-' + baselineMatchup + '.js');
+  links[1].onerror();
+  idle.shift()();
+  assert.equal(links[2].href, 'matchups/full-tower-' + fullMatchup + '.js');
+  links[2].onload();
+  assert.equal(idle.length, 0);
+  assert.equal(links.length, 3);
+});
+
+test('background prefetch respects data saving, slow links, and local files', () => {
+  const { prefetchScoreAssets } = require('../docs/app.js');
+  const scores = { assets: { full: '1'.repeat(24) } };
+  const win = {
+    location: { protocol: 'https:' },
+    requestAnimationFrame: () => assert.fail('prefetch should be disabled'),
+  };
+  prefetchScoreAssets({}, { ...win, navigator: { connection: { saveData: true } } }, scores);
+  prefetchScoreAssets({}, { ...win, navigator: { connection: { effectiveType: '2g' } } }, scores);
+  prefetchScoreAssets({}, { ...win, location: { protocol: 'file:' } }, scores);
+});
+
 test('score asset requests share pending data, reuse success, and retry failures', () => {
   const { createScoreLoader } = require('../docs/app.js');
   const scripts = [];

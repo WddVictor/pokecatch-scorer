@@ -23,6 +23,7 @@
   const STAT_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
   const SPRITE_SIZES = ['xs', 'sm', 'md', 'lg', 'xl'];
   const MATRIX_MODES = ['bosses', 'biomes', 'league'];
+  const ASSET_REVISION = /^[a-f0-9]{24}$/;
 
   function formatNumber(value, digits) {
     const places = digits == null ? 2 : digits;
@@ -320,7 +321,7 @@
       const current = status(mode);
       if (current !== 'idle' && !(retry && current === 'error')) return;
       const revision = scores.matchups[mode];
-      if (!/^[a-f0-9]{24}$/.test(revision)) {
+      if (!ASSET_REVISION.test(revision)) {
         states.set(mode, 'error');
         return;
       }
@@ -458,7 +459,7 @@
       const current = status(key);
       if (current !== 'idle' && !(retry && current === 'error')) return;
       const revision = assets[key];
-      if (typeof revision !== 'string' || !/^[a-f0-9]{24}$/.test(revision)) {
+      if (typeof revision !== 'string' || !ASSET_REVISION.test(revision)) {
         states.set(key, 'error');
         return;
       }
@@ -493,6 +494,62 @@
     }
 
     return { status, load, get: (key) => values.get(key) };
+  }
+
+  function prefetchScoreAssets(doc, win, scores, scoreStatus, matchupStatus) {
+    const connection = win.navigator?.connection;
+    if (!scores.assets || !['http:', 'https:'].includes(win.location?.protocol)
+      || connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType)
+      || typeof win.requestAnimationFrame !== 'function') return;
+    if (!doc.createElement('link').relList?.supports?.('prefetch')) return;
+
+    const queue = [];
+
+    function enqueue(directory, key, revision, status) {
+      if (typeof revision !== 'string' || !ASSET_REVISION.test(revision)) return;
+      queue.push({ url: directory + '/' + key + '-' + revision + '.js', status });
+    }
+
+    const scoreKeys = ['full', ...MATRIX_MODES, ...MATRIX_MODES.map((mode) => 'full-' + mode), 'moves'];
+    for (const key of scoreKeys) {
+      enqueue('scores', key, scores.assets[key], () => scoreStatus(key));
+    }
+    for (const mode of ['tower', 'biomes', 'league', 'bosses']) {
+      enqueue('matchups', mode, scores.matchups?.[mode], () => matchupStatus(mode, false));
+      enqueue('matchups', 'full-' + mode, scores.fullMatchups?.[mode], () => matchupStatus(mode, true));
+    }
+
+    function scheduleNext() {
+      if (!queue.length) return;
+      if (typeof win.requestIdleCallback === 'function') {
+        win.requestIdleCallback(prefetchNext, { timeout: 1000 });
+      } else {
+        win.setTimeout(prefetchNext, 0);
+      }
+    }
+
+    function prefetchNext() {
+      let asset = queue.shift();
+      while (asset && asset.status() !== 'idle') asset = queue.shift();
+      if (!asset) return;
+      const link = doc.createElement('link');
+      link.rel = 'prefetch';
+      link.href = asset.url;
+      link.fetchPriority = 'low';
+      const finish = () => {
+        link.onload = null;
+        link.onerror = null;
+        win.clearTimeout(timeout);
+        link.remove();
+        scheduleNext();
+      };
+      link.onload = finish;
+      link.onerror = finish;
+      const timeout = win.setTimeout(finish, 30000);
+      doc.head.appendChild(link);
+    }
+
+    win.requestAnimationFrame(() => win.requestAnimationFrame(scheduleNext));
   }
 
   async function init(options) {
@@ -707,6 +764,7 @@
     let activeScores = scores;
     let modeGrades = baselineGrades;
     let initialRenderReady = false;
+    let prefetchScheduled = false;
     const scoreLoader = createScoreLoader(doc, win, scores.assets, refreshScoreViews, validateScoreAsset);
 
     function syncActiveView() {
@@ -1549,6 +1607,12 @@
       const statusText = `${t(`tabs.${state.tab}`)} · ${summary}`;
       if (els.status && els.status.textContent !== statusText) {
         els.status.textContent = statusText;
+      }
+      if (els.top && !prefetchScheduled) {
+        prefetchScheduled = true;
+        prefetchScoreAssets(doc, win, scores, scoreLoader.status, (mode, full) => (
+          full ? fullMatchupLoader?.status(mode) ?? 'idle' : baselineMatchupLoader.status(mode)
+        ));
       }
     }
 
@@ -3273,6 +3337,7 @@
     createLocaleLoader,
     createMatchupLoader,
     createScoreLoader,
+    prefetchScoreAssets,
     isReservedInPageHash,
   };
 

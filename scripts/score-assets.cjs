@@ -77,6 +77,7 @@ function createScoreAssets(scores, locales) {
       splitModeAssets(full, fullSource, mode, 'full-', files, core.assets);
     }
     core.assets.full = addAsset(files, 'scores', SCORE_REGISTRY, 'full', full);
+    core.fullMatchups = full.matchups;
   }
   if (locales != null) {
     if (!locales || typeof locales !== 'object' || Array.isArray(locales)) {
@@ -157,8 +158,12 @@ function readScoreBundle(outputPath) {
     restoreMatrices(scores, '');
     if (Object.hasOwn(scores.assets, 'full')) {
       scores.full = load('full');
+      if (scores.fullMatchups && MODES.some((mode) => scores.fullMatchups[mode] !== scores.full.matchups?.[mode])) {
+        throw new Error('Invalid full matchup index in ' + outputPath);
+      }
       restoreMatrices(scores.full, 'full-');
     }
+    delete scores.fullMatchups;
     delete scores.assets;
   }
   if (scores.matchups) {

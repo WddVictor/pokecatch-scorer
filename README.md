@@ -10,6 +10,8 @@ PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯�
 
 ### 评分与构建元数据
 
+首屏绘制后，支持预取的浏览器会在空闲时逐个缓存剩余的评分分包和对局明细，优先缓存满配榜和玩法分栏。开启流量节省或使用 2G 连接时继续按需加载。
+
 - 所有分数都由当前公开游戏客户端离线计算。脚本从 `https://pokecatch-online.pages.dev/boot.js` 解析当前入口，下载公开客户端 bundle 与 `en`、`zh-Hans`、`zh-Hant` 三个语言包，只解析声明式字面量，不执行游戏客户端代码。
 - 原始客户端与语言包只缓存在被 `.gitignore` 忽略的 `dev/local/`，仓库提交生成的 `docs/scores.js`、`docs/scores/`、`docs/matchups/` 和 `docs/locales/*.names.js`；各语言的界面词典位于 `docs/locales/*.ui.js`。完整评分口径见 [docs/scoring.md](docs/scoring.md)。
 - `docs/scores.js` 的 `window.SCORES.meta` 是构建元数据的来源，记录站点版本、构建日期、客户端版本、客户端 bundle 的完整 SHA-256，以及 `packs` 中全部语言包的 SHA-256。页头显示站点版本、构建日期、客户端版本和客户端 SHA 的前 8 位，悬停可查看完整 SHA。实际数值以页头和 `window.SCORES.meta` 为准，本文不复制会随更新变化的日期、版本或哈希；数据规模同样以 `docs/scores.js` 的生成内容和页面副标题为准。
@@ -101,6 +103,8 @@ PokeCatch Scorer is a public, trilingual (Simplified Chinese, Traditional Chines
 The static site loads baseline mode averages and Pokédex data from `docs/scores.js` in parallel with the active language's UI dictionary and names. Max-build averages, per-opponent grades, and move data load on demand from `docs/scores/`. Matchup details load separately from `docs/matchups/`. GitHub Pages serves `/docs` from `main` with no build step or runtime dependencies. It does not read saves, sign in, connect an account, use a backend or game API, or provide box integration or cloud sync; every ranking is precomputed and filters only narrow the display. Optional GoatCounter analytics only records page views; see Analytics below.
 
 ### Scoring and build metadata
+
+After the first rankings paint, browsers that support prefetch cache the remaining score and matchup files one at a time, starting with the max-build summary and per-opponent grades. Data Saver and 2G connections keep on-demand loading.
 
 - All scores are computed offline from the current public game client. The scripts read the current entry point from `https://pokecatch-online.pages.dev/boot.js`, download the public client bundle and the `en`, `zh-Hans`, and `zh-Hant` language packs, and parse declarative literals only without executing game client code.
 - Raw client and language-pack inputs stay cached in the gitignored `dev/local/` directory. The repository tracks generated data in `docs/scores.js`, `docs/scores/`, `docs/matchups/`, and `docs/locales/*.names.js`. Hand-authored UI dictionaries live in `docs/locales/*.ui.js`. See [docs/scoring.md](docs/scoring.md) for the complete scoring guide.
