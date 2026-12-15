@@ -6,7 +6,7 @@
 
 PokeCatch Scorer 是一个公开、双语、纯静态的 PokeCatch 评分站，独立于浏览器扩展。它使用 0–200 相对评分展示五个页签：Overall（总览）、Bosses（Boss 战）、Underground（地下）、Tower（竞技塔）和 League（联盟）。每个页签都提供宝可梦排名与公式拆解，并支持中英文名称/图鉴编号搜索、18 种属性、4 个稀有度、Mega 形态开关（默认开启）、地区筛选（Bosses/League）、Overall 模式勾选、可分享的 URL hash、深/浅主题和详情弹窗。
 
-站点是纯静态的：`docs/index.html` 直接加载 `docs/scores.js` 与本地 CSS/JS，不需要构建步骤或运行时依赖，由 GitHub Pages 从 `main` 分支的 `/docs` 目录发布。它不读取存档、不登录、不接账号、不依赖后端或游戏 API，也不提供盒子联动或云同步；所有榜单都已预计算，筛选只影响展示。
+站点主体是纯静态的：`docs/index.html` 直接加载 `docs/scores.js` 与本地 CSS/JS，不需要构建步骤或运行时依赖，由 GitHub Pages 从 `main` 分支的 `/docs` 目录发布。它不读取存档、不登录、不接账号、不依赖后端或游戏 API，也不提供盒子联动或云同步；所有榜单都已预计算，筛选只影响展示。可选接入的 GoatCounter 仅用于统计访问量，详见下方“访问统计”。
 
 ### 评分与构建元数据
 
@@ -44,11 +44,16 @@ node --expose-internals scripts/check.cjs
 
 `docs/index.html` 也可以直接通过 `file://` 打开；需要刷新生成数据时，请重新运行 update 命令。
 
+### 访问统计
+
+站点可选接入 [GoatCounter](https://www.goatcounter.com/) 记录页面访问量。先在 GoatCounter 注册站点并取得账户名，再把账户名填入 `docs/index.html` 的 `<meta name="goatcounter-site" content="...">`；`docs/analytics.js` 会在公开的 `http(s)` 页面中异步加载 `https://gc.zgo.at/count.js`，向 `https://<账户名>.goatcounter.com/count` 上报页面访问。留空时、通过 `file://` 打开或在本机 `localhost`/`127.0.0.1` 预览时不会加载统计脚本；被广告拦截器或网络问题阻断时也不影响站点。统计只用于访问量记录，不参与评分，也不写入 `docs/scores.js`。
+
 ### 仓库结构
 
 ```text
 docs/                       # 可直接发布的纯静态站点（GitHub Pages: main /docs）
   index.html / styles.css / app.js / state.js / i18n.js / icon.svg
+  analytics.js              # 可选 GoatCounter 统计加载器（默认关闭）
   scores.js                 # 生成的评分数据，勿手动修改
   scoring.md                # 双语评分说明
 scripts/
@@ -90,7 +95,7 @@ dev/local/                  # gitignored 原始输入，永不提交
 
 PokeCatch Scorer is a public, bilingual, pure-static PokeCatch scoring site, independent of the browser extension. It ranks Pokémon across five tabs — Overall, Bosses, Underground, Tower, and League — with score formula breakdowns on every tab. It supports Chinese/English name and Pokédex number search, 18 types, 4 rarities, an on-by-default Mega form toggle, region filters (Bosses/League), Overall mode toggles, shareable URL hashes, dark/light themes, and a detail dialog.
 
-The site is static: `docs/index.html` loads `docs/scores.js` and local CSS/JS directly, with no build step or runtime dependencies, and is published by GitHub Pages from the `/docs` directory of `main`. It does not read saves, sign in, connect an account, use a backend or game API, or provide box integration or cloud sync; every ranking is precomputed and filters only narrow the display.
+The site itself is static: `docs/index.html` loads `docs/scores.js` and local CSS/JS directly, with no build step or runtime dependencies, and is published by GitHub Pages from the `/docs` directory of `main`. It does not read saves, sign in, connect an account, use a backend or game API, or provide box integration or cloud sync; every ranking is precomputed and filters only narrow the display. Optional GoatCounter analytics only records page views; see Analytics below.
 
 ### Scoring and build metadata
 
@@ -128,11 +133,16 @@ node --expose-internals scripts/check.cjs
 
 `docs/index.html` also opens directly over `file://`. Re-run the update command whenever you want to refresh the generated data.
 
+### Analytics
+
+The site can optionally use [GoatCounter](https://www.goatcounter.com/) to record page views. Register a site with GoatCounter, then put its account name in the `<meta name="goatcounter-site" content="...">` tag in `docs/index.html`. On public `http(s)` pages, `docs/analytics.js` asynchronously loads `https://gc.zgo.at/count.js` and sends page views to `https://<account>.goatcounter.com/count`. When the value is empty, when opened via `file://`, or when previewed on `localhost` / `127.0.0.1`, the analytics script is not loaded; blocking it with an ad blocker or losing network access does not affect the site. Analytics is only used for page-view counts and never participates in scoring or writes to `docs/scores.js`.
+
 ### Repository structure
 
 ```text
 docs/                       # Ready-to-publish static site (GitHub Pages: main /docs)
   index.html / styles.css / app.js / state.js / i18n.js / icon.svg
+  analytics.js              # optional GoatCounter loader (disabled by default)
   scores.js                 # Generated scoring data; do not edit by hand
   scoring.md                # Bilingual scoring guide
 scripts/

@@ -107,6 +107,7 @@ test('docs/index.html loads local scripts in the required order', () => {
     'state.js',
     'i18n.js',
     'app.js',
+    'analytics.js',
   ]);
 
   for (const src of scripts) {
@@ -153,6 +154,84 @@ test('docs/index.html loads local scripts in the required order', () => {
 
   assert.match(html, /<title>[^<]+<\/title>/i);
   assert.match(html, /<meta\s+name=["']viewport["']/i);
+});
+
+test('docs/index.html configures the optional GoatCounter site code via metadata', () => {
+  const html = readFile('docs/index.html');
+  const metas = extractTags(html, 'meta')
+    .filter((tag) => (readAttr(tag, 'name') || '').toLowerCase() === 'goatcounter-site');
+
+  assert.equal(metas.length, 1, 'expected exactly one goatcounter-site meta tag');
+  const site = (readAttr(metas[0], 'content') || '').trim();
+  assert.ok(
+    site === '' || /^[a-z0-9][a-z0-9-]*$/.test(site),
+    `invalid GoatCounter site code: ${site}`,
+  );
+});
+
+test('docs/analytics.js loads GoatCounter only when configured on a public origin', () => {
+  readFile('docs/analytics.js');
+  const analytics = require('../docs/analytics.js');
+
+  assert.equal(typeof analytics.load, 'function');
+  assert.equal(analytics.endpointFor(''), null);
+  assert.equal(analytics.endpointFor('Bad Code'), null);
+  assert.equal(
+    analytics.endpointFor('pokecatch-scorer'),
+    'https://pokecatch-scorer.goatcounter.com/count',
+  );
+
+  function fakeDocument(siteCode) {
+    const appended = [];
+    return {
+      appended,
+      querySelector(selector) {
+        assert.equal(selector, 'meta[name="goatcounter-site"]');
+        return { getAttribute: () => siteCode };
+      },
+      createElement(tagName) {
+        const attrs = {};
+        return {
+          tagName: tagName.toUpperCase(),
+          async: false,
+          src: '',
+          setAttribute(name, value) { attrs[name] = value; },
+          getAttribute(name) { return attrs[name]; },
+        };
+      },
+      head: {
+        appendChild(node) { appended.push(node); },
+      },
+    };
+  }
+
+  const configured = fakeDocument('pokecatch-scorer');
+  assert.equal(analytics.load(configured, { protocol: 'file:', hostname: '' }), null);
+  assert.equal(analytics.load(configured, { protocol: 'http:', hostname: '127.0.0.1' }), null);
+  assert.equal(analytics.load(configured, { protocol: 'http:', hostname: 'localhost' }), null);
+  assert.equal(analytics.load(configured, { protocol: 'http:', hostname: '[::1]' }), null);
+  assert.equal(configured.appended.length, 0);
+
+  const endpoint = analytics.load(configured, {
+    protocol: 'https:',
+    hostname: 'wddvictor.github.io',
+  });
+  assert.equal(endpoint, 'https://pokecatch-scorer.goatcounter.com/count');
+  assert.equal(configured.appended.length, 1);
+  assert.equal(configured.appended[0].tagName, 'SCRIPT');
+  assert.equal(configured.appended[0].src, 'https://gc.zgo.at/count.js');
+  assert.equal(configured.appended[0].async, true);
+  assert.equal(
+    configured.appended[0].getAttribute('data-goatcounter'),
+    'https://pokecatch-scorer.goatcounter.com/count',
+  );
+
+  const unconfigured = fakeDocument('');
+  assert.equal(
+    analytics.load(unconfigured, { protocol: 'https:', hostname: 'wddvictor.github.io' }),
+    null,
+  );
+  assert.equal(unconfigured.appended.length, 0);
 });
 
 test('docs/index.html exposes every required ID and an accessible dialog', () => {
