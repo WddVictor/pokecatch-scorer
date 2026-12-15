@@ -673,6 +673,7 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
     'fightsPerGuard',
     'paraBlock',
     'confusionSelfHit',
+    'rankStat',
   ]);
   assert.equal(scores.constants.gradeK, Math.log2(3));
   assert.equal(scores.constants.statusChance, 0.3);
@@ -1050,6 +1051,7 @@ test('buildScored runs every scorer with deterministic meta and underground over
     'underground',
     'tower',
     'league',
+    'tastes',
   ]);
   assert.deepEqual(first.meta, {
     built: BUILT,
@@ -1067,6 +1069,11 @@ test('buildScored runs every scorer with deterministic meta and underground over
   ]);
   assert.equal(first.scores.tower.opponents, 6);
   assert.equal(first.scores.league.trainers.length, 1);
+  const { SCORES } = exportScores(gameData, first.scores, first.meta);
+  assert.equal(SCORES.constants.rankStat, gameData.constants.rankStat);
+  assert.equal(first.scores.tastes.length, gameData.pokemon.length);
+  assert.ok(SCORES.pokemon.every(({ taste }) => taste.up !== taste.down && Number.isFinite(taste.delta)));
+  assert.deepEqual(validateScores(SCORES), { warnings: [] });
   assert.deepEqual(first, second);
 });
 

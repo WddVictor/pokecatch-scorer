@@ -1,4 +1,5 @@
-const STAT_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+const { TASTE_STATS } = require('../lib/rules.cjs');
+const STAT_KEYS = ['hp', ...TASTE_STATS];
 const MOVE_CATEGORIES = new Set(['physical', 'special', 'status']);
 const TOP_LEVEL_KEYS = [
   'meta',
@@ -203,6 +204,9 @@ function validateScores(scores, options = {}) {
   for (const key of CONSTANT_KEYS) {
     requireFiniteNumber(scores.constants[key], `constants.${key}`);
   }
+  if (Object.hasOwn(scores.constants, 'rankStat')) {
+    requireFiniteNumber(scores.constants.rankStat, 'constants.rankStat', { min: 1 });
+  }
   if (!(scores.constants.gradeK > 0)) {
     throw new Error('Invalid constants.gradeK: expected a positive number');
   }
@@ -293,6 +297,7 @@ function validateScores(scores, options = {}) {
 
   requireArray(scores.pokemon, 'pokemon');
   const pokemonCount = scores.pokemon.length;
+  const hasTastes = scores.pokemon.some((pokemon) => Object.hasOwn(pokemon ?? {}, 'taste'));
   if (pokemonCount === 0) warnings.push('Pokemon roster is empty');
   const pokemonIds = new Set();
   scores.pokemon.forEach((pokemon, index) => {
@@ -305,6 +310,15 @@ function validateScores(scores, options = {}) {
       throw new Error(`Duplicate pokemon id ${pokemon.id}`);
     }
     pokemonIds.add(pokemon.id);
+    if (hasTastes) {
+      const tasteLabel = label + '.taste';
+      requireKeys(pokemon.taste, ['up', 'down', 'delta'], tasteLabel);
+      const { up, down, delta } = pokemon.taste;
+      if (up === down || !TASTE_STATS.includes(up) || !TASTE_STATS.includes(down)) {
+        throw new Error('Invalid ' + tasteLabel + ': expected two distinct flavor stats');
+      }
+      requireFiniteNumber(delta, tasteLabel + '.delta', { min: -200, max: 200 });
+    }
     requireFiniteNumber(pokemon.dex, `${label}.dex`, { min: 0 });
     requireBilingualNames(pokemon.names, label);
     requireArray(pokemon.types, `${label}.types`);

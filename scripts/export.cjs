@@ -165,6 +165,7 @@ function buildConstants(gameData) {
     fightsPerGuard: positiveOr(underground.GUARD_EVERY, 10),
     paraBlock: finiteOr(bossStatus.PARA_BLOCK, 0.2),
     confusionSelfHit: finiteOr(constants.confusionSelfHit, 0.33),
+    rankStat: positiveOr(constants.rankStat, 1.15),
   };
 }
 
@@ -243,7 +244,10 @@ function exportScores(gameData, scored, meta, rules) {
     };
   });
 
-  const pokemon = pokemonSource.map((mon) => {
+  if (scored.tastes != null && requireArray(scored.tastes, 'tastes').length !== pokemonSource.length) {
+    throw new Error('Taste recommendation count must match the Pokémon roster');
+  }
+  const pokemon = pokemonSource.map((mon, index) => {
     const stats = effectiveRules.statsOf(mon, { candidate: false });
     const effectiveHp = effectiveRules.statsOf(mon, { candidate: true }).hp;
     const moveIds = requireArray(mon.moves, `Pokemon ${String(mon.id)}.moves`);
@@ -268,6 +272,7 @@ function exportScores(gameData, scored, meta, rules) {
         }
         return moveIndexById.get(moveId);
       }),
+      ...(scored.tastes && { taste: sanitizeDetail(scored.tastes[index]) }),
     };
   });
 
