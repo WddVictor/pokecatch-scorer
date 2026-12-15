@@ -171,12 +171,6 @@ function makeSyntheticGameData() {
     ],
     tower: {},
     league: [],
-    chasm: {
-      names: { zh: '巨人洞窟', en: 'Giant Chasm' },
-      leaderNames: { zh: '阿戴克', en: 'Alder' },
-      firstNames: { zh: '11号道路', en: 'Route 11' },
-      power: 1,
-    },
     regions: [
       {
         key: 'kanto',
@@ -277,31 +271,6 @@ function makeSyntheticScored() {
       ],
       grades: { o: [...offense] },
       med: { o: 11 },
-    },
-    chasm: {
-      region: 'unova',
-      key: 'giant-chasm',
-      names: { zh: '巨人洞窟', en: 'Giant Chasm' },
-      leaderNames: { zh: '阿戴克', en: 'Alder' },
-      firstNames: { zh: '11号道路', en: 'Route 11' },
-      segments: [[{ pokemonId: 25, weight: 1 }]],
-      segmentCounts: [4],
-      bossTeam: [{ pokemonId: 25, level: 100 }],
-      name: { zh: '巨人洞窟', en: 'Giant Chasm' },
-      leader: { zh: '阿戴克', en: 'Alder' },
-      first: { zh: '11号道路', en: 'Route 11' },
-      power: 1,
-      rank: 5,
-      wipe: 15,
-      opponents: 25,
-      team: [0, 1, 2],
-      grades: { o: [...offense] },
-      med: { o: 12 },
-      x: [
-        [10, 2, [[0, 1, 1]], [Infinity]],
-        [20, 3, [], [0]],
-        [30, 4, [], [1]],
-      ],
     },
   };
 }
@@ -464,19 +433,6 @@ function makeStrictScored(gameData, options = {}) {
     med: { o: 1 },
     x: details(),
   }));
-  const chasm = {
-    ...gameData.chasm,
-    name: gameData.chasm.names,
-    leader: gameData.chasm.leaderNames,
-    first: gameData.chasm.firstNames,
-    rank: gameData.constants.rankMax,
-    wipe: 15,
-    opponents: 25,
-    team: [0, 1, 2],
-    grades: { o: grade() },
-    med: { o: 1 },
-    x: details(),
-  };
   const built = localDateString(options.now ?? gameData.meta.generatedAt);
   return {
     scores: {
@@ -502,7 +458,6 @@ function makeStrictScored(gameData, options = {}) {
         grades: { o: grade() },
         med: { o: 1 },
       },
-      chasm,
     },
     meta: {
       built,
@@ -662,17 +617,6 @@ function makeScoringGameData() {
         power: 0.36,
       },
     ],
-    chasm: {
-      region: 'kanto',
-      key: 'test-chasm',
-      names: { zh: '洞窟', en: 'Cave' },
-      leaderNames: { zh: '首领', en: 'Leader' },
-      firstNames: { zh: '起点', en: 'Start' },
-      power: 1,
-      segments: [[{ pokemonId: 1, weight: 1 }]],
-      segmentCounts: [1],
-      bossTeam: [{ pokemonId: 1, level: 100 }],
-    },
     regions: [
       {
         key: 'kanto',
@@ -706,8 +650,8 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
     'biomes',
     'tower',
     'league',
-    'chasm',
   ]);
+  assert.equal(Object.hasOwn(scores, 'chasm'), false);
   assert.deepEqual(Object.keys(scores.meta), [
     'built',
     'version',
@@ -755,6 +699,7 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
     'types',
     'rarity',
     'shiny',
+    'mega',
     'region',
     'stats',
     'hp',
@@ -855,27 +800,6 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
   assert.deepEqual(scores.league[0].team, [0, 2]);
   assert.deepEqual(scores.league[0].x[0], [10, [0.2, null]]);
 
-  assert.deepEqual(Object.keys(scores.chasm), [
-    'name',
-    'leader',
-    'first',
-    'power',
-    'rank',
-    'wipe',
-    'opponents',
-    'team',
-    'o',
-    'med',
-    'x',
-  ]);
-  assert.deepEqual(scores.chasm.name, { zh: '巨人洞窟', en: 'Giant Chasm' });
-  assert.deepEqual(scores.chasm.leader, { zh: '阿戴克', en: 'Alder' });
-  assert.deepEqual(scores.chasm.first, { zh: '11号道路', en: 'Route 11' });
-  assert.equal(scores.chasm.segments, undefined);
-  assert.equal(scores.chasm.bossTeam, undefined);
-  assert.equal(scores.chasm.segmentCounts, undefined);
-  assert.deepEqual(scores.chasm.x[0], [10, 2, [[0, 1, 1]], [null]]);
-
   assert.ok(!result.jsText.includes('NaN'));
   assert.ok(!result.jsText.includes('Infinity'));
   const gradeArrays = [
@@ -885,7 +809,6 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
     scores.tower.d,
     scores.tower.s,
     ...scores.league.map((trainer) => trainer.o),
-    scores.chasm.o,
   ];
   for (const grades of gradeArrays) {
     assert.equal(grades.length, 3);
@@ -893,6 +816,15 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
       assert.ok(Number.isFinite(grade) && grade >= 0 && grade <= 200);
     }
   }
+});
+
+test('exportScores preserves boolean mega flags', () => {
+  const gameData = makeSyntheticGameData();
+  gameData.pokemon[0].mega = false;
+  gameData.pokemon[1].mega = false;
+  gameData.pokemon[2].mega = true;
+  const { scores } = loadScores(exportScores(gameData, makeSyntheticScored(), META).jsText);
+  assert.deepEqual(scores.pokemon.map((entry) => entry.mega), [false, false, true]);
 });
 
 test('exportScores is byte-identical across repeated runs and uses supplied meta', () => {
@@ -918,7 +850,6 @@ test('exportScores rounds final grades to one decimal after validation', () => {
   scored.underground.biomes[0].grades.o = [1.26, 2.34, 3.46];
   scored.tower.grades.o = [10.06, 20.16, 30.26];
   scored.league.trainers[0].grades.o = [40.04, 50.06, 60.08];
-  scored.chasm.grades.o = [70.04, 80.06, 90.08];
 
   const { scores } = loadScores(exportScores(gameData, scored, META).jsText);
   assert.deepEqual(scores.bosses[0].o, [100, 150.1, 50.1]);
@@ -926,7 +857,6 @@ test('exportScores rounds final grades to one decimal after validation', () => {
   assert.deepEqual(scores.biomes[0].o, [1.3, 2.3, 3.5]);
   assert.deepEqual(scores.tower.o, [10.1, 20.2, 30.3]);
   assert.deepEqual(scores.league[0].o, [40, 50.1, 60.1]);
-  assert.deepEqual(scores.chasm.o, [70, 80.1, 90.1]);
 
   const outOfRangeBeforeRounding = makeSyntheticScored();
   outOfRangeBeforeRounding.tower.grades.s[2] = 200.04;
@@ -985,14 +915,6 @@ test('exportScores rounds score details to four significant digits and keeps exa
   scored.league.trainers[0].med = { o: 8.912345 };
   scored.league.trainers[0].x = [
     [9.123456, [0.987654321]],
-    [],
-    [],
-  ];
-  scored.chasm.opponents = 34567;
-  scored.chasm.team = [2, 1, 0];
-  scored.chasm.med = { o: 10.123456 };
-  scored.chasm.x = [
-    [11.234567, [12.345678], { deep: 13.456789 }],
     [],
     [],
   ];
@@ -1058,11 +980,6 @@ test('exportScores rounds score details to four significant digits and keeps exa
   assert.deepEqual(scores.league[0].team, [2, 0]);
   assert.deepEqual(scores.league[0].med, { o: 8.912 });
   assert.deepEqual(scores.league[0].x[0], [9.123, [0.9877]]);
-
-  assert.equal(scores.chasm.opponents, 34567);
-  assert.deepEqual(scores.chasm.team, [2, 1, 0]);
-  assert.deepEqual(scores.chasm.med, { o: 10.12 });
-  assert.deepEqual(scores.chasm.x[0], [11.23, [12.35], { deep: 13.46 }]);
 });
 
 test('exportScores derives display constants from GameData overrides', () => {
@@ -1123,7 +1040,6 @@ test('buildScored runs every scorer with deterministic meta and underground over
     assignTop: 1,
     finalCandidates: 1,
     seed: 1,
-    chasm: { runs: 1, seed: 0 },
   };
   const first = buildScored(gameData, options);
   const second = buildScored(structuredClone(gameData), options);
@@ -1134,7 +1050,6 @@ test('buildScored runs every scorer with deterministic meta and underground over
     'underground',
     'tower',
     'league',
-    'chasm',
   ]);
   assert.deepEqual(first.meta, {
     built: BUILT,
@@ -1152,7 +1067,6 @@ test('buildScored runs every scorer with deterministic meta and underground over
   ]);
   assert.equal(first.scores.tower.opponents, 6);
   assert.equal(first.scores.league.trainers.length, 1);
-  assert.equal(first.scores.chasm.team.length, 1);
   assert.deepEqual(first, second);
 });
 
@@ -1175,9 +1089,6 @@ test('validateScores accepts a complete fixture and warns only for an empty rost
   empty.tower.s = [];
   empty.tower.x = [];
   empty.league = [];
-  empty.chasm.team = [];
-  empty.chasm.o = [];
-  empty.chasm.x = [];
   assert.deepEqual(validateScores(empty), { warnings: ['Pokemon roster is empty'] });
 });
 
@@ -1232,7 +1143,6 @@ test('validateScores rejects dangling indices and references in strict mode', ()
     [(value) => { value.biomes[0].best = [99]; }, /biome.*best|best.*index/i],
     [(value) => { value.biomes[0].teams = [[0, 99, 2]]; }, /biome.*team|team.*index/i],
     [(value) => { value.league[0].team = [99]; }, /league.*team|team.*index/i],
-    [(value) => { value.chasm.team = [99]; }, /chasm.*team|team.*index/i],
     [(value) => { value.moves[0].type = 'unknown'; }, /type/i],
     [(value) => { value.chart.normal.unknown = 2; }, /type chart/i],
   ];
@@ -1253,9 +1163,6 @@ test('validateScores rejects missing bilingual names in strict mode', () => {
     (value) => { value.regions[0].names.zh = ''; },
     (value) => { value.biomes[0].names.en = ''; },
     (value) => { value.league[0].name.zh = ''; },
-    (value) => { value.chasm.name.en = ''; },
-    (value) => { value.chasm.leader.zh = ''; },
-    (value) => { value.chasm.first.en = ''; },
   ];
   for (const mutate of mutations) {
     const broken = structuredClone(scores);
@@ -1296,12 +1203,10 @@ test('validateScores rejects wrong grade/detail lengths and invalid grade values
     (value) => { value.biomes[0].d = [100, 100]; },
     (value) => { value.tower.s = [100, 100]; },
     (value) => { value.league[0].o = [100, 100]; },
-    (value) => { value.chasm.o = [100, 100]; },
     (value) => { value.bosses[0].x = []; },
     (value) => { value.biomes[0].x = []; },
     (value) => { value.tower.x = []; },
     (value) => { value.league[0].x = []; },
-    (value) => { value.chasm.x = []; },
   ];
   for (const mutate of lengthMutations) {
     const broken = structuredClone(scores);
@@ -1623,4 +1528,16 @@ test('runCheck rejects a partial local input cache and names missing files', (t)
       return true;
     },
   );
+});
+
+test('generated scores omit Giant Chasm and expose boolean mega flags', () => {
+  const jsText = fs.readFileSync(
+    path.join(__dirname, '..', 'docs', 'scores.js'),
+    'utf8',
+  );
+  const { scores } = loadScores(jsText);
+  assert.equal(Object.hasOwn(scores, 'chasm'), false);
+  assert.ok(scores.pokemon.every((entry) => typeof entry.mega === 'boolean'));
+  assert.equal(scores.pokemon.some((entry) => entry.mega), true);
+  assert.equal(scores.pokemon.some((entry) => entry.mega === false), true);
 });

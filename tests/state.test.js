@@ -78,14 +78,15 @@ function makeState(overrides = {}) {
     types: [],
     q: '',
     fields: ['bosses', 'biomes', 'tower'],
+    mega: true,
     ...overrides,
   };
 }
 
 test('exports the canonical modes, tabs, rarities, and types', () => {
-  assert.deepEqual(MODES, ['bosses', 'biomes', 'tower', 'league', 'chasm']);
+  assert.deepEqual(MODES, ['bosses', 'biomes', 'tower', 'league']);
   assert.deepEqual(DEFAULT_FIELDS, ['bosses', 'biomes', 'tower']);
-  assert.deepEqual(TABS, ['overall', 'bosses', 'biomes', 'tower', 'league', 'chasm']);
+  assert.deepEqual(TABS, ['overall', 'bosses', 'biomes', 'tower', 'league']);
   assert.deepEqual(RARITIES, ['common', 'uncommon', 'rare', 'legendary']);
   assert.deepEqual(TYPES, [
     'normal',
@@ -124,7 +125,7 @@ test('browser build exposes PokeCatchScorerState on window without DOM access', 
 test('parseHash parses the reference Overall share link', () => {
   assert.deepEqual(
     parseHash(
-      '#tab=overall&rarity=legendary,rare&types=Ice&fields=bosses,biomes,tower,league,chasm',
+      '#tab=overall&rarity=legendary,rare&types=Ice&fields=bosses,biomes,tower,league',
     ),
     {
       tab: 'overall',
@@ -132,9 +133,16 @@ test('parseHash parses the reference Overall share link', () => {
       rarity: ['legendary', 'rare'],
       types: ['ice'],
       q: '',
-      fields: ['bosses', 'biomes', 'tower', 'league', 'chasm'],
+      fields: ['bosses', 'biomes', 'tower', 'league'],
+      mega: true,
     },
   );
+});
+
+test('parseHash normalizes removed Chasm links back to valid state', () => {
+  assert.equal(parseHash('#tab=chasm').tab, 'overall');
+  assert.deepEqual(parseHash('#fields=bosses,chasm').fields, ['bosses']);
+  assert.deepEqual(parseHash('#fields=chasm').fields, ['bosses', 'biomes', 'tower']);
 });
 
 test('parseHash defaults missing values and ignores invalid filter entries', () => {
@@ -145,6 +153,7 @@ test('parseHash defaults missing values and ignores invalid filter entries', () 
     types: [],
     q: '',
     fields: ['bosses', 'biomes', 'tower'],
+    mega: true,
   });
 
   assert.deepEqual(
@@ -158,6 +167,7 @@ test('parseHash defaults missing values and ignores invalid filter entries', () 
       types: ['dragon', 'ice'],
       q: 'Bulba',
       fields: ['bosses', 'tower'],
+      mega: true,
     },
   );
 
@@ -183,10 +193,24 @@ test('parseHash returns fresh default field arrays', () => {
   assert.deepEqual(parseHash('').fields, ['bosses', 'biomes', 'tower']);
 });
 
+test('parseHash defaults Mega on and treats only mega=0 as off', () => {
+  assert.equal(parseHash('').mega, true);
+  assert.equal(parseHash('#mega=0').mega, false);
+  assert.equal(parseHash('#mega=1').mega, true);
+  assert.equal(parseHash('#mega=invalid').mega, true);
+  assert.equal(parseHash('#mega=0&mega=1').mega, false);
+});
+
 test('serializeHash emits exactly tab=overall for the default state', () => {
   assert.equal(serializeHash(makeState()), 'tab=overall');
   assert.equal(serializeHash({}), 'tab=overall');
   assert.equal(serializeHash(), 'tab=overall');
+});
+
+test('serializeHash emits mega=0 only when Mega is off and round-trips', () => {
+  assert.equal(serializeHash(makeState()), 'tab=overall');
+  assert.equal(serializeHash(makeState({ mega: false })), 'tab=overall&mega=0');
+  assert.deepEqual(parseHash('#tab=overall&mega=0'), makeState({ mega: false }));
 });
 
 test('serializeHash keeps commas unescaped and round-trips Overall filters', () => {
@@ -194,7 +218,7 @@ test('serializeHash keeps commas unescaped and round-trips Overall filters', () 
     rarity: ['legendary', 'rare'],
     types: ['ice'],
     q: 'pika 25',
-    fields: ['bosses', 'biomes', 'tower', 'league', 'chasm'],
+    fields: ['bosses', 'biomes', 'tower', 'league'],
   });
   const hash = serializeHash(state);
 
@@ -207,9 +231,9 @@ test('serializeHash keeps commas unescaped and round-trips Overall filters', () 
     serializeHash(makeState({
       rarity: ['legendary', 'rare'],
       types: ['ice'],
-      fields: ['bosses', 'biomes', 'tower', 'league', 'chasm'],
+      fields: ['bosses', 'biomes', 'tower', 'league'],
     })),
-    'tab=overall&rarity=legendary,rare&types=ice&fields=bosses,biomes,tower,league,chasm',
+    'tab=overall&rarity=legendary,rare&types=ice&fields=bosses,biomes,tower,league',
   );
 });
 
@@ -227,7 +251,7 @@ test('serializeHash includes region only for Bosses and League', () => {
     'tab=bosses',
   );
 
-  for (const tab of ['overall', 'biomes', 'tower', 'chasm']) {
+  for (const tab of ['overall', 'biomes', 'tower']) {
     assert.equal(serializeHash(makeState({ tab, region: 'kanto' })), `tab=${tab}`);
   }
 });
@@ -255,11 +279,11 @@ test('serializeHash includes fields only for non-default Overall selections', ()
     'tab=overall',
   );
   assert.equal(
-    serializeHash(makeState({ fields: ['bosses', 'chasm'] })),
-    'tab=overall&fields=bosses,chasm',
+    serializeHash(makeState({ fields: ['bosses', 'league'] })),
+    'tab=overall&fields=bosses,league',
   );
   assert.equal(
-    serializeHash(makeState({ tab: 'tower', fields: ['bosses', 'chasm'] })),
+    serializeHash(makeState({ tab: 'tower', fields: ['bosses', 'league'] })),
     'tab=tower',
   );
   assert.equal(
@@ -274,7 +298,7 @@ test('serializeHash normalizes filters without mutating the state', () => {
     rarity: ['rare', 'bogus', 'rare', 'legendary'],
     types: ['Ice', 'ICE', 'fire'],
     q: 'x',
-    fields: ['chasm'],
+    fields: ['league'],
   });
   const snapshot = JSON.parse(JSON.stringify(state));
 
@@ -287,6 +311,30 @@ test('serializeHash normalizes filters without mutating the state', () => {
 
 test('filterIndices returns every index for empty filters', () => {
   assert.deepEqual(filterIndices(POKEMON, makeState()), [0, 1, 2, 3, 4]);
+});
+
+test('filterIndices hides Mega forms only when mega is false and keeps other filters', () => {
+  const roster = [
+    { ...POKEMON[0], mega: false },
+    { ...POKEMON[1], mega: true },
+    { ...POKEMON[2], mega: false },
+  ];
+  assert.deepEqual(filterIndices(roster, makeState({ mega: false })), [0, 2]);
+  assert.deepEqual(filterIndices(roster, makeState({ mega: true })), [0, 1, 2]);
+  assert.deepEqual(
+    filterIndices(roster, makeState({ mega: false, types: ['fire'] })),
+    [],
+  );
+  assert.deepEqual(
+    filterIndices(roster, makeState({ mega: true, types: ['fire'] })),
+    [1],
+  );
+  const state = makeState({ mega: false, types: ['fire'] });
+  const rosterSnapshot = JSON.stringify(roster);
+  const stateSnapshot = JSON.stringify(state);
+  filterIndices(roster, state);
+  assert.deepEqual(roster, JSON.parse(rosterSnapshot));
+  assert.deepEqual(state, JSON.parse(stateSnapshot));
 });
 
 test('filterIndices intersects rarity and type selections', () => {
@@ -427,7 +475,6 @@ test('overallScore averages only selected modes with available scores', () => {
     biomes: { o: [100] },
     tower: { o: [80] },
     league: { o: [200] },
-    chasm: { o: [200] },
   };
   const snapshot = JSON.parse(JSON.stringify(modes));
 

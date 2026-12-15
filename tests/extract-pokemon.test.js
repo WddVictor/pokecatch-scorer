@@ -88,6 +88,12 @@ test('derives rarity, shiny eligibility, and mode eligibility', () => {
   assert.equal(mega.region, 'kalos');
 });
 
+test('marks Mega forms with a boolean mega flag', () => {
+  assert.equal(byId(701).mega, true);
+  assert.equal(byId(2).mega, false);
+  assert.ok(mini.pokemon.every((entry) => typeof entry.mega === 'boolean'));
+});
+
 test('uses the raw evolution graph for Porygon eligibility while family links stay rarity-only', () => {
   const porygon = byId(137);
   const porygon2 = byId(233);

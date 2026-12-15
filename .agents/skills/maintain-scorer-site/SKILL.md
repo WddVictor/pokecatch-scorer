@@ -21,12 +21,12 @@ The public site is the dependency-free static directory `docs/`. It loads local 
 
 - Keep the site pure static: no runtime dependencies, backend, save access, account integration, or network fetch.
 - Use relative asset paths so GitHub Pages project URLs and `file://` both work.
-- Preserve the reference-compatible hash keys: `tab`, `region`, `rarity`, `types`, `q`, and `fields`. Type values are lowercase, `fields` uses canonical mode order, `region` applies only to Bosses/League, and commas remain unescaped in the URL.
+- Preserve the reference-compatible hash keys: `tab`, `region`, `rarity`, `types`, `q`, and `fields`. Mega defaults to on and is serialized as `mega=0` only when off. Type values are lowercase, `fields` uses canonical mode order, `region` applies only to Bosses/League, and commas remain unescaped in the URL.
 - Internal hash updates use `history.replaceState` with a `location.hash` fallback; external `hashchange` events re-render. The `#main` fragment is reserved for the skip link and must not reset view state.
 - Every literal `t("key")` must exist in both Chinese and English dictionaries. Keep scoring language, labels, and formula explanations in parity across both languages.
 - Escape rendered HTML. Sprite URLs use the form ID (`pokemon.id`), while the missing-sprite fallback label uses the Pokédex number (`pokemon.dex`).
 - Offensive type charts show one attacking type at a time. Never multiply both attacker types together.
-- Filters only narrow visible rows or Overall mode selection; never recompute grades in the browser.
+- Filters only narrow visible rows or Overall mode selection; never recompute grades in the browser. The Mega toggle is display-only and must never trigger score or roster recomputation.
 
 ## Workflow
 

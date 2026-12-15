@@ -7,7 +7,7 @@
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
 
-  const MODES = ['bosses', 'biomes', 'tower', 'league', 'chasm'];
+  const MODES = ['bosses', 'biomes', 'tower', 'league'];
   const DEFAULT_FIELDS = ['bosses', 'biomes', 'tower'];
   const TABS = ['overall', ...MODES];
   const RARITIES = ['common', 'uncommon', 'rare', 'legendary'];
@@ -132,6 +132,7 @@
       types,
       q: params.get('q') ?? '',
       fields,
+      mega: params.get('mega') !== '0',
     };
   }
 
@@ -149,6 +150,7 @@
     const params = new URLSearchParams();
 
     params.set('tab', tab);
+    if (source.mega === false) params.set('mega', '0');
     if ((tab === 'bosses' || tab === 'league') && region) {
       params.set('region', region);
     }
@@ -170,6 +172,7 @@
     const selectedTypes = new Set(
       selectedValues(source.types).map((type) => type.toLowerCase()),
     );
+    const includeMega = source.mega !== false;
     const needle = source.q == null ? '' : String(source.q).toLowerCase();
     const indices = [];
 
@@ -177,6 +180,10 @@
       const entry = pokemon[index];
 
       if (selectedRarities.size > 0 && !selectedRarities.has(entry?.rarity)) {
+        continue;
+      }
+
+      if (!includeMega && entry?.mega === true) {
         continue;
       }
 

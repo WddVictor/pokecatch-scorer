@@ -207,11 +207,6 @@ function readLeague(scored) {
   throw new Error('Scored data is missing league scores');
 }
 
-function readChasm(scored) {
-  if (isPlainObject(scored.chasm)) return scored.chasm;
-  throw new Error('Scored data is missing Giant Chasm scores');
-}
-
 function exportScores(gameData, scored, meta, rules) {
   if (!isPlainObject(gameData)) throw new TypeError('gameData must be an object');
   if (!isPlainObject(scored)) throw new TypeError('scored must be an object');
@@ -259,6 +254,7 @@ function exportScores(gameData, scored, meta, rules) {
       types: Array.isArray(mon.types) ? [...mon.types] : [],
       rarity: mon.rarity,
       shiny: Boolean(mon.shinyEligible),
+      mega: Boolean(mon.mega),
       region: mon.region,
       stats: Object.fromEntries(
         STAT_KEYS.map((key) => [key, sanitizeRaw(stats[key])]),
@@ -354,21 +350,6 @@ function exportScores(gameData, scored, meta, rules) {
     x: sanitizeDetail(trainer.x),
   }));
 
-  const chasmInput = readChasm(scored);
-  const chasm = {
-    name: copyNames(chasmInput.name ?? gameData.chasm?.names),
-    leader: copyNames(chasmInput.leader ?? gameData.chasm?.leaderNames),
-    first: copyNames(chasmInput.first ?? gameData.chasm?.firstNames),
-    power: sanitizeRaw(chasmInput.power ?? gameData.chasm?.power),
-    rank: sanitizeRaw(chasmInput.rank ?? gameData.constants?.rankMax),
-    wipe: sanitizeRaw(chasmInput.wipe),
-    opponents: sanitizeRaw(chasmInput.opponents),
-    team: Array.isArray(chasmInput.team) ? sanitizeRaw(chasmInput.team) : [],
-    o: gradeArray(chasmInput.grades?.o, pokemonCount, 'chasm.o'),
-    med: sanitizeDetail({ o: chasmInput.med?.o }),
-    x: sanitizeDetail(chasmInput.x),
-  };
-
   const SCORES = {
     meta: buildMeta(gameData, meta),
     constants: buildConstants(gameData),
@@ -381,7 +362,6 @@ function exportScores(gameData, scored, meta, rules) {
     biomes,
     tower,
     league,
-    chasm,
   };
 
   return {

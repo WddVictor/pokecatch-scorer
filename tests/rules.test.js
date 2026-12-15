@@ -460,12 +460,8 @@ test('chapterTime follows the ruled turns and HP-cost formula without opponent l
   assert.ok(Math.abs(hpShare - 0.6244165324640731) < 1e-9);
 });
 
-test('chapterDeaths carries HP inside stretches, heals, and resets after death', () => {
-  const costs = [0.6, 0.6, 0.2, 0.5];
-  const plan = [[[0, 1, 2], [0, 0]], [[3, 3]]];
-  assert.equal(rules.chapterDeaths(costs, plan), 3);
-  assert.equal(rules.chapterDeaths([0.5, 0.5], [[[0, 1]]]), 1);
-  assert.equal(rules.chapterDeaths([0.6], [[[0], [0]]]), 0);
+test('rules do not expose the removed Chasm death simulator', () => {
+  assert.equal(Object.hasOwn(rules, 'chapterDeaths'), false);
 });
 
 test('rng produces repeatable values in [0, 1)', () => {

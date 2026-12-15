@@ -12,7 +12,6 @@ const TOP_LEVEL_KEYS = [
   'biomes',
   'tower',
   'league',
-  'chasm',
 ];
 const META_KEYS = ['built', 'version', 'clientVersion', 'clientSha', 'zhSha', 'enSha'];
 const CONSTANT_KEYS = [
@@ -36,6 +35,7 @@ const POKEMON_KEYS = [
   'types',
   'rarity',
   'shiny',
+  'mega',
   'region',
   'stats',
   'hp',
@@ -67,20 +67,6 @@ const BIOME_KEYS = [
 ];
 const TOWER_KEYS = ['opponents', 'o', 'd', 's', 'med', 'x'];
 const LEAGUE_KEYS = ['region', 'name', 'type', 'champion', 'team', 'o', 'med', 'x'];
-const CHASM_KEYS = [
-  'name',
-  'leader',
-  'first',
-  'power',
-  'rank',
-  'wipe',
-  'opponents',
-  'team',
-  'o',
-  'med',
-  'x',
-];
-
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -335,6 +321,9 @@ function validateScores(scores, options = {}) {
     if (typeof pokemon.shiny !== 'boolean') {
       throw new Error(`${label}.shiny must be a boolean`);
     }
+    if (typeof pokemon.mega !== 'boolean') {
+      throw new Error(`${label}.mega must be a boolean`);
+    }
     if (!regionKeys.has(pokemon.region)) {
       throw new Error(`${label} references unknown region ${String(pokemon.region)}`);
     }
@@ -428,20 +417,6 @@ function validateScores(scores, options = {}) {
     requireMedian(trainer.med, ['o'], `${label}.med`);
     requireDetailArray(trainer.x, pokemonCount, `${label}.x`);
   });
-
-  requireKeys(scores.chasm, CHASM_KEYS, 'chasm');
-  const chasm = scores.chasm;
-  requireBilingualNames(chasm.name, 'chasm name');
-  requireBilingualNames(chasm.leader, 'chasm leader');
-  requireBilingualNames(chasm.first, 'chasm first');
-  requireFiniteNumber(chasm.power, 'chasm.power', { min: 0 });
-  requireFiniteNumber(chasm.rank, 'chasm.rank', { min: 0 });
-  requireFiniteNumber(chasm.wipe, 'chasm.wipe', { min: 0 });
-  requireFiniteNumber(chasm.opponents, 'chasm.opponents', { min: 0 });
-  requireIndexArray(chasm.team, pokemonCount, 'chasm.team');
-  requireGradeArray(chasm.o, pokemonCount, 'chasm.o');
-  requireMedian(chasm.med, ['o'], 'chasm.med');
-  requireDetailArray(chasm.x, pokemonCount, 'chasm.x');
 
   if (strict) {
     if (pokemonCount <= 600) {

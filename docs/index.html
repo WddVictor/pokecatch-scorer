@@ -48,7 +48,7 @@
           <h2 id="help-title">评分说明</h2>
           <p id="help-scale">分数使用 0–200 相对刻度：单场战斗的完整未筛选候选中位数记为 100，两倍中位数为 150，一半为 50。</p>
           <p id="help-median">每个模式先按每场对局分别归一化，再对宝可梦汇总；Overall 是已勾选模式的等权算术平均。</p>
-          <p id="help-filters">搜索、属性、稀有度、地区和模式勾选只过滤展示结果，不会重新计算或改变任何评分。</p>
+          <p id="help-filters">搜索、属性、稀有度、Mega 形态、地区和模式勾选只过滤展示结果，不会重新计算或改变任何评分。</p>
           <p id="help-offline">全部评分由当前公开游戏客户端离线预计算，页面不读取存档、不登录，也不请求游戏接口。</p>
           <p id="help-region-note" class="muted">地区选择只影响 Boss 战与联盟的分栏；该地区没有对应数据时会显示空状态。</p>
           <a id="help-link" class="text-link" href="scoring.md" target="_blank" rel="noopener">查看完整评分说明（scoring.md）</a>
@@ -90,6 +90,14 @@
                 <span id="filter-toggle-label">筛选</span>
                 <span id="filter-count" class="filter-count" hidden></span>
               </button>
+              <button
+                id="mega-toggle"
+                class="chip mega-chip"
+                type="button"
+                aria-pressed="true"
+                aria-label="Mega 形态"
+                title="显示或隐藏 Mega 形态"
+              >Mega</button>
               <div class="filter-field filter-region" id="region-wrap" hidden>
                 <label for="region" id="region-label" class="sr-only">地区</label>
                 <select id="region" class="select-input" aria-label="地区"></select>

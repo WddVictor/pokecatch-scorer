@@ -3,7 +3,6 @@ const { scoreBosses } = require('../lib/score-bosses.cjs');
 const { scoreUnderground } = require('../lib/score-underground.cjs');
 const { scoreTower } = require('../lib/score-tower.cjs');
 const { scoreLeague } = require('../lib/score-league.cjs');
-const { scoreChasm } = require('../lib/score-chasm.cjs');
 const pkg = require('../package.json');
 
 function isPlainObject(value) {
@@ -63,17 +62,12 @@ function buildScored(gameData = {}, options = {}) {
     ...input,
     ...(isPlainObject(input.tower) ? input.tower : {}),
   };
-  const chasmOptions = {
-    ...input,
-    ...(isPlainObject(input.chasm) ? input.chasm : {}),
-  };
 
   const scores = {
     bosses: scoreBosses(gameData, rules),
     underground: scoreUnderground(gameData, rules, undergroundOptions),
     tower: scoreTower(gameData, rules, towerOptions),
     league: scoreLeague(gameData, rules),
-    chasm: scoreChasm(gameData, rules, chasmOptions),
   };
 
   return {

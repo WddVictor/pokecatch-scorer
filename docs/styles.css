@@ -30,7 +30,6 @@
   --mode-biomes: #36785e;
   --mode-tower: #416fa2;
   --mode-league: #885c1a;
-  --mode-chasm: #7757aa;
   --champion-bg: #512447;
   --champion-ink: #faf3eb;
   --header-bg: #f6f3eb;
@@ -69,7 +68,6 @@
   --mode-biomes: #9ad9b7;
   --mode-tower: #a0c8f4;
   --mode-league: #eed38b;
-  --mode-chasm: #cbb6f0;
   --champion-bg: #4a284c;
   --champion-ink: #fbf3ec;
   --header-bg: #231d2b;
@@ -366,7 +364,7 @@ p {
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   padding: 5px;
   margin-bottom: 16px;
@@ -457,11 +455,6 @@ p {
   --mode-icon: polygon(0 8%, 21% 8%, 21% 0, 79% 0, 79% 8%, 100% 8%, 100% 48%, 71% 63%, 59% 69%, 59% 84%, 77% 84%, 77% 100%, 23% 100%, 23% 84%, 41% 84%, 41% 69%, 29% 63%, 0 48%);
 }
 
-[data-tab="chasm"] {
-  --mode-color: var(--mode-chasm);
-  --mode-icon: polygon(0 75%, 30% 15%, 43% 36%, 63% 0, 100% 76%, 100% 100%, 60% 100%, 72% 75%, 63% 59%, 45% 90%, 30% 100%, 0 100%);
-}
-
 .filters {
   display: flex;
   flex-direction: column;
@@ -487,6 +480,11 @@ p {
 }
 
 .filter-toggle {
+  flex: 0 0 auto;
+}
+
+.filter-row > .mega-chip {
+  align-self: center;
   flex: 0 0 auto;
 }
 
@@ -1032,7 +1030,6 @@ html[lang="zh-CN"] .results-heading h2 {
 .gauge-fill.mode-tower,
 .gauge-fill.metric-speed { background: var(--mode-tower); }
 .gauge-fill.mode-league { background: var(--mode-league); }
-.gauge-fill.mode-chasm { background: var(--mode-chasm); }
 
 .metric-chip {
   color: var(--muted);

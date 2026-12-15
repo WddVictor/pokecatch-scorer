@@ -23,6 +23,7 @@ const REQUIRED_IDS = [
   'search',
   'types',
   'rarity',
+  'mega-toggle',
   'region',
   'fields',
   'reset',
@@ -161,6 +162,11 @@ test('docs/index.html exposes every required ID and an accessible dialog', () =>
     assert.ok(hasId(html, id), `missing required id: #${id}`);
   }
 
+  const megaTag = extractTags(html, 'button')
+    .find((tag) => readAttr(tag, 'id') === 'mega-toggle');
+  assert.ok(megaTag, 'missing Mega toggle');
+  assert.equal(readAttr(megaTag, 'aria-pressed'), 'true');
+
   const dialogTags = extractTags(html, 'dialog');
   const dialogTag = dialogTags.find((tag) => readAttr(tag, 'id') === 'dialog');
   assert.ok(dialogTag, 'missing <dialog id="dialog">');
@@ -228,6 +234,10 @@ test('docs/styles.css defines dark/light themes, responsive layout, focus, and s
   assert.match(css, /\.is-missing/);
   assert.match(css, /aria-pressed=["']true["']/);
   assert.match(css, /aria-selected=["']true["']/);
+  assert.match(
+    css,
+    /\.tabs\s*\{[^}]*grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\)/s,
+  );
 });
 
 test('docs/i18n.js exports matching Chinese and English key sets with complete coverage', () => {
@@ -269,6 +279,9 @@ test('docs/i18n.js exports matching Chinese and English key sets with complete c
     'filters.searchPlaceholder',
     'filters.typesLabel',
     'filters.rarityLabel',
+    'filters.mega',
+    'filters.megaLabel',
+    'filters.megaHint',
     'filters.regionLabel',
     'filters.regionAll',
     'filters.fieldsLabel',
@@ -320,10 +333,6 @@ test('docs/i18n.js exports matching Chinese and English key sets with complete c
     'formula.league.cost',
     'formula.league.totalCost',
     'formula.league.formula',
-    'formula.chasm.total',
-    'formula.chasm.boss',
-    'formula.chasm.deaths',
-    'formula.chasm.slowest',
     'formula.overall.formula',
     'formula.overall.components',
     'status.none',
@@ -337,7 +346,6 @@ test('docs/i18n.js exports matching Chinese and English key sets with complete c
     'category.physical',
     'category.special',
     'category.status',
-    'unit.actions',
     'unit.rounds',
     'unit.hpPercent',
     'unit.opponents',
@@ -425,7 +433,6 @@ test('docs/app.js uses local data, escaping, sprite fallbacks, hash state, and n
   assert.match(app, /scores\.constants\.bossTick/);
   assert.match(app, /bossDotContribution/);
   assert.match(app, /effectivePokemonHp/);
-  assert.match(app, /chasmMedianActions/);
   assert.match(app, /empty\.loadError/);
   assert.match(app, /detail\.typeChartStrong/);
   assert.match(app, /detail\.typeChartResisted/);
@@ -450,7 +457,6 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
     'offensiveProfile',
     'spriteHtml',
     'effectivePokemonHp',
-    'chasmMedianActions',
     'bossDotContribution',
     'loadErrorMessage',
     'isReservedInPageHash',
@@ -551,19 +557,6 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
         x: [],
       },
     ],
-    chasm: {
-      name: { zh: '洞窟', en: 'Chasm' },
-      leader: { zh: '首领', en: 'Leader' },
-      first: { zh: '入口', en: 'Entrance' },
-      power: 1,
-      rank: 5,
-      wipe: 15,
-      opponents: 10,
-      team: [0],
-      o: [90, 180, 40],
-      med: { o: 1 },
-      x: [],
-    },
   };
 
   const modeGrades = app.buildModeGrades(scores, State);
@@ -571,7 +564,6 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
   assert.deepEqual(modeGrades.biomes, { o: [120, 80, 100], d: [80, 120, 100] });
   assert.equal(modeGrades.tower, scores.tower);
   assert.deepEqual(modeGrades.league, { o: [100, 150, 50] });
-  assert.equal(modeGrades.chasm, scores.chasm);
 
   const overallState = {
     tab: 'overall',
@@ -595,6 +587,29 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
   const filteredRows = app.rankIndices(scores, State, modeGrades, filteredState);
   assert.deepEqual(filteredRows.map((row) => row.index), [1]);
   assert.equal(filteredRows[0].score, overallRows[0].score, 'filtering must not change grades');
+
+  const megaScores = structuredClone(scores);
+  megaScores.pokemon[0].mega = true;
+  assert.deepEqual(
+    app.filterCandidates(megaScores, State, { ...overallState, mega: false }),
+    [1, 2],
+  );
+  assert.deepEqual(
+    app.filterCandidates(megaScores, State, { ...overallState, mega: true }),
+    [0, 1, 2],
+  );
+  const allRows = app.rankIndices(megaScores, State, modeGrades, {
+    ...overallState,
+    mega: true,
+  });
+  const noMegaRows = app.rankIndices(megaScores, State, modeGrades, {
+    ...overallState,
+    mega: false,
+  });
+  const scoreByIndex = new Map(allRows.map((row) => [row.index, row.score]));
+  for (const row of noMegaRows) {
+    assert.equal(row.score, scoreByIndex.get(row.index));
+  }
 
   const missingTower = {
     ...scores.tower,
@@ -683,12 +698,6 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
   assert.equal(app.effectivePokemonHp({ hp: 220, stats: { hp: 200 } }), 220);
   assert.equal(app.effectivePokemonHp({ stats: { hp: 200 } }), 200);
   assert.ok(Number.isNaN(app.effectivePokemonHp({})));
-
-  assert.ok(
-    Math.abs(app.chasmMedianActions({ med: { o: 0.004213 } }) - (1 / 0.004213)) < 1e-12,
-  );
-  assert.equal(app.chasmMedianActions({ med: { o: 0 } }), null);
-  assert.equal(app.chasmMedianActions({}), null);
 
   const tick = 1 / 60;
   const dotContribution = app.bossDotContribution(0.2293, tick);

@@ -104,10 +104,6 @@ const zhUiData = {
   Kalos: '卡洛斯',
   Olga: '科拿',
   Blue: '青绿',
-  Goyah: '阿戴克',
-  'Grotte Cyclopéenne': '巨人洞窟',
-  'Route 11': '11号道路',
-  'Route 11 → Grotte Cyclopéenne': '11号道路 → 巨人洞窟',
 };
 
 const enUiData = {
@@ -130,10 +126,6 @@ const enUiData = {
   Kalos: 'Kalos',
   Olga: 'Lorelei',
   Blue: 'Blue',
-  Goyah: 'Alder',
-  'Grotte Cyclopéenne': 'Giant Chasm',
-  'Route 11': 'Route 11',
-  'Route 11 → Grotte Cyclopéenne': 'Route 11 → Giant Chasm',
 };
 
 const clientSource = [
@@ -186,7 +178,7 @@ const clientSource = [
   'a.CONFIG={' +
     'SHINY_STAT_BONUS:.1,SHINY_DEX:{ON:true,MAX:.2,STEPS:10},MAX_LEVEL:100,TRAINER_ITEM_EVO_LEVEL:40,' +
     'TIER_MIN:{1:1},TIERS:[{key:"common",label:"Commun"},{key:"uncommon",label:"Peu commun"},{key:"rare",label:"Rare"},{key:"legendary",label:"Légendaire"},{key:"unique",label:"Unique"},{key:"mega",label:"Suprême"}],' +
-    'TEAM_APART:[[3,[2]]],STAGE_ODDS:[70,25,5],ENEMY_DAMAGE:{wild:1,trainer:1,static:1},' +
+    'TEAM_APART:[[3,[2]]],ENEMY_DAMAGE:{wild:1,trainer:1,static:1},' +
     'HP_LEVEL_SCALE:1.5,HP_LEVEL_MAX:2.5,HP_BOOST:1.1,ENEMY_HP_PER_ALLY:.7,' +
     'GYM_DAMAGE:1.3,GYM_HP_MULT:1.3,GYM_TEAM_EXP:.7,' +
     'STATUS_FX:{STAT:{burn:["atk",.75]},DOT_TURNS:5,PARA_TURNS:3},' +
@@ -221,29 +213,10 @@ const clientSource = [
       '{key:"kalos",name:"Kalos",dex:[650,721]},' +
       '{name:"Alola"}' +
     '],' +
-    'CLASS_TYPES:{fisherman:["water"],hiker:["rock","ground"],bugcatcher:["bug"]},' +
-    'BIOME_CLASSES:{prairie:["youngster","fisherman"],cave:["hiker","bugcatcher"]},' +
     'CHAPTERS:[' +
       '{name:"Conseil 4 : Olga",reg:"kanto",league:true,steps:[{kind:"heal",name:"Plateau Indigo"},{kind:"route",name:"Salle",bg:"gym-water",wild:0,trainers:4},{kind:"gym",name:"Salle 4",leader:"Olga",type:"ice",champion:false,power:.36,team:[[1,54],[2,53]]}]},' +
-      '{name:"Maître de la Ligue",reg:"kanto",league:true,steps:[{kind:"heal",name:"Plateau Indigo"},{kind:"route",name:"Salle",bg:"gym-psychic",wild:0,trainers:4},{kind:"gym",name:"Salle 4",leader:"Blue",type:"normal",champion:true,power:1.72,team:[[3,65]]}]},' +
-      '{name:"Grotte Cyclopéenne",reg:"unova",ace:100,lv:[90,99],region:"Route 11 → Grotte Cyclopéenne",steps:[' +
-        '{kind:"heal",name:"Janusia"},' +
-        '{kind:"route",name:"Route 11",bg:"prairie",areas:["mini-route-11"],wild:1,trainers:1,classes:["fisherman"]},' +
-        '{kind:"route",name:"Pont du Hameau",bg:"pier",areas:["mini-bridge"],wild:1,trainers:0,day:true},' +
-        '{kind:"heal",name:"Pont du Hameau"},' +
-        '{kind:"route",name:"Route 12",bg:"prairie",areas:["mini-route-12"],wild:0,trainers:1,classes:["hiker"]},' +
-        '{kind:"heal",name:"Grotte Cyclopéenne"},' +
-        '{kind:"route",name:"Grotte Cyclopéenne",bg:"cave",areas:["mini-chasm"],wild:1,trainers:1,classes:["bugcatcher"]},' +
-        '{kind:"gym",name:"Grotte Cyclopéenne",leader:"Goyah",type:"bug",power:.99,team:[[3,98],[2,98],[1,100]]}' +
-      ']}]' +
-    '};',
-  'a.HABITATS={' +
-    '"Route 11|mini-route-11":{base:{501:100}},' +
-    '"Pont du Hameau|mini-bridge":{base:{504:100}},' +
-    '"Route 12|mini-route-12":{base:{507:100,508:100}},' +
-    '"Grotte Cyclopéenne|mini-chasm":{base:{509:100}}' +
-    '};',
-  'a.ENCOUNTERS={};',
+      '{name:"Maître de la Ligue",reg:"kanto",league:true,steps:[{kind:"heal",name:"Plateau Indigo"},{kind:"route",name:"Salle",bg:"gym-psychic",wild:0,trainers:4},{kind:"gym",name:"Salle 4",leader:"Blue",type:"normal",champion:true,power:1.72,team:[[3,65]]}]}' +
+    ']};',
   'a.CHANGELOG=[{date:"2026-12-14",title:"v1.2.3 · Mini"}];',
   'a.STATUS=function(){' +
     'const t={flamethrower:["burn",40],inferno:["burn",100],"thunder-wave":["paralysis",100],hypnosis:["sleep",100],spore:["sleep",100]},' +

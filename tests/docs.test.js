@@ -67,7 +67,7 @@ function assertNoSaveIntegrationClaim(markdown) {
   }
 }
 
-test('scoring guide has Chinese and English sections covering all six modes', () => {
+test('scoring guide has Chinese and English sections covering all five modes', () => {
   const scoring = read('docs/scoring.md');
   const zh = sectionBetween(scoring, '## 简体中文', '## English');
   const en = sectionBetween(scoring, '## English', null);
@@ -81,7 +81,6 @@ test('scoring guide has Chinese and English sections covering all six modes', ()
     'Underground',
     'Tower',
     'League',
-    'Giant Chasm Carry',
   ]) {
     assert.ok(en.includes(mode), `English section is missing mode: ${mode}`);
   }
@@ -92,10 +91,12 @@ test('scoring guide has Chinese and English sections covering all six modes', ()
     ['Underground', /Underground|地下/],
     ['Tower', /Tower|竞技塔/],
     ['League', /League|联盟/],
-    ['Giant Chasm Carry', /Giant Chasm Carry|巨人洞窟/],
   ]) {
     assert.match(zh, pattern, `Chinese section is missing mode: ${mode}`);
   }
+
+  assert.doesNotMatch(scoring, /Giant Chasm|巨人洞窟/);
+  assert.doesNotMatch(read('README.md'), /Giant Chasm|巨人洞窟/);
 });
 
 test('scoring guide documents normalization, provenance, and limitations in both languages', () => {
@@ -130,6 +131,16 @@ test('scoring guide documents normalization, provenance, and limitations in both
     assert.match(section, /期望|expected/i, `${label}: missing expected-value limitation`);
     assert.match(section, /游戏更新|game updates?/i, `${label}: missing game-update limitation`);
   }
+});
+
+test('scoring guide and README document the display-only Mega toggle', () => {
+  const scoring = read('docs/scoring.md');
+  const zh = sectionBetween(scoring, '## 简体中文', '## English');
+  const en = sectionBetween(scoring, '## English', null);
+
+  assert.match(zh, /Mega/);
+  assert.match(en, /Mega/);
+  assert.match(read('README.md'), /Mega/);
 });
 
 test('scoring guide distinguishes general paralysis from boss PARA_BLOCK in both languages', () => {

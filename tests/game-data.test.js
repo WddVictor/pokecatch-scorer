@@ -21,12 +21,13 @@ test('createGameData exposes every contract key and normalizes moves', () => {
     'biomes',
     'tower',
     'league',
-    'chasm',
     'regions',
   ];
   for (const key of contractKeys) {
     assert.ok(Object.hasOwn(gameData, key), `missing GameData.${key}`);
   }
+  assert.equal(Object.hasOwn(gameData, 'chasm'), false);
+  assert.equal(Object.hasOwn(gameData.constants, 'stageOdds'), false);
 
   const constantKeys = [
     'maxLevel',
@@ -53,7 +54,6 @@ test('createGameData exposes every contract key and normalizes moves', () => {
     'underground',
     'tower',
     'trainerItemEvoLevel',
-    'stageOdds',
     'gymHpMult',
     'gymDamage',
     'gymTeamExp',
@@ -93,6 +93,7 @@ test('createGameData exposes every contract key and normalizes moves', () => {
     'stats',
     'rarity',
     'shinyEligible',
+    'mega',
     'underground',
     'tower',
     'region',
@@ -128,18 +129,6 @@ test('createGameData exposes every contract key and normalizes moves', () => {
   for (const key of ['region', 'leaderKey', 'names', 'type', 'champion', 'team', 'power']) {
     assert.ok(Object.hasOwn(gameData.league[0], key), `missing league.${key}`);
   }
-  for (const key of [
-    'region',
-    'key',
-    'names',
-    'leaderNames',
-    'firstNames',
-    'power',
-    'segments',
-    'bossTeam',
-  ]) {
-    assert.ok(Object.hasOwn(gameData.chasm, key), `missing chasm.${key}`);
-  }
   for (const key of ['key', 'names', 'dex']) {
     assert.ok(Object.hasOwn(gameData.regions[0], key), `missing region.${key}`);
   }
@@ -152,8 +141,6 @@ test('createGameData exposes every contract key and normalizes moves', () => {
   assert.equal(gameData.tower.overPt, 0.1);
   assert.equal(gameData.constants.trainerItemEvoLevel, 40);
   assert.equal(gameData.league.find((entry) => entry.leaderKey === 'Olga').names.zh, '科拿');
-  assert.ok(gameData.chasm.segments.length >= 2);
-  assert.ok(gameData.chasm.bossTeam.some((entry) => entry.level === 100));
   assert.equal(gameData.regions.length, 6);
 });
 
@@ -184,9 +171,6 @@ test('validateGameData rejects missing or coerced client scoring constants and n
     [(data, value) => { data.moves[0].power = value; }, 'move power'],
     [(data, value) => { data.pokemon[0].stats.hp = value; }, 'pokemon stat'],
     [(data, value) => { data.bosses[0].hpMult = value; }, 'boss hpMult'],
-    [(data, value) => { data.chasm.segments[0][0].weight = value; }, 'chasm weight'],
-    [(data, value) => { data.chasm.segmentCounts[0] = value; }, 'chasm segmentCount'],
-    [(data, value) => { data.chasm.bossTeam[0].level = value; }, 'chasm boss level'],
     [(data, value) => { data.regions[0].dex[0] = value; }, 'region dex'],
   ];
   const invalidValues = [null, undefined, '', '12', 'not-a-number', false, true];
@@ -248,13 +232,6 @@ test('validateGameData rejects dangling references', () => {
     () => validateGameData(brokenLeagueTeam),
     /unknown pokemon|dangling/i,
   );
-
-  const brokenChasmSegment = structuredClone(gameData);
-  brokenChasmSegment.chasm.segments[0][0].pokemonId = 999999;
-  assert.throws(
-    () => validateGameData(brokenChasmSegment),
-    /unknown pokemon|dangling/i,
-  );
 });
 
 test('validateGameData rejects missing bilingual names', () => {
@@ -271,13 +248,12 @@ test('validateGameData rejects missing bilingual names', () => {
     () => validateGameData(missingBiomeName),
     /bilingual|name/i,
   );
+});
 
-  const missingChasmLeaderName = structuredClone(gameData);
-  missingChasmLeaderName.chasm.leaderNames.en = '';
-  assert.throws(
-    () => validateGameData(missingChasmLeaderName),
-    /bilingual|name/i,
-  );
+test('validateGameData requires a boolean Mega flag', () => {
+  const badMega = structuredClone(gameData);
+  badMega.pokemon[0].mega = 'yes';
+  assert.throws(() => validateGameData(badMega), /mega.*boolean/i);
 });
 
 test('validateGameData rejects an empty roster in strict mode', () => {
@@ -286,9 +262,6 @@ test('validateGameData rejects an empty roster in strict mode', () => {
   empty.bosses = [];
   empty.biomes = [];
   empty.league = [];
-  empty.chasm.segments = [];
-  empty.chasm.segmentCounts = [];
-  empty.chasm.bossTeam = [];
 
   assert.throws(
     () => validateGameData(empty, { strict: true }),
@@ -333,8 +306,6 @@ test(
     assert.equal(real.tower.bossEvery, 10);
     assert.equal(real.tower.rankCurve[0][0], 35);
     assert.ok(real.league.length > 20);
-    assert.ok(real.chasm.segments.length >= 4);
-    assert.ok(real.chasm.bossTeam.some((entry) => entry.level === 100));
     assert.equal(real.regions.length, 6);
   },
 );

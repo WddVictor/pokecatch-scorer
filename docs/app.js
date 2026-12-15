@@ -14,7 +14,6 @@
     biomes: 20,
     tower: 50,
     league: 20,
-    chasm: 50,
   };
   const TOP_STEP = 10;
   const COLUMN_ROW_INITIAL = 5;
@@ -72,7 +71,6 @@
       biomes: State.meanGrades(source.biomes || []),
       tower: source.tower || { o: [], d: [], s: [] },
       league: State.meanGrades(source.league || []),
-      chasm: source.chasm || { o: [] },
     };
   }
 
@@ -253,11 +251,6 @@
     return NaN;
   }
 
-  function chasmMedianActions(chasm) {
-    const inverse = chasm && chasm.med ? Number(chasm.med.o) : NaN;
-    return Number.isFinite(inverse) && inverse > 0 ? 1 / inverse : null;
-  }
-
   function bossDotContribution(dotWeight, bossTick) {
     if (dotWeight == null || bossTick == null) return null;
     const weight = Number(dotWeight);
@@ -316,6 +309,7 @@
       searchClear: byId('search-clear'),
       types: byId('types'),
       rarity: byId('rarity'),
+      megaToggle: byId('mega-toggle'),
       region: byId('region'),
       regionWrap: byId('region-wrap'),
       regionLabel: byId('region-label'),
@@ -412,6 +406,7 @@
       const raritySet = new Set(Array.isArray(next.rarity) ? next.rarity : []);
       next.rarity = State.RARITIES.filter((rarity) => raritySet.has(rarity));
       next.q = next.q == null ? '' : String(next.q);
+      next.mega = next.mega !== false;
       return next;
     }
 
@@ -670,6 +665,9 @@
       setText(els.searchLabel, t('filters.searchLabel'));
       setText(els.typesLabel, t('filters.typesLabel'));
       setText(els.rarityLabel, t('filters.rarityLabel'));
+      setText(els.megaToggle, t('filters.mega'));
+      setAttr(els.megaToggle, 'aria-label', t('filters.megaLabel'));
+      if (els.megaToggle) els.megaToggle.title = t('filters.megaHint');
       setText(els.regionLabel, t('filters.regionLabel'));
       setText(els.fieldsLabel, t('filters.fieldsLabel'));
       setText(els.reset, t('filters.reset'));
@@ -751,6 +749,9 @@
           button.textContent = t(`rarity.${rarity}`);
           button.setAttribute('aria-pressed', state.rarity.includes(rarity) ? 'true' : 'false');
         }
+      }
+      if (els.megaToggle) {
+        els.megaToggle.setAttribute('aria-pressed', state.mega ? 'true' : 'false');
       }
       if (els.fields) {
         const onlyOne = state.fields.length <= 1;
@@ -896,6 +897,7 @@
       state.rarity = [];
       state.region = '';
       state.fields = State.DEFAULT_FIELDS.slice();
+      state.mega = true;
       if (els.search) els.search.value = '';
       resetUiLimits();
       persistHash();
@@ -974,13 +976,6 @@
           trainers: counts.trainers,
         });
       }
-      if (tab === 'chasm') {
-        return t('results.sub.chasm', {
-          opponents: scores.chasm && scores.chasm.opponents != null
-            ? scores.chasm.opponents
-            : 0,
-        });
-      }
       return '';
     }
 
@@ -995,7 +990,9 @@
       const summary = ranked.length === total
         ? t('results.population', { count: total })
         : t('results.matches', { count: ranked.length, total });
-      const extraFilters = state.types.length + state.rarity.length;
+      const extraFilters = state.types.length
+        + state.rarity.length
+        + (state.mega === false ? 1 : 0);
       setText(els.filterCount, extraFilters);
       if (els.filterCount) els.filterCount.hidden = extraFilters === 0;
       if (els.reset) {
@@ -1027,6 +1024,7 @@
         state.q
         || state.types.length
         || state.rarity.length
+        || state.mega === false
         || ((state.tab === 'bosses' || state.tab === 'league') && state.region),
       );
       if (candidateCount === 0) {
@@ -1082,14 +1080,6 @@
         if (avgCost != null) {
           metrics = `<span class="metric-chip">${escapeHtml(t('score.leagueCost'))} ${escapeHtml(formatCostPercent(avgCost))}</span>`;
         }
-      } else if (state.tab === 'chasm') {
-        gauges = gaugeHtml(t('score.run'), row.score, 'mode-chasm');
-        const chasm = scores.chasm || {};
-        const tuple = Array.isArray(chasm.x) && Array.isArray(chasm.x[row.index])
-          ? chasm.x[row.index]
-          : [];
-        metrics = `<span class="metric-chip">${escapeHtml(t('score.actions'))} ${escapeHtml(formatNumber(tuple[0], 1))}</span>`
-          + `<span class="metric-chip">${escapeHtml(t('score.deaths'))} ${escapeHtml(formatNumber(tuple[3], 2))}</span>`;
       }
 
       const aria = t('card.aria', {
@@ -1405,30 +1395,6 @@
         + '</div>';
     }
 
-    function renderChasmInfo() {
-      const chasm = scores.chasm || {};
-      const team = Array.isArray(chasm.team) ? chasm.team : [];
-      const teamHtml = team.length > 0
-        ? `<div class="team-section"><div class="team-row">`
-          + `<span class="team-label">${escapeHtml(t('chasm.bossTeam'))}</span>`
-          + `<div class="team-strip">${team.map((monIndex) => teamMemberHtml(monIndex, '')).join('')}</div>`
-          + '</div></div>'
-        : '';
-      const meta = t('chasm.meta', {
-        first: localizedName(chasm.first, '—'),
-        leader: localizedName(chasm.leader, '—'),
-        count: formatNumber(chasm.opponents, 0),
-        rank: formatNumber(chasm.rank, 0),
-        power: formatNumber(chasm.power, 2),
-      });
-      return `<div class="info-banner">`
-        + `<div><h3>${escapeHtml(localizedName(chasm.name, t('tabs.chasm')))}</h3>`
-        + `<p>${escapeHtml(meta)}</p>`
-        + `<p>${escapeHtml(t('chasm.wipePenalty', { count: chasm.wipe == null ? 15 : chasm.wipe }))}</p></div>`
-        + teamHtml
-        + '</div>';
-    }
-
     function renderOverallInfo() {
       const modes = selectedModes();
       const modeNames = modes.map((mode) => modeLabel(mode)).join(' · ');
@@ -1450,7 +1416,6 @@
       if (state.tab === 'biomes') return renderBiomeBoards(candidates);
       if (state.tab === 'league') return renderLeagueBoards(candidates);
       if (state.tab === 'tower') return renderTowerInfo();
-      if (state.tab === 'chasm') return renderChasmInfo();
       return renderOverallInfo();
     }
 
@@ -1519,26 +1484,6 @@
         const metricText = kind === 'rounds'
           ? t('unit.roundsValue', { value: formatNumber(value, 2) })
           : t('unit.incomingValue', { value: formatNumber(value, 2) });
-        return `<li><span class="inline-pokemon">`
-          + `${mon ? spriteHtml(mon.id, name, escapeHtml, 'xs', t('sprite.fallback', { name }), mon.dex) : ''}`
-          + `<span class="name">${escapeHtml(name)}</span></span>`
-          + `<span class="metric">${escapeHtml(metricText)}</span></li>`;
-      }).join('');
-      return `<ol class="matchup-mini-list">${items}</ol>`;
-    }
-
-    function chasmSlowestList(entries) {
-      if (!Array.isArray(entries) || entries.length === 0) {
-        return `<p class="muted small">${escapeHtml(t('detail.noMatchups'))}</p>`;
-      }
-      const items = entries.slice(0, 3).map((entry) => {
-        const monIndex = Array.isArray(entry) ? entry[0] : null;
-        const actions = Array.isArray(entry) ? entry[1] : null;
-        const weight = Array.isArray(entry) ? entry[2] : null;
-        const mon = scores.pokemon[monIndex];
-        const name = mon ? pokemonName(mon) : `#${monIndex}`;
-        const metricText = `${t('unit.actionsValue', { value: formatNumber(actions, 2) })} · `
-          + t('unit.weight', { value: formatNumber(weight, 3) });
         return `<li><span class="inline-pokemon">`
           + `${mon ? spriteHtml(mon.id, name, escapeHtml, 'xs', t('sprite.fallback', { name }), mon.dex) : ''}`
           + `<span class="name">${escapeHtml(name)}</span></span>`
@@ -1787,45 +1732,6 @@
         + '</div>';
     }
 
-    function chasmFormulaHtml() {
-      const index = dialogState.index;
-      const chasm = scores.chasm || {};
-      const tuple = Array.isArray(chasm.x) && Array.isArray(chasm.x[index]) ? chasm.x[index] : [];
-      const total = tuple[0];
-      const bossActions = tuple[1];
-      const deaths = tuple[3];
-      const wipe = chasm.wipe == null ? 15 : Number(chasm.wipe);
-      const wild = Number.isFinite(Number(total))
-        && Number.isFinite(Number(bossActions))
-        && Number.isFinite(Number(deaths))
-        ? Math.max(0, Number(total) - Number(bossActions) - wipe * Number(deaths))
-        : null;
-      const rows = [
-        [t('formula.chasm.total'), num(total, 1)],
-        [t('formula.chasm.boss'), num(bossActions, 1)],
-        [t('formula.chasm.wild'), num(wild, 1)],
-        [t('formula.chasm.deaths'), num(deaths, 2)],
-        [t('score.run'), num(chasm.o && chasm.o[index], 1)],
-      ];
-      const meta = t('chasm.meta', {
-        first: localizedName(chasm.first, '—'),
-        leader: localizedName(chasm.leader, '—'),
-        count: formatNumber(chasm.opponents, 0),
-        rank: formatNumber(chasm.rank, 0),
-        power: formatNumber(chasm.power, 2),
-      });
-      return `<div class="formula-subcard">`
-        + formulaGrid(rows)
-        + `<p class="formula-note">${escapeHtml(meta)}</p>`
-        + `<p class="formula-note">${escapeHtml(t('formula.chasm.wipe', { count: wipe }))}</p>`
-        + `<p class="formula-note">${escapeHtml(t('formula.chasm.med', {
-          o: formatNumber(chasmMedianActions(chasm), 1),
-        }))}</p>`
-        + `<p class="formula-note">${escapeHtml(t('formula.chasm.formula'))}</p>`
-        + `<p class="formula-note">${escapeHtml(t('formula.scale'))}</p>`
-        + '</div>';
-    }
-
     function overallFormulaHtml() {
       const index = dialogState.index;
       const modes = selectedModes();
@@ -1850,12 +1756,6 @@
         } else if (mode === 'league') {
           const avgCost = leagueAvgCost(index);
           detail = `${t('score.leagueCost')} ${avgCost == null ? '—' : formatCostPercent(avgCost)}`;
-        } else if (mode === 'chasm') {
-          const chasm = scores.chasm || {};
-          const tuple = Array.isArray(chasm.x) && Array.isArray(chasm.x[index])
-            ? chasm.x[index]
-            : [];
-          detail = `${t('score.actions')} ${formatNumber(tuple[0], 1)} · ${t('score.deaths')} ${formatNumber(tuple[3], 2)}`;
         }
         const pct = Number.isFinite(Number(value))
           ? Math.max(0, Math.min(100, (Number(value) / 200) * 100))
@@ -2045,16 +1945,6 @@
             const mon = scores.pokemon[slowest[0]];
             worstItems.push(`${t('mode.short.tower')} · ${mon ? pokemonName(mon) : `#${slowest[0]}`} (${t('unit.roundsValue', { value: formatNumber(slowest[1], 2) })})`);
           }
-        } else if (mode === 'chasm') {
-          const chasm = scores.chasm || {};
-          const tuple = Array.isArray(chasm.x) && Array.isArray(chasm.x[index])
-            ? chasm.x[index]
-            : [];
-          const slowest = Array.isArray(tuple[2]) && tuple[2][0] ? tuple[2][0] : null;
-          if (slowest) {
-            const mon = scores.pokemon[slowest[0]];
-            worstItems.push(`${t('mode.short.chasm')} · ${mon ? pokemonName(mon) : `#${slowest[0]}`} (${t('unit.actionsValue', { value: formatNumber(slowest[1], 2) })})`);
-          }
         }
       }
       if (bestItems.length === 0 && worstItems.length === 0) {
@@ -2085,16 +1975,6 @@
         return `<div class="matchup-columns">`
           + `<div class="matchup-column"><h4>${escapeHtml(t('detail.towerSlowest'))}</h4>${towerMatchupList(tuple[2], 'rounds')}</div>`
           + `<div class="matchup-column"><h4>${escapeHtml(t('detail.towerHardest'))}</h4>${towerMatchupList(tuple[3], 'incoming')}</div>`
-          + '</div>';
-      }
-      if (dialogState.tab === 'chasm') {
-        const index = dialogState.index;
-        const chasm = scores.chasm || {};
-        const tuple = Array.isArray(chasm.x) && Array.isArray(chasm.x[index])
-          ? chasm.x[index]
-          : [];
-        return `<div class="matchup-columns">`
-          + `<div class="matchup-column"><h4>${escapeHtml(t('detail.chasmSlowest'))}</h4>${chasmSlowestList(tuple[2])}</div>`
           + '</div>';
       }
       return `<p class="muted">${escapeHtml(t('detail.noMatchups'))}</p>`;
@@ -2231,7 +2111,6 @@
       if (tab === 'biomes') return biomeFormulaHtml();
       if (tab === 'tower') return towerFormulaHtml();
       if (tab === 'league') return leagueFormulaHtml();
-      if (tab === 'chasm') return chasmFormulaHtml();
       return '';
     }
 
@@ -2484,6 +2363,14 @@
       if (els.filterToggle) {
         els.filterToggle.addEventListener('click', () => setFiltersOpen(Boolean(els.filterOptions?.hidden)));
       }
+      if (els.megaToggle) {
+        els.megaToggle.addEventListener('click', () => {
+          state.mega = !state.mega;
+          resetUiLimits();
+          persistHash();
+          render();
+        });
+      }
       if (els.boardsJump) {
         els.boardsJump.addEventListener('click', () => jumpTo(els.boards));
       }
@@ -2591,7 +2478,6 @@
     formatMultiplier,
     scoreBand,
     effectivePokemonHp,
-    chasmMedianActions,
     bossDotContribution,
     loadErrorMessage,
     isReservedInPageHash,

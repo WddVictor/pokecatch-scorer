@@ -151,13 +151,10 @@ function gameDataCounts(gameData) {
     biomes: Array.isArray(gameData.biomes) ? gameData.biomes.length : 0,
     towerOpponents: null,
     league: Array.isArray(gameData.league) ? gameData.league.length : 0,
-    chasmSegments: Array.isArray(gameData.chasm?.segments)
-      ? gameData.chasm.segments.length
-      : 0,
   };
 }
 
-function scoreCounts(gameData, SCORES) {
+function scoreCounts(SCORES) {
   return {
     pokemon: SCORES.pokemon.length,
     moves: SCORES.moves.length,
@@ -165,9 +162,6 @@ function scoreCounts(gameData, SCORES) {
     biomes: SCORES.biomes.length,
     towerOpponents: SCORES.tower.opponents,
     league: SCORES.league.length,
-    chasmSegments: Array.isArray(gameData.chasm?.segments)
-      ? gameData.chasm.segments.length
-      : 0,
   };
 }
 
@@ -187,7 +181,6 @@ function normalizeBuildResult(buildResult) {
     || buildResult.biomes
     || buildResult.tower
     || buildResult.league
-    || buildResult.chasm
   ) {
     return { scores: buildResult, meta: undefined };
   }
@@ -246,7 +239,7 @@ function runUpdate(options = {}) {
   const { SCORES, jsText } = exportScores(gameData, buildResult.scores, meta);
   validateScores(SCORES, { strict: true });
 
-  const counts = scoreCounts(gameData, SCORES);
+  const counts = scoreCounts(SCORES);
   if (checkMode) {
     const expected = Buffer.from(jsText, 'utf8');
     if (!existingOutput.existing.equals(expected)) {
@@ -296,7 +289,6 @@ function formatCounts(counts) {
     `biomes ${counts.biomes}`,
     `tower opponents ${counts.towerOpponents ?? 'n/a'}`,
     `trainers ${counts.league}`,
-    `chasm segments ${counts.chasmSegments}`,
   ].join(', ');
 }
 
