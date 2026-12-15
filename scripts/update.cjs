@@ -1,4 +1,3 @@
-const { randomBytes } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,6 +7,7 @@ const vm = require('node:vm');
 const { createGameData } = require('../lib/game-data.cjs');
 const { validateGameData } = require('../lib/validate.cjs');
 const { exportScores } = require('./export.cjs');
+const { createScoreAssets, writeScoreAssets } = require('./score-assets.cjs');
 const { buildScored } = require('./score.cjs');
 const { validateScores } = require('./validate.cjs');
 
@@ -116,25 +116,6 @@ function runFetch() {
   }
 }
 
-function writeAtomic(outputPath, text) {
-  const outputDir = path.dirname(outputPath);
-  fs.mkdirSync(outputDir, { recursive: true });
-  const tempPath = path.join(
-    outputDir,
-    `.${path.basename(outputPath)}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`,
-  );
-  try {
-    fs.writeFileSync(tempPath, text, 'utf8');
-    fs.renameSync(tempPath, outputPath);
-  } catch (error) {
-    try {
-      fs.rmSync(tempPath, { force: true });
-    } catch {
-    }
-    throw error;
-  }
-}
-
 function attachCounts(result, counts) {
   Object.defineProperty(result, 'counts', {
     value: counts,
@@ -236,8 +217,10 @@ function runUpdate(options = {}) {
   const meta = checkMode
     ? { ...builderMeta, built: existingOutput.built }
     : buildResult.meta;
-  const { SCORES, jsText } = exportScores(gameData, buildResult.scores, meta);
+  const { SCORES } = exportScores(gameData, buildResult.scores, meta);
   validateScores(SCORES, { strict: true });
+  const assets = createScoreAssets(SCORES);
+  const { jsText } = assets;
 
   const counts = scoreCounts(SCORES);
   if (checkMode) {
@@ -247,10 +230,16 @@ function runUpdate(options = {}) {
         `Generated scores differ from ${outputPath}; run npm run update`,
       );
     }
+    for (const [file, text] of assets.files) {
+      const detailPath = path.join(path.dirname(outputPath), file);
+      if (!fs.existsSync(detailPath) || fs.readFileSync(detailPath, 'utf8') !== text) {
+        throw new Error('Generated matchup details differ from ' + detailPath + ', run npm run update');
+      }
+    }
     return attachCounts({ jsText, outputPath, wrote: false }, counts);
   }
 
-  writeAtomic(outputPath, jsText);
+  writeScoreAssets(outputPath, assets);
   return attachCounts({ jsText, outputPath, wrote: true }, counts);
 }
 

@@ -6,12 +6,12 @@
 
 PokeCatch Scorer 是一个公开、双语、纯静态的 PokeCatch 评分站，独立于浏览器扩展。它使用 0–200 相对评分展示五个页签：Overall（总览）、Bosses（Boss 战）、Underground（地下）、Tower（竞技塔）和 League（联盟）。每个页签都提供宝可梦排名与公式拆解，并支持中英文名称/图鉴编号搜索、18 种属性、4 个稀有度、Mega 形态开关（默认开启）、地区筛选（Bosses/League）、Overall 模式勾选、可分享的 URL hash、深/浅主题和详情弹窗。
 
-站点主体是纯静态的：`docs/index.html` 直接加载 `docs/scores.js` 与本地 CSS/JS，不需要构建步骤或运行时依赖，由 GitHub Pages 从 `main` 分支的 `/docs` 目录发布。它不读取存档、不登录、不接账号、不依赖后端或游戏 API，也不提供盒子联动或云同步；所有榜单都已预计算，筛选只影响展示。可选接入的 GoatCounter 仅用于统计访问量，详见下方“访问统计”。
+站点主体是纯静态的：`docs/index.html` 先加载 `docs/scores.js` 与本地 CSS/JS，按需加载 `docs/matchups/` 中的对局明细，不需要构建步骤或运行时依赖，由 GitHub Pages 从 `main` 分支的 `/docs` 目录发布。它不读取存档、不登录、不接账号、不依赖后端或游戏 API，也不提供盒子联动或云同步；所有榜单都已预计算，筛选只影响展示。可选接入的 GoatCounter 仅用于统计访问量，详见下方“访问统计”。
 
 ### 评分与构建元数据
 
 - 所有分数都由当前公开游戏客户端离线计算。脚本从 `https://pokecatch-online.pages.dev/boot.js` 解析当前入口，下载公开客户端 bundle 与 `zh-Hans`、`en` 语言包，只解析声明式字面量，不执行游戏客户端代码。
-- 原始客户端与语言包只缓存在被 `.gitignore` 忽略的 `dev/local/`，仓库仅提交派生文件 `docs/scores.js`。完整评分口径见 [docs/scoring.md](docs/scoring.md)。
+- 原始客户端与语言包只缓存在被 `.gitignore` 忽略的 `dev/local/`，仓库提交生成的 `docs/scores.js` 和 `docs/matchups/`。完整评分口径见 [docs/scoring.md](docs/scoring.md)。
 - `docs/scores.js` 的 `window.SCORES.meta` 是构建元数据的来源，记录站点版本、构建日期、客户端版本、客户端 bundle 的完整 SHA-256，以及中英文语言包 SHA-256。页头显示站点版本、构建日期、客户端版本和客户端 SHA 的前 8 位，悬停可查看完整 SHA。实际数值以页头和 `window.SCORES.meta` 为准，本文不复制会随更新变化的日期、版本或哈希；数据规模同样以 `docs/scores.js` 的生成内容和页面副标题为准。
 
 ### 本地预览、更新与检查
@@ -26,11 +26,11 @@ node scripts/serve.cjs
 node scripts/fetch-game.cjs
 # 等价命令：npm run fetch
 
-# 先下载再重新评分并原子写入 docs/scores.js
+# 先下载再重新评分并生成榜单和对局明细
 npm run update -- --fetch
 node --expose-internals scripts/update.cjs --fetch
 
-# 使用已缓存的 dev/local/ 输入重新生成 docs/scores.js
+# 使用已缓存的 dev/local/ 输入重新生成榜单和对局明细
 npm run update
 node --expose-internals scripts/update.cjs
 
@@ -54,11 +54,12 @@ node --expose-internals scripts/check.cjs
 docs/                       # 可直接发布的纯静态站点（GitHub Pages: main /docs）
   index.html / styles.css / app.js / state.js / i18n.js / icon.svg
   analytics.js              # 可选 GoatCounter 统计加载器（默认关闭）
-  scores.js                 # 生成的评分数据，勿手动修改
+  scores.js                 # 生成的榜单数据
+  matchups/                 # 按玩法拆分的对局明细
   scoring.md                # 双语评分说明
 scripts/
   fetch-game.cjs            # 下载公开客户端 bundle 与语言包
-  update.cjs                # 下载（可选）、校验、评分并原子导出 scores.js
+  update.cjs                # 下载（可选）、校验、评分并导出榜单和对局明细
   check.cjs                 # 检查生成数据新鲜度与静态文件完整性
   serve.cjs                 # 本地静态预览服务器
   score.cjs / export.cjs / validate.cjs
@@ -80,9 +81,9 @@ dev/local/                  # gitignored 原始输入，永不提交
 
 ### GitHub Pages 与手动更新
 
-- GitHub Pages 的发布源是 `main` 分支的 `/docs` 目录；推送后由 Pages 自动部署，无需构建。
+- [deploy-pages.yml](.github/workflows/deploy-pages.yml) 在 `main` 的站点变更推送后发布 `docs/`。发布流程把实际提交的短 SHA 放在页头末尾，悬停可查看完整提交 SHA。
 - 数据更新是手动的，不设定时任务。可以在本地运行 `npm run update`、检查 diff 后提交，也可以在 GitHub Actions 中手动触发 [update-data.yml](.github/workflows/update-data.yml)（仅 `workflow_dispatch`）。
-- 工作流使用 Node.js 22，依次执行 checkout → setup-node → `node scripts/fetch-game.cjs` → `node --expose-internals scripts/update.cjs` → `npm test` → `node --expose-internals scripts/check.cjs`。全部通过且 `docs/scores.js` 有变化时，才提交该文件（提交信息 `data: update from game bundle`）并推送；没有变化时正常以 0 退出。若 Pages 已设为 `main` / `/docs`，推送会自动触发部署。
+- 客户端或语言包有变化时，数据更新工作流先提升补丁版本，再生成、验证并推送数据，最后发布该提交。版本规则见 [AGENTS.md](AGENTS.md)。
 
 ### 限制
 
@@ -95,12 +96,12 @@ dev/local/                  # gitignored 原始输入，永不提交
 
 PokeCatch Scorer is a public, bilingual, pure-static PokeCatch scoring site, independent of the browser extension. It ranks Pokémon across five tabs — Overall, Bosses, Underground, Tower, and League — with score formula breakdowns on every tab. It supports Chinese/English name and Pokédex number search, 18 types, 4 rarities, an on-by-default Mega form toggle, region filters (Bosses/League), Overall mode toggles, shareable URL hashes, dark/light themes, and a detail dialog.
 
-The site itself is static: `docs/index.html` loads `docs/scores.js` and local CSS/JS directly, with no build step or runtime dependencies, and is published by GitHub Pages from the `/docs` directory of `main`. It does not read saves, sign in, connect an account, use a backend or game API, or provide box integration or cloud sync; every ranking is precomputed and filters only narrow the display. Optional GoatCounter analytics only records page views; see Analytics below.
+The site itself is static: `docs/index.html` loads `docs/scores.js` and local CSS/JS first, then loads matchup details from `docs/matchups/` as needed, with no build step or runtime dependencies, and is published by GitHub Pages from the `/docs` directory of `main`. It does not read saves, sign in, connect an account, use a backend or game API, or provide box integration or cloud sync; every ranking is precomputed and filters only narrow the display. Optional GoatCounter analytics only records page views; see Analytics below.
 
 ### Scoring and build metadata
 
 - All scores are computed offline from the current public game client. The scripts read the current entry point from `https://pokecatch-online.pages.dev/boot.js`, download the public client bundle and the `zh-Hans` / `en` language packs, and parse declarative literals only without executing game client code.
-- Raw client and language-pack inputs stay cached in the gitignored `dev/local/` directory; only derived site data in `docs/scores.js` is committed. See [docs/scoring.md](docs/scoring.md) for the complete scoring guide.
+- Raw client and language-pack inputs stay cached in the gitignored `dev/local/` directory; the repository tracks generated data in `docs/scores.js` and `docs/matchups/`. See [docs/scoring.md](docs/scoring.md) for the complete scoring guide.
 - `window.SCORES.meta` in `docs/scores.js` is the source of build metadata: site version, build date, client version, full client bundle SHA-256, and both language-pack SHA-256 values. The header displays the site version, build date, client version, and the first 8 characters of the client SHA (hover for the full value). Read the page header and `window.SCORES.meta` for current values; these docs intentionally avoid copying update-sensitive dates, versions, or hashes. Dataset counts likewise come from the generated `docs/scores.js` payload and the page subtitles.
 
 ### Local preview, updates, and checks
@@ -115,11 +116,11 @@ node scripts/serve.cjs
 node scripts/fetch-game.cjs
 # Equivalent: npm run fetch
 
-# Download fresh inputs, then recompute and atomically write docs/scores.js
+# Download fresh inputs, then recompute rankings and matchup details
 npm run update -- --fetch
 node --expose-internals scripts/update.cjs --fetch
 
-# Recompute docs/scores.js from the cached dev/local/ inputs
+# Recompute rankings and matchup details from the cached dev/local/ inputs
 npm run update
 node --expose-internals scripts/update.cjs
 
@@ -143,11 +144,12 @@ The site can optionally use [GoatCounter](https://www.goatcounter.com/) to recor
 docs/                       # Ready-to-publish static site (GitHub Pages: main /docs)
   index.html / styles.css / app.js / state.js / i18n.js / icon.svg
   analytics.js              # optional GoatCounter loader (disabled by default)
-  scores.js                 # Generated scoring data; do not edit by hand
+  scores.js                 # Generated rankings
+  matchups/                 # Generated matchup details by mode
   scoring.md                # Bilingual scoring guide
 scripts/
   fetch-game.cjs            # Download the public client bundle and language packs
-  update.cjs                # Fetch (optional), validate, score, and atomically export scores.js
+  update.cjs                # Fetch (optional), validate, score, and export rankings and matchup details
   check.cjs                 # Check generated-data freshness and static file integrity
   serve.cjs                 # Local static preview server
   score.cjs / export.cjs / validate.cjs
@@ -169,9 +171,9 @@ dev/local/                  # Gitignored raw inputs; never commit
 
 ### GitHub Pages and manual updates
 
-- GitHub Pages publishes the `/docs` directory on `main`; pushes deploy automatically with no build step.
+- [deploy-pages.yml](.github/workflows/deploy-pages.yml) publishes `docs/` after site changes reach `main`. The header ends with the deployed commit's short SHA. Hover over it for the full SHA.
 - Data updates are manual and unscheduled. Run `npm run update` locally and review the diff before committing, or manually trigger [update-data.yml](.github/workflows/update-data.yml) in GitHub Actions (`workflow_dispatch` only).
-- The workflow uses Node.js 22 and runs checkout → setup-node → `node scripts/fetch-game.cjs` → `node --expose-internals scripts/update.cjs` → `npm test` → `node --expose-internals scripts/check.cjs`. Only if everything passes and `docs/scores.js` changed does it commit that single file with the message `data: update from game bundle` and push. When nothing changed, it exits successfully with status 0. With Pages configured for `main` / `/docs`, the push deploys automatically.
+- When the client or a language pack changes, the data workflow bumps the patch version, generates and verifies the data, pushes the update, and publishes the resulting commit. See [AGENTS.md](AGENTS.md) for the release rules.
 
 ### Limitations
 

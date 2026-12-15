@@ -20,6 +20,7 @@
     'header.themeLight': '浅色',
     'header.help': '说明',
     'header.build': 'v{version} · {built} · 客户端 {clientVersion} · 包 {clientSha}',
+    'header.commit': '提交 {sha}',
     'header.actions': '站点操作',
     'common.listSeparator': '、',
 
@@ -146,7 +147,10 @@
     'empty.action': '重置全部筛选',
     'empty.noScores': '当前条件下没有有效评分。',
     'empty.noRegionData': '该地区在此玩法中没有对应数据。',
-    'empty.loadError': '无法加载评分数据，请刷新页面重试。',
+    'empty.loadError': '无法加载评分数据，请重试。',
+    'common.retry': '重试',
+    'detail.matchupLoading': '正在加载对局明细…',
+    'detail.matchupLoadError': '无法加载对局明细，请重试。',
     'sprite.fallback': '暂无图像：{name}',
 
     'boards.bosses.title': 'Boss 分栏',
@@ -379,6 +383,7 @@
     'header.themeLight': 'Light',
     'header.help': 'Help',
     'header.build': 'v{version} · {built} · client {clientVersion} · bundle {clientSha}',
+    'header.commit': 'commit {sha}',
     'header.actions': 'Site actions',
     'common.listSeparator': ', ',
 
@@ -505,7 +510,10 @@
     'empty.action': 'Reset all filters',
     'empty.noScores': 'No valid scores for the current conditions.',
     'empty.noRegionData': 'This region has no data for this mode.',
-    'empty.loadError': 'Unable to load score data. Please refresh and try again.',
+    'empty.loadError': 'Unable to load score data. Please try again.',
+    'common.retry': 'Retry',
+    'detail.matchupLoading': 'Loading matchup details…',
+    'detail.matchupLoadError': 'Unable to load matchup details. Please try again.',
     'sprite.fallback': 'Image unavailable: {name}',
 
     'boards.bosses.title': 'Boss columns',

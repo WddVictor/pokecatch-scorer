@@ -5,7 +5,7 @@ description: Use when checking whether the live PokeCatch client changed, refres
 
 # Refresh PokeCatch Scores
 
-`docs/scores.js` is generated from the current public PokeCatch client and language packs. Never edit it by hand. Keep raw inputs in the gitignored `dev/local/` directory and commit only the derived `docs/scores.js`.
+`docs/scores.js` and `docs/matchups/` are generated from the current public PokeCatch client and language packs. Keep raw inputs in the gitignored `dev/local/` directory and commit the derived data together.
 
 ## Quick start
 
@@ -25,7 +25,7 @@ The helper downloads public inputs only and never writes `dev/local/` or `docs/s
 
 ## Update workflow
 
-1. Fetch the current public client and language packs, recompute every mode, validate the payload, and atomically replace `docs/scores.js`:
+1. Fetch the current public client and language packs, recompute every mode, validate the payload, and publish `docs/scores.js` after its referenced matchup files:
 
    ```sh
    npm run update -- --fetch
@@ -49,7 +49,7 @@ The helper downloads public inputs only and never writes `dev/local/` or `docs/s
 4. Inspect the generated change and metadata:
 
    ```sh
-   git diff --stat -- docs/scores.js
+   git diff --stat -- docs/scores.js docs/matchups
    git status --short
    ```
 
@@ -57,7 +57,7 @@ The helper downloads public inputs only and never writes `dev/local/` or `docs/s
 
 ## Manual GitHub update
 
-`.github/workflows/update-data.yml` is manual-only (`workflow_dispatch`). It fetches the current inputs, runs the update, tests, and freshness check, then commits only `docs/scores.js` when the generated file changed. Do not add a schedule.
+`.github/workflows/update-data.yml` runs on manual dispatch. When the client or either language pack changes, it bumps the patch version, runs the update and checks, then commits the version and generated data and publishes that commit.
 
 ## Guardrails
 

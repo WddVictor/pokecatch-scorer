@@ -228,16 +228,36 @@ test('update workflow is manual, pinned to Node 22, and gates commits on verific
   }
 });
 
-test('update workflow commits only regenerated scores and exits cleanly when unchanged', () => {
+test('the data update bumps, commits, and publishes only after the inputs change', () => {
   const workflow = read('.github/workflows/update-data.yml');
 
   const addCommands = [...workflow.matchAll(/^\s*(git add\b[^\n]*)$/gm)].map((match) => match[1].trim());
-  assert.deepEqual(addCommands, ['git add docs/scores.js'], 'workflow must stage only docs/scores.js');
+  assert.deepEqual(addCommands, ['git add -- package.json docs/scores.js docs/matchups']);
   assert.doesNotMatch(workflow, /\bgit add\s+(?:-A|--all|\.)\b/, 'workflow must not stage the whole repository');
-  assert.match(workflow, /git diff --quiet -- docs\/scores\.js/, 'workflow must detect changed generated data');
-  assert.match(workflow, /\bexit 0\b/, 'workflow must succeed when generated data is unchanged');
+  assert.match(workflow, /inputs\.bundle\.sha256 !== meta\.clientSha/);
+  assert.match(workflow, /inputs\.zh\.sha256 !== meta\.zhSha \|\| inputs\.en\.sha256 !== meta\.enSha/);
+  assert.match(workflow, /run: npm version patch --no-git-tag-version/);
+  assert.match(workflow, /if: steps\.inputs\.outputs\.changed == 'true'/);
+  assert.match(workflow, /uses: \.\/\.github\/workflows\/deploy-pages\.yml/);
+  assert.match(workflow, /revision: \$\{\{ needs\.update-data\.outputs\.revision \}\}/);
   assert.match(workflow, /git commit -m ["']data: update from game bundle["']/, 'missing data update commit message');
   assert.match(workflow, /\bgit push\b/, 'workflow must push updated data');
+});
+
+test('the Pages artifact identifies the checked-out commit and versions its direct assets', () => {
+  const { stampPage } = require('../scripts/stamp-pages.cjs');
+  const html = read('docs/index.html');
+  const hash = 'abcd1234'.repeat(5);
+  const stamped = stampPage(html, hash);
+  assert.match(stamped, new RegExp('<meta name="site-commit" content="' + hash + '">'));
+  assert.equal(stamped.match(/scores\.js\?v=abcd1234/g)?.length, 2);
+  assert.match(stamped, /src="app\.js\?v=abcd1234"/);
+  assert.throws(() => stampPage(html, 'abcd1234'), /full Git commit SHA/);
+  assert.throws(() => stampPage(stamped, hash), /empty site-commit meta tag/);
+  const workflow = read('.github/workflows/deploy-pages.yml');
+  assert.match(workflow, /branches:\s*\[main\]/);
+  assert.match(workflow, /stamp-pages\.cjs docs\/index\.html "\$\(git rev-parse HEAD\)"/);
+  assert.match(workflow, /actions\/deploy-pages@/);
 });
 
 test('README documents commands, live URL, and architecture without save integration claims', () => {

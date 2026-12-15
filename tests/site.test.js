@@ -98,9 +98,11 @@ function request(port, requestPath, method = 'GET') {
 
 test('docs/index.html loads local scripts in the required order', () => {
   const html = readFile('docs/index.html');
-  const scripts = extractTags(html, 'script')
+  const scriptTags = extractTags(html, 'script');
+  const scripts = scriptTags
     .map((tag) => readAttr(tag, 'src'))
-    .filter(Boolean);
+    .filter(Boolean)
+    .map((src) => src.split('?')[0]);
 
   assert.deepEqual(scripts, [
     'scores.js',
@@ -114,11 +116,13 @@ test('docs/index.html loads local scripts in the required order', () => {
     assert.ok(!/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(src), `external script: ${src}`);
     assert.ok(fs.existsSync(path.join(docsDir, src)), `missing script: ${src}`);
   }
+  assert.ok(scriptTags.filter((tag) => readAttr(tag, 'src')).every((tag) => /\bdefer\b/i.test(tag)));
+  assert.match(html, /id="score-loading"[^>]*role="status"/);
 
   const stylesheets = extractTags(html, 'link')
     .filter((tag) => (readAttr(tag, 'rel') || '').toLowerCase().includes('stylesheet'));
   assert.equal(stylesheets.length, 1);
-  const cssHref = readAttr(stylesheets[0], 'href');
+  const cssHref = readAttr(stylesheets[0], 'href')?.split('?')[0];
   assert.equal(cssHref, 'styles.css');
   assert.ok(fs.existsSync(path.join(docsDir, cssHref)));
 
@@ -472,6 +476,8 @@ test('docs/i18n.js exports matching Chinese and English key sets with complete c
   assert.notEqual(zh['detail.close'], en['detail.close']);
   assert.match(zh['header.build'], /\{clientSha\}/);
   assert.match(en['header.build'], /\{clientSha\}/);
+  assert.equal(zh['header.commit'], '提交 {sha}');
+  assert.equal(en['header.commit'], 'commit {sha}');
   assert.match(zh['formula.boss.formula'], /\{tick\}/);
   assert.match(en['formula.boss.formula'], /\{tick\}/);
   assert.match(zh['formula.boss.dotContribution'], /\{tick\}/);
@@ -494,6 +500,46 @@ test('every literal t("key") in docs/app.js exists in both language dictionaries
     assert.ok(key in zh, `app.js uses missing zh key: ${key}`);
     assert.ok(key in en, `app.js uses missing en key: ${key}`);
   }
+});
+
+test('matchup scripts load on demand, deduplicate requests, and can retry after failure', () => {
+  const { createMatchupLoader } = require('../docs/app.js');
+  const scripts = [];
+  const updates = [];
+  const doc = {
+    createElement: (tag) => {
+      assert.equal(tag, 'script');
+      return { remove() { this.removed = true; } };
+    },
+    head: { appendChild: (script) => scripts.push(script) },
+  };
+  const win = { setTimeout: (callback) => callback, clearTimeout() {} };
+  const revision = 'a'.repeat(24);
+  const scores = { pokemon: [{}], bosses: [{}], matchups: { bosses: revision } };
+  const loader = createMatchupLoader(doc, win, scores, (mode) => updates.push(loader.status(mode)));
+  assert.equal(loader.status(null), 'ready');
+  assert.equal(loader.status('bosses'), 'idle');
+  assert.equal(scripts.length, 0);
+  loader.load('bosses');
+  loader.load('bosses');
+  assert.equal(scripts.length, 1);
+  assert.equal(scripts[0].src, 'matchups/bosses-' + revision + '.js');
+  assert.equal(loader.status('bosses'), 'loading');
+  scripts[0].onerror();
+  assert.equal(loader.status('bosses'), 'error');
+  loader.load('bosses');
+  assert.equal(scripts.length, 1);
+  loader.load('bosses', true);
+  assert.equal(scripts.length, 2);
+  const details = [['detail']];
+  win.PokeCatchScorerMatchups = { ['bosses-' + revision]: [details] };
+  scripts[0].onload();
+  scripts[1].onload();
+  assert.deepEqual(scores.bosses[0].x, details);
+  assert.equal(loader.status('bosses'), 'ready');
+  assert.ok(scripts.every((script) => script.removed));
+  assert.deepEqual(updates, ['error', 'ready']);
+  assert.equal(createMatchupLoader(doc, win, {}, () => {}).status('bosses'), 'ready');
 });
 
 test('docs/app.js uses local data, escaping, sprite fallbacks, hash state, and no network fetch', () => {

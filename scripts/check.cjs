@@ -1,10 +1,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { parseArgs } = require('node:util');
 
 const { runUpdate } = require('./update.cjs');
 const { validateScores } = require('./validate.cjs');
+const { readScoreBundle } = require('./score-assets.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const SITE_REQUIRED_FILES = [
@@ -32,16 +32,6 @@ Options:
   --out <file>       Generated scores file (default: <root>/docs/scores.js)
   -h, --help         Show this help
 `;
-
-function readScoresFile(filePath) {
-  const text = fs.readFileSync(filePath, 'utf8');
-  const context = { window: {} };
-  vm.runInNewContext(text, context, { filename: filePath });
-  if (!context.window || !context.window.SCORES) {
-    throw new Error(`Generated scores script does not define window.SCORES: ${filePath}`);
-  }
-  return JSON.parse(JSON.stringify(context.window.SCORES));
-}
 
 function checkStaticFiles(root, checkedFiles) {
   const docsDir = path.join(root, 'docs');
@@ -140,8 +130,9 @@ function runCheck(options = {}) {
       buildScored: input.buildScored,
     });
   } else {
-    const scores = readScoresFile(outputPath);
+    const { scores, files } = readScoreBundle(outputPath);
     validateScores(scores);
+    files.forEach((file) => checkedFiles.add(file));
   }
 
   return {

@@ -16,7 +16,7 @@ The public site is the dependency-free static directory `docs/`. It loads local 
 - `docs/styles.css`: themes, responsive layout, focus states, and sprite fallback.
 - `docs/analytics.js`: optional GoatCounter page-view loader; disabled unless configured on a public origin.
 - `docs/scoring.md`: bilingual scoring guide.
-- `docs/scores.js`: generated data; never edit by hand.
+- `docs/scores.js` and `docs/matchups/`: generated rankings and on-demand matchup details. Regenerate both through the update script.
 
 ## Site invariants
 
@@ -48,7 +48,7 @@ The public site is the dependency-free static directory `docs/`. It loads local 
 
    Open `http://127.0.0.1:4173` and verify the changed interaction, the reference share-link hash, language and theme toggles, the detail dialog, and mobile width. Also check `docs/index.html` over `file://`, form sprites, missing-sprite fallback, and zero console errors. Confirm no GoatCounter request is made while `goatcounter-site` is empty or the page is opened over `file://` or localhost.
 
-5. GitHub Pages publishes `main` / `docs`. Only push or change deployment settings when the user asks.
+5. GitHub Actions publishes `docs/` from `main` using `.github/workflows/deploy-pages.yml`. Follow the version rules in `AGENTS.md`. Only push or change deployment settings when the user asks.
 
 ## Guardrails
 
