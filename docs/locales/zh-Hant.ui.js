@@ -278,6 +278,8 @@
     'stat.spa': '特攻',
     'stat.spd': '特防',
     'stat.spe': '速度',
+    'stat.short.atk': '物攻',
+    'stat.short.def': '物防',
 
     'move.name': '招式',
     'move.type': '屬性',
@@ -382,5 +384,8 @@
     'card.rankUp': '較基準上升 {count} 位',
     'card.rankDown': '較基準下降 {count} 位',
     'card.rankSame': '與基準名次相同',
+    'card.tasteStat': '{taste}（{stat}）',
+    'card.tasteLikes': '喜歡：{tastes}',
+    'card.tasteDislikes': '討厭：{tastes}',
   };
 });

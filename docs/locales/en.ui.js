@@ -278,6 +278,8 @@
     'stat.spa': 'Sp. Atk',
     'stat.spd': 'Sp. Def',
     'stat.spe': 'Speed',
+    'stat.short.atk': 'Atk',
+    'stat.short.def': 'Def',
 
     'move.name': 'Move',
     'move.type': 'Type',
@@ -382,5 +384,8 @@
     'card.rankUp': 'Up {count} places vs baseline',
     'card.rankDown': 'Down {count} places vs baseline',
     'card.rankSame': 'Same rank as baseline',
+    'card.tasteStat': '{taste} ({stat})',
+    'card.tasteLikes': 'Likes: {tastes}',
+    'card.tasteDislikes': 'Dislikes: {tastes}',
   };
 });

@@ -10,6 +10,8 @@ PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯�
 
 ### 评分与构建元数据
 
+排名卡片在总分下方直接显示喜欢（▲）和讨厌（▼）的口味，括号标注受影响的能力。推荐随基准 / 满配切换；基准分数仍不计入口味加成。
+
 首屏绘制后，支持预取的浏览器会在空闲时逐个缓存剩余的评分分包和对局明细，优先缓存满配榜和玩法分栏。开启流量节省或使用 2G 连接时继续按需加载。
 
 - 所有分数都由当前公开游戏客户端离线计算。脚本从 `https://pokecatch-online.pages.dev/boot.js` 解析当前入口，下载公开客户端 bundle 与 `en`、`zh-Hans`、`zh-Hant` 三个语言包，只解析声明式字面量，不执行游戏客户端代码。
@@ -103,6 +105,8 @@ PokeCatch Scorer is a public, trilingual (Simplified Chinese, Traditional Chines
 The static site loads baseline mode averages and Pokédex data from `docs/scores.js` in parallel with the active language's UI dictionary and names. Max-build averages, per-opponent grades, and move data load on demand from `docs/scores/`. Matchup details load separately from `docs/matchups/`. GitHub Pages serves `/docs` from `main` with no build step or runtime dependencies. It does not read saves, sign in, connect an account, use a backend or game API, or provide box integration or cloud sync; every ranking is precomputed and filters only narrow the display. Optional GoatCounter analytics only records page views; see Analytics below.
 
 ### Scoring and build metadata
+
+Ranking cards show liked (▲) and disliked (▼) tastes below the total score, with the affected stat in parentheses. Recommendations follow the Baseline / Max Build switch; baseline scores still exclude taste effects.
 
 After the first rankings paint, browsers that support prefetch cache the remaining score and matchup files one at a time, starting with the max-build summary and per-opponent grades. Data Saver and 2G connections keep on-demand loading.
 

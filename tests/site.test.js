@@ -847,9 +847,10 @@ test('early locale requests preload only the preferred language at the loader UR
   assert.equal(nodes.length, 4);
 });
 
-test('a local file can open directly on a full-build board when its matrix arrives first', async () => {
+function localSite(hash, language = 'en') {
   const { init } = require('../docs/app.js');
   const scripts = [];
+  const events = new Map();
   const containers = { top: { setAttribute() {} }, boards: { setAttribute() {} } };
   const base = pathToFileURL(path.join(docsDir, 'index.html'));
   const doc = {
@@ -860,24 +861,41 @@ test('a local file can open directly on a full-build board when its matrix arriv
     head: { appendChild: (script) => scripts.push(script) },
   };
   const win = {
-    location: { protocol: 'file:', hash: '#tab=bosses&full=1' },
-    navigator: { languages: ['en'] },
+    location: { protocol: 'file:', hash },
+    navigator: { languages: [language] },
     PokeCatchScorerState: require('../docs/state.js'),
     PokeCatchScorerI18n: require('../docs/i18n.js'),
     setTimeout: (callback) => callback,
     clearTimeout() {},
+    addEventListener: (name, callback) => events.set(name, callback),
   };
   const evaluateFile = (file) => vm.runInNewContext(fs.readFileSync(file, 'utf8'), { window: win });
-  const complete = (pattern) => {
+  const complete = (pattern, prepare) => {
     const script = scripts.find((entry) => pattern.test(entry.src));
     assert.ok(script, String(pattern));
     assert.ok(!script.src.includes('?'));
     evaluateFile(fileURLToPath(new URL(script.src, base)));
+    prepare?.();
     script.onload();
   };
 
   evaluateFile(path.join(docsDir, 'scores.js'));
-  const initializing = init({ window: win, document: doc });
+  return {
+    scripts,
+    containers,
+    win,
+    init: () => init({ window: win, document: doc }),
+    complete,
+    setHash(value) {
+      win.location.hash = value;
+      events.get('hashchange')();
+    },
+  };
+}
+
+test('a local file can open directly on a full-build board when its matrix arrives first', async () => {
+  const { scripts, containers, init, complete } = localSite('#tab=bosses&full=1');
+  const initializing = init();
   complete(/^scores\/full-bosses-/);
   complete(/^locales\/en\.ui\.js$/);
   complete(/^locales\/en\.names\.js$/);
@@ -888,6 +906,38 @@ test('a local file can open directly on a full-build board when its matrix arriv
   assert.match(containers.top.innerHTML, /rank-card/);
   assert.match(containers.boards.innerHTML, /column-row/);
   assert.equal(scripts.length, 4);
+});
+
+test('ranking cards show the active taste, in order below the score, with localized stats', async () => {
+  const site = localSite('#q=445', 'zh-Hans');
+  const scores = site.win.SCORES;
+  const index = scores.pokemon.findIndex((pokemon) => pokemon.id === 445);
+  scores.pokemon[index].taste = { up: 'atk', down: 'spa' };
+  const starting = site.init();
+  site.complete(/^locales\/zh-Hans\.ui\.js$/);
+  site.complete(/^locales\/zh-Hans\.names\.js$/);
+  await starting;
+
+  const card = () => {
+    const html = site.containers.top.innerHTML.split('<li class="rank-item">')
+      .find((entry) => entry.includes(`data-pokemon-index="${index}"`));
+    assert.ok(html, 'the selected Pokémon must have a ranking card');
+    return html;
+  };
+  assert.match(card(), /class="score-pill"[^>]*>[^<]+<\/span>.*▲.*辣味（物攻）.*▼.*涩味（特攻）/s);
+  assert.match(readAttr(extractTags(card(), 'button')[0], 'aria-label'), /喜欢：辣味（物攻）.*讨厌：涩味（特攻）/);
+
+  site.setHash('#q=445&full=1');
+  site.complete(/^scores\/full-[a-f0-9]+\.js$/, () => {
+    site.win.PokeCatchScorerScoreAssets['full-' + scores.assets.full].tastes[index] = {
+      ups: ['def', 'spd'], down: 'spe',
+    };
+  });
+  assert.match(card(), /▲.*酸味（物防）.*苦味（特防）.*▼.*甜味（速度）/s);
+  assert.doesNotMatch(card(), /辣味（物攻）/);
+
+  site.setHash('#q=445');
+  assert.match(card(), /辣味（物攻）.*涩味（特攻）/s);
 });
 
 test('docs/app.js uses local data, escaping, sprite fallbacks, hash state, and no network fetch', () => {

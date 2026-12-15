@@ -975,6 +975,10 @@
       return scores.pokemon[index]?.taste || null;
     }
 
+    function tasteBoosts(taste) {
+      return Array.isArray(taste.ups) ? taste.ups : (taste.up ? [taste.up] : []);
+    }
+
     function activePokemonHp(index) {
       const pokemon = scores.pokemon[index];
       if (!pokemon) return NaN;
@@ -1642,6 +1646,31 @@
         + '</div>';
     }
 
+    function cardTaste(taste) {
+      if (!taste) return { html: '', aria: '' };
+      const groups = [
+        [tasteBoosts(taste), '▲', 'up', 'card.tasteLikes'],
+        [taste.down ? [taste.down] : [], '▼', 'down', 'card.tasteDislikes'],
+      ];
+      const descriptions = [];
+      const rows = [];
+      for (const [stats, arrow, direction, key] of groups) {
+        if (stats.length === 0) continue;
+        const labels = stats.map((stat) => t('card.tasteStat', {
+          taste: t(`taste.${stat}`),
+          stat: t(stat === 'atk' || stat === 'def' ? `stat.short.${stat}` : `stat.${stat}`),
+        }));
+        const entries = labels.map((label) => `<span>${escapeHtml(label)}</span>`).join('');
+        descriptions.push(t(key, { tastes: labels.join(' / ') }));
+        rows.push(`<span class="card-taste-row rank-delta-${direction}"><span>${arrow}</span>`
+          + `<span class="card-taste-labels">${entries}</span></span>`);
+      }
+      return {
+        html: rows.length ? `<span class="card-tastes" aria-hidden="true">${rows.join('')}</span>` : '',
+        aria: descriptions.join(' · '),
+      };
+    }
+
     function renderCard(row, rank, baselineRanks) {
       const pokemon = scores.pokemon[row.index];
       const name = pokemonName(pokemon);
@@ -1704,7 +1733,8 @@
         tab: t(`tabs.${state.tab}`),
         score: formatScore(row.score),
       });
-      const aria = deltaAria ? `${baseAria} · ${deltaAria}` : baseAria;
+      const taste = cardTaste(activeTaste(row.index));
+      const aria = [baseAria, deltaAria, taste.aria].filter(Boolean).join(' · ');
       return `<li class="rank-item">`
         + `<button type="button" class="rank-card score-${band}" data-pokemon-index="${row.index}" aria-label="${escapeHtml(aria)}">`
         + `<span class="rank-badge-wrap">${deltaBadge}<span class="rank-badge${rankClass}">#${String(rank).padStart(2, '0')}</span></span>`
@@ -1713,6 +1743,7 @@
         + `<span class="card-sub">${escapeHtml(sub)}</span>`
         + `<span class="type-row">${typeBadgesForTypes(pokemon.types, true)}</span></span>`
         + `<span class="score-pill">${escapeHtml(formatScore(row.score))}</span>`
+        + taste.html
         + (gauges ? `<span class="card-gauges">${gauges}</span>` : '')
         + (metrics ? `<span class="card-metrics">${metrics}</span>` : '')
         + '</button></li>';
@@ -2829,7 +2860,7 @@
 
     function detailTasteHtml(taste, full) {
       if (!taste) return '';
-      const ups = Array.isArray(taste.ups) ? taste.ups : (taste.up ? [taste.up] : []);
+      const ups = tasteBoosts(taste);
       const hasDelta = typeof taste.delta === 'number' && Number.isFinite(taste.delta);
       const change = hasDelta ? Math.round(Math.abs(taste.delta) * 10) / 10 : 0;
       const sign = change === 0 ? '' : taste.delta > 0 ? '+' : '−';
