@@ -272,6 +272,20 @@ test('README documents commands, live URL, and architecture without save integra
   assertNoSaveIntegrationClaim(readme);
 });
 
+test('README documents optional GoatCounter analytics in both languages', () => {
+  const readme = read('README.md');
+  const enIndex = readme.indexOf('## English');
+  assert.notEqual(enIndex, -1, 'README is missing English section');
+  const zh = readme.slice(0, enIndex);
+  const en = readme.slice(enIndex);
+
+  for (const [label, section] of [['Chinese', zh], ['English', en]]) {
+    assert.match(section, /GoatCounter/, `${label}: missing GoatCounter note`);
+    assert.match(section, /analytics\.js/, `${label}: missing analytics loader note`);
+    assert.match(section, /goatcounter-site/, `${label}: missing metadata key`);
+  }
+});
+
 test('documentation points to generated metadata instead of hard-coding build or dataset snapshots', () => {
   for (const doc of ['README.md', 'docs/scoring.md']) {
     const text = read(doc);
