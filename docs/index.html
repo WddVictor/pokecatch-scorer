@@ -6,9 +6,12 @@
   <meta name="color-scheme" content="light dark">
   <meta name="description" content="PokeCatch Scorer：按玩法、稀有度、属性、地区和搜索查看宝可梦评分与公式拆解的双语离线榜单。">
   <meta name="goatcounter-site" content="pokecatch-scorer">
+  <meta name="site-commit" content="">
   <title>PokeCatch Scorer</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
+  <link rel="preload" href="scores.js" as="script">
+  <noscript><style>#score-loading { display: none; }</style></noscript>
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -20,7 +23,7 @@
           <img class="brand-icon" src="icon.svg" alt="" width="38" height="38">
           <div class="brand-text">
             <h1 id="site-title">PokeCatch Scorer</h1>
-            <p class="build-meta" id="build" aria-live="polite">v0.1.0</p>
+            <p class="build-meta" id="build" aria-live="polite"></p>
           </div>
         </div>
         <div class="header-actions" role="group" aria-label="站点操作">
@@ -127,7 +130,9 @@
               <button id="boards-jump" class="button boards-jump" type="button" aria-controls="boards" hidden></button>
             </div>
           </div>
-          <section id="top" class="top" aria-label="宝可梦排名"></section>
+          <section id="top" class="top" aria-label="宝可梦排名">
+            <div id="score-loading" class="data-status" role="status">正在加载评分数据… <span lang="en">Loading scores…</span></div>
+          </section>
           <section id="boards" class="boards" aria-label="分栏与模式说明" tabindex="-1"></section>
           <div id="status" class="sr-only" role="status" aria-live="polite"></div>
         </div>
@@ -160,10 +165,10 @@
     <p class="noscript">PokeCatch Scorer 需要启用 JavaScript 才能加载本地评分数据。</p>
   </noscript>
 
-  <script src="scores.js"></script>
-  <script src="state.js"></script>
-  <script src="i18n.js"></script>
-  <script src="app.js"></script>
-  <script src="analytics.js"></script>
+  <script defer src="scores.js"></script>
+  <script defer src="state.js"></script>
+  <script defer src="i18n.js"></script>
+  <script defer src="app.js"></script>
+  <script defer src="analytics.js"></script>
 </body>
 </html>

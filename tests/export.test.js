@@ -11,6 +11,7 @@ const { exportScores } = require('../scripts/export.cjs');
 const { validateScores } = require('../scripts/validate.cjs');
 const { runUpdate } = require('../scripts/update.cjs');
 const { runCheck } = require('../scripts/check.cjs');
+const { createScoreAssets, writeScoreAssets, readScoreBundle } = require('../scripts/score-assets.cjs');
 const miniFixture = require('./fixtures/mini-client.cjs');
 const pkg = require('../package.json');
 
@@ -1269,7 +1270,18 @@ test('runUpdate writes atomically and check detects drift without overwriting', 
   assert.match(written.jsText, /^window\.SCORES = /);
   assert.equal(loadScores(written.jsText).scores.meta.built, BUILT);
   assert.equal(fs.readFileSync(out, 'utf8'), written.jsText);
-  assert.deepEqual(fs.readdirSync(path.dirname(out)), ['scores.js']);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['matchups', 'scores.js']);
+  const detailPath = new URL(
+    'matchups/bosses-' + loadScores(written.jsText).scores.matchups.bosses + '.js',
+    require('node:url').pathToFileURL(out),
+  );
+  const detailText = fs.readFileSync(detailPath, 'utf8');
+  fs.writeFileSync(detailPath, detailText + '// drift\n');
+  assert.throws(
+    () => runUpdate({ ...paths, out, check: true, buildScored: builder }),
+    /differ.*bosses-/i,
+  );
+  fs.writeFileSync(detailPath, detailText);
 
   const clean = runUpdate({
     ...paths,
@@ -1281,7 +1293,7 @@ test('runUpdate writes atomically and check detects drift without overwriting', 
   assert.equal(clean.wrote, false);
   assert.equal(clean.jsText, written.jsText);
   assert.equal(fs.readFileSync(out, 'utf8'), written.jsText);
-  assert.deepEqual(fs.readdirSync(path.dirname(out)), ['scores.js']);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['matchups', 'scores.js']);
 
   fs.appendFileSync(paths.bundle, '\n');
   assert.throws(
@@ -1311,7 +1323,29 @@ test('runUpdate writes atomically and check detects drift without overwriting', 
     /differ|mismatch|out of date/i,
   );
   assert.equal(fs.readFileSync(out, 'utf8'), changed);
-  assert.deepEqual(fs.readdirSync(path.dirname(out)), ['scores.js']);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['matchups', 'scores.js']);
+});
+
+test('the split score bundle reconstructs all matchup data and keeps prior versions readable', (t) => {
+  const dir = makeTempDir(t);
+  const out = path.join(dir, 'scores.js');
+  const gameData = makeSyntheticGameData();
+  const full = exportScores(gameData, makeSyntheticScored(), META).SCORES;
+  const assets = createScoreAssets(full);
+  const core = loadScores(assets.jsText).scores;
+  assert.equal(assets.files.size, 4);
+  assert.deepEqual(core.pokemon, full.pokemon);
+  assert.ok(!Object.hasOwn(core.bosses[0], 'x') && !Object.hasOwn(core.tower, 'x'));
+  writeScoreAssets(out, assets);
+  assert.deepEqual(readScoreBundle(out).scores, full);
+
+  const updated = structuredClone(full);
+  updated.bosses[0].x[0][0] = -1;
+  const next = createScoreAssets(updated);
+  writeScoreAssets(out, next);
+  assert.deepEqual(readScoreBundle(out).scores, updated);
+  assert.ok([...assets.files.keys()].every((file) => fs.existsSync(path.join(dir, file))));
+  assert.notEqual(loadScores(next.jsText).scores.matchups.bosses, core.matchups.bosses);
 });
 
 test('runUpdate check rejects missing or malformed existing output', (t) => {
@@ -1543,6 +1577,7 @@ test('generated scores omit Giant Chasm and expose boolean mega flags', () => {
     'utf8',
   );
   const { scores } = loadScores(jsText);
+  assert.equal(scores.meta.version, pkg.version);
   assert.equal(Object.hasOwn(scores, 'chasm'), false);
   assert.ok(scores.pokemon.every((entry) => typeof entry.mega === 'boolean'));
   assert.equal(scores.pokemon.some((entry) => entry.mega), true);

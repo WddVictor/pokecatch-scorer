@@ -8,7 +8,10 @@ permissions:
 
 jobs:
   update-data:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      revision: ${{ steps.commit.outputs.revision }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -21,23 +24,53 @@ jobs:
       - name: Fetch public game inputs
         run: node scripts/fetch-game.cjs
 
+      - name: Check for a new client or language pack
+        id: inputs
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { readScoreBundle } = require('./scripts/score-assets.cjs');
+          const inputs = JSON.parse(fs.readFileSync('dev/local/inputs.json', 'utf8'));
+          const { scores: { meta } } = readScoreBundle('docs/scores.js');
+          const changed = inputs.bundle.sha256 !== meta.clientSha
+            || inputs.zh.sha256 !== meta.zhSha || inputs.en.sha256 !== meta.enSha;
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=' + changed + '\n');
+          NODE
+
+      - name: Bump the patch version for the new data
+        if: steps.inputs.outputs.changed == 'true'
+        run: npm version patch --no-git-tag-version
+
       - name: Recompute scores
+        if: steps.inputs.outputs.changed == 'true'
         run: node --expose-internals scripts/update.cjs
 
       - name: Run tests
+        if: steps.inputs.outputs.changed == 'true'
         run: npm test
 
       - name: Check generated data
+        if: steps.inputs.outputs.changed == 'true'
         run: node --expose-internals scripts/check.cjs
 
       - name: Commit updated scores when changed
+        if: steps.inputs.outputs.changed == 'true'
+        id: commit
         run: |
-          if git diff --quiet -- docs/scores.js; then
-            echo "docs/scores.js is already current; nothing to commit."
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/scores.js
+          git add -- package.json docs/scores.js docs/matchups
           git commit -m "data: update from game bundle"
           git push
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: update-data
+    if: needs.update-data.outputs.revision != ''
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy-pages.yml
+    with:
+      revision: ${{ needs.update-data.outputs.revision }}

@@ -2,7 +2,7 @@
 
 ## 简体中文
 
-PokeCatch Scorer 只展示离线预计算的 `docs/scores.js`。完整榜单由当前公开游戏客户端重新计算，不读取存档、不登录、不接账号，也不调用游戏 API。
+PokeCatch Scorer 在首屏加载离线预计算的 `docs/scores.js`，按需加载 `docs/matchups/` 中对应玩法的对局明细。完整榜单由当前公开游戏客户端重新计算，不读取存档、不登录、不接账号，也不调用游戏 API。
 
 ### 0–200 归一化
 
@@ -61,9 +61,9 @@ Overall 对当前勾选的模式分数做等权算术平均，不对已归一化
 
 ### 数据、构建与版本
 
-- 每次构建都从 `https://pokecatch-online.pages.dev/boot.js` 解析当前客户端 bundle 与 `zh-Hans`、`en` 语言包，只解析声明式字面量，不执行游戏客户端代码。原始输入保存在被 gitignore 的 `dev/local/`，仓库只提交派生的 `docs/scores.js`。
+- 每次构建都从 `https://pokecatch-online.pages.dev/boot.js` 解析当前客户端 bundle 与 `zh-Hans`、`en` 语言包，只解析声明式字面量，不执行游戏客户端代码。原始输入保存在被 gitignore 的 `dev/local/`，仓库提交派生的 `docs/scores.js` 和 `docs/matchups/`。
 - `docs/scores.js` 的 `window.SCORES.meta` 是构建元数据来源，记录站点版本、构建日期、客户端版本、客户端完整 SHA-256 与两份语言包的 SHA-256；页头显示站点版本、构建日期、客户端版本和客户端 SHA 前 8 位（悬停显示完整值）。当前值请直接查看页头或 `window.SCORES.meta`，本文档不复制会随更新变化的具体日期、版本或哈希；数据规模同样以生成数据和页面副标题为准。
-- 更新是手动的，不设定时任务；GitHub Actions 工作流只支持 `workflow_dispatch`，在下载、更新、测试和新鲜度检查全部通过后才提交 `docs/scores.js`。游戏更新后按当前客户端重新计算，不与旧快照混用分数。
+- GitHub Actions 的数据更新由 `workflow_dispatch` 手动触发。下载、生成、测试和新鲜度检查全通过后，工作流提交榜单和对局文件。对局文件名含内容版本，确保每个榜单快照加载配套的明细。
 
 ### 限制
 
@@ -74,7 +74,7 @@ Overall 对当前勾选的模式分数做等权算术平均，不对已归一化
 
 ## English
 
-PokeCatch Scorer only displays the offline-precomputed `docs/scores.js`. All rankings are recomputed from the current public game client; the site does not read saves, sign in, connect an account, or call game APIs.
+PokeCatch Scorer loads offline-precomputed rankings from `docs/scores.js` and matchup details from `docs/matchups/` as needed. All rankings are recomputed from the current public game client. The site does not read saves, sign in, connect an account, or call game APIs.
 
 ### 0–200 normalization
 
@@ -133,9 +133,9 @@ Overall is the equal-weight arithmetic mean of the currently selected mode score
 
 ### Data, build, and versioning
 
-- Every build resolves the current client bundle and the `zh-Hans` / `en` language packs from `https://pokecatch-online.pages.dev/boot.js`, parsing declarative literals only without executing game client code. Raw inputs stay in gitignored `dev/local/`; only derived `docs/scores.js` is committed.
+- Every build resolves the current client bundle and the `zh-Hans` / `en` language packs from `https://pokecatch-online.pages.dev/boot.js`, parsing declarative literals only without executing game client code. Raw inputs stay in gitignored `dev/local/`. The repository tracks generated `docs/scores.js` and `docs/matchups/`.
 - `window.SCORES.meta` in `docs/scores.js` is the source of build metadata: site version, build date, client version, full client SHA-256, and both language-pack SHA-256 values. The header displays the site version, build date, client version, and the first 8 characters of the client SHA (hover for the full value). Read the header or `window.SCORES.meta` for current values; this guide does not copy update-sensitive dates, versions, or hashes. Dataset counts likewise come from the generated `docs/scores.js` payload and the page subtitles.
-- Updates are manual and unscheduled; the GitHub Actions workflow supports `workflow_dispatch` only and commits `docs/scores.js` only after fetch, update, tests, and the freshness check all pass. Game updates recompute from the current client rather than mixing old snapshot scores with new data.
+- The GitHub Actions update runs on `workflow_dispatch` and commits the rankings and matchup files after fetch, update, tests, and the freshness check all pass. Matchup filenames include content revisions so each ranking snapshot uses the matching details.
 
 ### Limitations
 

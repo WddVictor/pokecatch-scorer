@@ -272,6 +272,55 @@
     return String(hash || '') === '#main';
   }
 
+  function createMatchupLoader(doc, win, scores, onChange) {
+    const states = new Map();
+    const status = (mode) => !mode || !scores.matchups ? 'ready' : states.get(mode) || 'idle';
+
+    function load(mode, retry = false) {
+      const current = status(mode);
+      if (current !== 'idle' && !(retry && current === 'error')) return;
+      const revision = scores.matchups[mode];
+      if (!/^[a-f0-9]{24}$/.test(revision)) {
+        states.set(mode, 'error');
+        return;
+      }
+
+      const id = mode + '-' + revision;
+      const entities = Array.isArray(scores[mode]) ? scores[mode] : [scores[mode]];
+      const script = doc.createElement('script');
+      let settled = false;
+      states.set(mode, 'loading');
+
+      function finish(result) {
+        if (settled) return;
+        settled = true;
+        win.clearTimeout(timeout);
+        script.remove();
+        states.set(mode, result);
+        onChange(mode);
+      }
+
+      script.src = 'matchups/' + id + '.js';
+      script.onload = () => {
+        if (settled) return;
+        const rows = win.PokeCatchScorerMatchups?.[id];
+        if (Array.isArray(rows) && rows.length === entities.length
+          && rows.every((details) => Array.isArray(details) && details.length === scores.pokemon.length)) {
+          entities.forEach((entity, index) => { entity.x = rows[index]; });
+          delete win.PokeCatchScorerMatchups[id];
+          finish('ready');
+        } else {
+          finish('error');
+        }
+      };
+      script.onerror = () => finish('error');
+      const timeout = win.setTimeout(script.onerror, 30000);
+      doc.head.appendChild(script);
+    }
+
+    return { status, load };
+  }
+
   function init(options) {
     const opts = options || {};
     const win = opts.window || root;
@@ -287,8 +336,19 @@
     if (!State || !I18n || !scores) {
       const target = doc.getElementById('top') || doc.getElementById('app');
       if (target) {
-        const errorLang = I18n ? detectLang() : 'en';
-        target.textContent = loadErrorMessage(I18n, errorLang);
+        const errorLang = detectLang();
+        const notice = doc.createElement('div');
+        notice.className = 'data-status';
+        const message = doc.createElement('p');
+        message.setAttribute('role', 'status');
+        message.textContent = loadErrorMessage(I18n, errorLang);
+        const retry = doc.createElement('button');
+        retry.className = 'button';
+        retry.type = 'button';
+        retry.textContent = I18n?.[errorLang]?.['common.retry'] || (errorLang === 'zh' ? '重试' : 'Retry');
+        retry.addEventListener('click', () => win.location.reload());
+        notice.append(message, retry);
+        target.replaceChildren(notice);
       }
       return null;
     }
@@ -424,6 +484,7 @@
       },
     };
     let dialogState = null;
+    const matchupLoader = createMatchupLoader(doc, win, scores, refreshMatchupViews);
     let typeTooltipCache = { lang: null, map: null };
 
     function t(key, vars) {
@@ -631,13 +692,19 @@
       const shortClientSha = fullClientSha.length > 8
         ? fullClientSha.slice(0, 8)
         : fullClientSha;
-      setText(els.build, t('header.build', {
+      const stamp = doc.querySelector('meta[name="site-commit"]')?.getAttribute('content') ?? '';
+      const commit = /^[0-9a-f]{40}$/.test(stamp) ? stamp : '';
+      const buildLabel = t('header.build', {
         version: meta.version != null ? meta.version : '—',
         built: meta.built != null ? meta.built : '—',
         clientVersion: meta.clientVersion != null ? meta.clientVersion : '—',
         clientSha: shortClientSha,
-      }));
-      if (els.build) els.build.title = fullClientSha;
+      });
+      const suffix = commit ? ' · ' + t('header.commit', { sha: commit.slice(0, 8) }) : '';
+      setText(els.build, buildLabel + suffix);
+      if (els.build) {
+        els.build.title = (commit ? [fullClientSha, t('header.commit', { sha: commit })] : [fullClientSha]).join('\n');
+      }
       setText(els.lang, t('header.langButton'));
       setAttr(els.lang, 'aria-label', t('header.switchLang'));
       if (els.lang) els.lang.title = t('header.switchLang');
@@ -982,6 +1049,8 @@
     function renderResults() {
       const candidates = filterCandidates(scores, State, state);
       const ranked = rankIndices(scores, State, modeGrades, state);
+      const showLeagueCosts = state.tab === 'league' && ranked.length > 0 && (scores.league || []).length > 0;
+      if (showLeagueCosts) matchupLoader.load('league');
       if (els.resultsPanel) els.resultsPanel.dataset.mode = state.tab;
       setText(els.title, t(`results.title.${state.tab}`));
       setText(els.sub, subtitleForTab());
@@ -1011,7 +1080,10 @@
         if (label) setText(els.boardsJump, t(label));
       }
       setText(els.filterSummary, summary);
-      if (els.top) els.top.innerHTML = renderTop(ranked, candidates.length);
+      if (els.top) {
+        els.top.innerHTML = (showLeagueCosts ? matchupStatusHtml('league') : '')
+          + renderTop(ranked, candidates.length);
+      }
       if (els.boards) els.boards.innerHTML = renderBoards(candidates);
       const statusText = `${t(`tabs.${state.tab}`)} · ${summary}`;
       if (els.status && els.status.textContent !== statusText) {
@@ -2114,6 +2186,52 @@
       return '';
     }
 
+    function detailDependency(section) {
+      const { tab } = dialogState;
+      if (tab === 'overall') {
+        const mode = section === 'formula' ? 'league' : 'tower';
+        return state.fields.includes(mode) ? mode : null;
+      }
+      return section === 'formula' || tab === 'tower' || tab === 'league' ? tab : null;
+    }
+
+    function matchupStatusHtml(mode) {
+      const status = matchupLoader.status(mode);
+      if (status === 'ready') return '';
+      const message = t(status === 'error' ? 'detail.matchupLoadError' : 'detail.matchupLoading');
+      const retry = status === 'error'
+        ? `<button type="button" class="button" data-matchup-retry="${escapeHtml(mode)}">${escapeHtml(t('common.retry'))}</button>`
+        : '';
+      return `<div class="data-status"><p role="status">${escapeHtml(message)}</p>${retry}</div>`;
+    }
+
+    function detailMatchupContent(section) {
+      const notice = matchupStatusHtml(detailDependency(section));
+      if (notice) return notice;
+      return section === 'formula' ? detailFormulaHtml(dialogState.tab) : buildMatchupsHtml();
+    }
+
+    function refreshMatchupViews(mode) {
+      if (mode === 'league' && state.tab === 'league') renderResults();
+      if (!dialogState || !els.dialogBody) return;
+      for (const section of ['formula', 'matchups']) {
+        if (detailDependency(section) !== mode) continue;
+        const content = els.dialogBody.querySelector(`[data-matchup-content="${section}"]`);
+        if (content) content.innerHTML = detailMatchupContent(section);
+      }
+    }
+
+    function retryMatchups(event) {
+      const retry = event.target.closest('[data-matchup-retry]');
+      if (!retry) return false;
+      const mode = retry.dataset.matchupRetry;
+      if (State.MODES.includes(mode)) {
+        matchupLoader.load(mode, true);
+        refreshMatchupViews(mode);
+      }
+      return true;
+    }
+
     function detailTasteHtml(taste) {
       if (!taste) return '';
       const change = Math.round(Math.abs(taste.delta) * 10) / 10;
@@ -2216,11 +2334,11 @@
         + '</section>'
         + '<section class="detail-section formula-section">'
         + `<h3 id="detail-formula" tabindex="-1">${escapeHtml(t('detail.formulaTitle'))} · ${escapeHtml(t(`tabs.${tab}`))}</h3>`
-        + detailFormulaHtml(tab)
+        + `<div class="detail-matchup-content" data-matchup-content="formula">${detailMatchupContent('formula')}</div>`
         + '</section>'
         + '<section class="detail-section">'
         + `<h3 id="detail-matchups" tabindex="-1">${escapeHtml(t('detail.bestWorstTitle'))}</h3>`
-        + buildMatchupsHtml()
+        + `<div class="detail-matchup-content" data-matchup-content="matchups">${detailMatchupContent('matchups')}</div>`
         + '</section>';
     }
 
@@ -2228,6 +2346,8 @@
       if (!dialogState || !els.dialogBody) return;
       const pokemon = scores.pokemon[dialogState.index];
       if (!pokemon) return;
+      matchupLoader.load(detailDependency('formula'));
+      matchupLoader.load(detailDependency('matchups'));
       const name = pokemonName(pokemon);
       setText(els.dialogTitle, name);
       setText(
@@ -2319,6 +2439,7 @@
 
     function onDetailClick(event) {
       if (!dialogState) return;
+      if (retryMatchups(event)) return;
       const button = event.target.closest('[data-focus-entity]');
       if (!button) return;
       const kind = button.dataset.focusEntity;
@@ -2329,10 +2450,12 @@
       else if (kind === 'trainer') dialogState.focusTrainer = value;
       renderDetail(kind);
       const select = els.dialogBody.querySelector(`[data-detail-select="${kind}"]`);
-      select?.scrollIntoView({ block: 'nearest' });
+      if (select) select.scrollIntoView({ block: 'nearest' });
+      else jumpTo(byId('detail-formula'));
     }
 
     function onAppClick(event) {
+      if (retryMatchups(event)) return;
       const actionEl = event.target.closest('[data-action]');
       if (actionEl) {
         const action = actionEl.dataset.action;
@@ -2537,6 +2660,7 @@
     effectivePokemonHp,
     bossDotContribution,
     loadErrorMessage,
+    createMatchupLoader,
     isReservedInPageHash,
   };
 
