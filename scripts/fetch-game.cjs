@@ -4,27 +4,19 @@ const { createHash, randomBytes } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { parseArgs } = require('node:util');
+const { CLIENT_PACK_LOCALES } = require('../docs/i18n.js');
 
 const BOOT_URL = 'https://pokecatch-online.pages.dev/boot.js';
 const DEFAULT_OUT_DIR = path.resolve(__dirname, '..', 'dev', 'local');
-
-const INPUTS = {
-  bundle: {
-    fileName: 'bundle-app.js',
-    urlKey: 'bundleUrl',
-    bootLabel: 'bundle',
-  },
-  zh: {
-    fileName: 'lang-zh-Hans.js',
-    urlKey: 'zhUrl',
-    bootLabel: 'zh-Hans',
-  },
-  en: {
-    fileName: 'lang-en.js',
-    urlKey: 'enUrl',
-    bootLabel: 'en',
-  },
-};
+const PACK_INPUTS = Object.fromEntries(
+  CLIENT_PACK_LOCALES.map((code) => [
+    code,
+    {
+      fileName: `lang-${code}.js`,
+      bootLabel: code,
+    },
+  ]),
+);
 
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -70,12 +62,12 @@ function resolveGameUrls(bootSource) {
   const languageSource = languageStart >= 0
     ? bootSource.slice(languageStart)
     : bootSource;
+  const languageUrls = {};
+  for (const code of CLIENT_PACK_LOCALES) {
+    languageUrls[code] = extractLanguageUrl(languageSource, code);
+  }
 
-  return {
-    bundleUrl,
-    zhUrl: extractLanguageUrl(languageSource, 'zh-Hans'),
-    enUrl: extractLanguageUrl(languageSource, 'en'),
-  };
+  return { bundleUrl, languageUrls };
 }
 
 function getFetch(fetchImpl) {
@@ -160,16 +152,36 @@ async function writeAtomically(outDir, files) {
   }
 }
 
+function normalizeOverrides(options = {}) {
+  const overrides = {
+    bundle: options.bundle ? path.resolve(options.bundle) : null,
+  };
+  const direct = options.locales && typeof options.locales === 'object'
+    ? options.locales
+    : {};
+  const aliases = {
+    zh: 'zh-Hans',
+    'zh-hans': 'zh-Hans',
+    'zh-hant': 'zh-Hant',
+  };
+  for (const code of CLIENT_PACK_LOCALES) {
+    const alias = Object.entries(aliases).find(([, target]) => target === code)?.[0];
+    const value = direct[code]
+      ?? options[code]
+      ?? (alias ? options[alias] : null);
+    overrides[code] = value ? path.resolve(value) : null;
+  }
+  return overrides;
+}
+
 async function fetchGameInputs(options = {}) {
   const outDir = path.resolve(options.outDir || DEFAULT_OUT_DIR);
   const offline = Boolean(options.offline);
-  const overrides = {
-    bundle: options.bundle ? path.resolve(options.bundle) : null,
-    zh: options.zh ? path.resolve(options.zh) : null,
-    en: options.en ? path.resolve(options.en) : null,
-  };
-  const keys = Object.keys(INPUTS);
-  const needsRemote = !offline && keys.some((key) => !overrides[key]);
+  const overrides = normalizeOverrides(options);
+  const needsRemote = !offline && (
+    !overrides.bundle
+    || CLIENT_PACK_LOCALES.some((code) => !overrides[code])
+  );
   let resolved = null;
 
   if (needsRemote) {
@@ -179,39 +191,58 @@ async function fetchGameInputs(options = {}) {
   }
 
   const contents = {};
-  for (const key of keys) {
-    const input = INPUTS[key];
-    if (overrides[key]) {
-      contents[key] = await readFile(overrides[key], input.bootLabel);
+  const filenames = { bundle: 'bundle-app.js' };
+  for (const code of CLIENT_PACK_LOCALES) {
+    filenames[code] = PACK_INPUTS[code].fileName;
+  }
+
+  if (overrides.bundle) {
+    contents.bundle = await readFile(overrides.bundle, 'bundle');
+  } else if (offline) {
+    contents.bundle = await readFile(path.join(outDir, filenames.bundle), 'offline bundle');
+  } else {
+    contents.bundle = await fetchBuffer(resolved.bundleUrl, getFetch(options.fetchImpl));
+  }
+
+  for (const code of CLIENT_PACK_LOCALES) {
+    const input = PACK_INPUTS[code];
+    if (overrides[code]) {
+      contents[code] = await readFile(overrides[code], input.bootLabel);
     } else if (offline) {
-      contents[key] = await readFile(
+      contents[code] = await readFile(
         path.join(outDir, input.fileName),
         `offline ${input.bootLabel}`,
       );
     } else {
-      const url = resolved[input.urlKey];
-      contents[key] = await fetchBuffer(url, getFetch(options.fetchImpl));
+      contents[code] = await fetchBuffer(
+        resolved.languageUrls[code],
+        getFetch(options.fetchImpl),
+      );
     }
   }
 
   const manifest = {
     bootUrl: resolved ? BOOT_URL : null,
+    bundle: {
+      file: filenames.bundle,
+      url: resolved ? resolved.bundleUrl : null,
+      sha256: sha256(contents.bundle),
+    },
+    packs: {},
   };
-  for (const key of keys) {
-    const input = INPUTS[key];
-    manifest[key] = {
-      file: input.fileName,
-      url: resolved ? resolved[input.urlKey] : null,
-      sha256: sha256(contents[key]),
-    };
-  }
-
-  const paths = {};
   const writes = [];
-  for (const key of keys) {
-    const filePath = path.join(outDir, INPUTS[key].fileName);
-    paths[`${key}Path`] = filePath;
+  const paths = {};
+  for (const [key, filename] of Object.entries(filenames)) {
+    const filePath = path.join(outDir, filename);
+    paths[key] = filePath;
     writes.push({ filePath, data: contents[key] });
+    if (key !== 'bundle') {
+      manifest.packs[key] = {
+        file: filename,
+        url: resolved ? resolved.languageUrls[key] : null,
+        sha256: sha256(contents[key]),
+      };
+    }
   }
   writes.push({
     filePath: path.join(outDir, 'inputs.json'),
@@ -221,9 +252,10 @@ async function fetchGameInputs(options = {}) {
   await writeAtomically(outDir, writes);
 
   return {
-    bundlePath: paths.bundlePath,
-    zhPath: paths.zhPath,
-    enPath: paths.enPath,
+    bundlePath: paths.bundle,
+    packPaths: Object.fromEntries(
+      CLIENT_PACK_LOCALES.map((code) => [code, paths[code]]),
+    ),
     manifest,
   };
 }
@@ -234,6 +266,7 @@ Options:
   --out <dir>       Output directory (default: dev/local)
   --bundle <file>   Use an existing local bundle instead of downloading it
   --zh <file>       Use an existing local zh-Hans pack instead of downloading it
+  --zh-hant <file>  Use an existing local zh-Hant pack instead of downloading it
   --en <file>       Use an existing local en pack instead of downloading it
   --offline         Do not use the network; read existing files from --out
   -h, --help        Show this help
@@ -246,6 +279,7 @@ async function main(argv = process.argv.slice(2)) {
       out: { type: 'string' },
       bundle: { type: 'string' },
       zh: { type: 'string' },
+      'zh-hant': { type: 'string' },
       en: { type: 'string' },
       offline: { type: 'boolean', default: false },
       help: { type: 'boolean', short: 'h', default: false },
@@ -261,14 +295,18 @@ async function main(argv = process.argv.slice(2)) {
   const result = await fetchGameInputs({
     outDir: values.out,
     bundle: values.bundle,
-    zh: values.zh,
-    en: values.en,
+    locales: {
+      'zh-Hans': values.zh,
+      'zh-Hant': values['zh-hant'],
+      en: values.en,
+    },
     offline: values.offline,
   });
 
   process.stdout.write(`Saved game inputs to ${path.dirname(result.bundlePath)}\n`);
-  for (const key of Object.keys(INPUTS)) {
-    const entry = result.manifest[key];
+  process.stdout.write(`  ${result.manifest.bundle.file} ${result.manifest.bundle.sha256}\n`);
+  for (const code of CLIENT_PACK_LOCALES) {
+    const entry = result.manifest.packs[code];
     process.stdout.write(`  ${entry.file} ${entry.sha256}\n`);
   }
 }
@@ -282,6 +320,7 @@ if (require.main === module) {
 
 module.exports = {
   BOOT_URL,
+  CLIENT_PACK_LOCALES,
   fetchGameInputs,
   resolveGameUrls,
 };

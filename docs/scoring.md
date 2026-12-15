@@ -68,16 +68,16 @@ Overall 对当前勾选的模式分数做等权算术平均，不对已归一化
 
 ### 数据、构建与版本
 
-- 每次构建都从 `https://pokecatch-online.pages.dev/boot.js` 解析当前客户端 bundle 与 `zh-Hans`、`en` 语言包，只解析声明式字面量，不执行游戏客户端代码。原始输入保存在被 gitignore 的 `dev/local/`，仓库提交派生的 `docs/scores.js` 和 `docs/matchups/`。
-- `docs/scores.js` 的 `window.SCORES.meta` 是构建元数据来源，记录站点版本、构建日期、客户端版本、客户端完整 SHA-256 与两份语言包的 SHA-256；页头显示站点版本、构建日期、客户端版本和客户端 SHA 前 8 位（悬停显示完整值）。当前值请直接查看页头或 `window.SCORES.meta`，本文档不复制会随更新变化的具体日期、版本或哈希；数据规模同样以生成数据和页面副标题为准。
-- GitHub Actions 的数据更新由 `workflow_dispatch` 手动触发。下载、生成、测试和新鲜度检查全通过后，工作流提交榜单和对局文件。对局文件名含内容版本，确保每个榜单快照加载配套的明细。
+- 每次构建都从 `https://pokecatch-online.pages.dev/boot.js` 解析当前客户端 bundle 与 `en`、`zh-Hans`、`zh-Hant` 三个语言包，只解析声明式字面量，不执行游戏客户端代码。原始输入保存在被 gitignore 的 `dev/local/`，仓库提交派生的 `docs/scores.js`、`docs/matchups/` 和 `docs/locales/*.names.js`；各语言界面词典位于 `docs/locales/*.ui.js`。
+- `docs/scores.js` 的 `window.SCORES.meta` 是构建元数据来源，记录站点版本、构建日期、客户端版本、客户端完整 SHA-256 与 `packs` 中全部语言包的 SHA-256；页头显示站点版本、构建日期、客户端版本和客户端 SHA 前 8 位（悬停显示完整值）。当前值请直接查看页头或 `window.SCORES.meta`，本文档不复制会随更新变化的具体日期、版本或哈希；数据规模同样以生成数据和页面副标题为准。
+- GitHub Actions 的数据更新由 `workflow_dispatch` 手动触发。下载、生成、测试和新鲜度检查全通过后，工作流提交榜单、对局文件与语言名称资源。对局文件名含内容版本，确保每个榜单快照加载配套的明细；界面与名称资源按当前语言按需加载。
 
 ### 限制
 
 - 不读取存档或盒子，不提供按盒子评分、账号、登录、云同步或扩展联动。
 - 这是期望值模型：以当前客户端常量、平均命中/伤害浮动估算表现。基准榜不模拟性格、口味、好友加成、玩家操作或逐场随机波动；满配榜按上述 R5 与 2 喜欢 + 1 讨厌口味规则计算，仍不模拟性格、好友加成、玩家操作或逐场随机波动，不保证实战结果。
 - 游戏更新可能改变属性、招式、Boss、生态、竞技塔或联盟数据，从而改变分数和排名；不同构建日期的分数不保证可比，请先对齐页头的构建日期、客户端版本与客户端 SHA。
-- 覆盖范围取决于当前客户端：某个地区在某模式没有数据时不会出现在该模式；界面当前只提供简体中文与英文。本项目仅参考公开站点的功能与评分口径，不复用其源码或生成数据。
+- 覆盖范围取决于当前客户端：某个地区在某模式没有数据时不会出现在该模式；界面与游戏内名称支持简体中文、繁体中文与英文，并按当前语言按需加载。本项目仅参考公开站点的功能与评分口径，不复用其源码或生成数据。
 
 ## English
 
@@ -147,13 +147,13 @@ Overall is the equal-weight arithmetic mean of the currently selected mode score
 
 ### Data, build, and versioning
 
-- Every build resolves the current client bundle and the `zh-Hans` / `en` language packs from `https://pokecatch-online.pages.dev/boot.js`, parsing declarative literals only without executing game client code. Raw inputs stay in gitignored `dev/local/`. The repository tracks generated `docs/scores.js` and `docs/matchups/`.
-- `window.SCORES.meta` in `docs/scores.js` is the source of build metadata: site version, build date, client version, full client SHA-256, and both language-pack SHA-256 values. The header displays the site version, build date, client version, and the first 8 characters of the client SHA (hover for the full value). Read the header or `window.SCORES.meta` for current values; this guide does not copy update-sensitive dates, versions, or hashes. Dataset counts likewise come from the generated `docs/scores.js` payload and the page subtitles.
-- The GitHub Actions update runs on `workflow_dispatch` and commits the rankings and matchup files after fetch, update, tests, and the freshness check all pass. Matchup filenames include content revisions so each ranking snapshot uses the matching details.
+- Every build resolves the current client bundle and the `en`, `zh-Hans`, and `zh-Hant` language packs from `https://pokecatch-online.pages.dev/boot.js`, parsing declarative literals only without executing game client code. Raw inputs stay in gitignored `dev/local/`. The repository tracks generated `docs/scores.js`, `docs/matchups/`, and `docs/locales/*.names.js`; hand-authored UI dictionaries live in `docs/locales/*.ui.js`.
+- `window.SCORES.meta` in `docs/scores.js` is the source of build metadata: site version, build date, client version, full client SHA-256, and the `packs` map of language-pack SHA-256 values. The header displays the site version, build date, client version, and the first 8 characters of the client SHA (hover for the full value). Read the header or `window.SCORES.meta` for current values; this guide does not copy update-sensitive dates, versions, or hashes. Dataset counts likewise come from the generated `docs/scores.js` payload and the page subtitles.
+- The GitHub Actions update runs on `workflow_dispatch` and commits the rankings, matchup files, and localized name assets after fetch, update, tests, and the freshness check all pass. Matchup filenames include content revisions so each ranking snapshot uses the matching details; locale UI and name assets load on demand for the active language.
 
 ### Limitations
 
 - It does not read saves or boxes and offers no box-based advice, account, login, cloud sync, or extension integration.
 - This is an expected-value model: current client constants and average accuracy/damage rolls estimate performance. The baseline board does not model natures, tastes, friendship bonuses, player skill, or every battle-level random outcome; the max-build board applies the R5 and two-liked / one-disliked max-taste rules above but still does not model natures, friendship bonuses, player skill, or every battle-level random outcome, and it does not guarantee in-game results.
 - Game updates can change types, moves, bosses, biomes, Tower floors, or League data, which changes grades and rankings. Scores from different build dates are not guaranteed comparable; match the build date, client version, and client SHA shown in the header first.
-- Coverage depends on the current client: a region without data for a mode is omitted from that mode. The UI currently supports Simplified Chinese and English only. This project references the public site only for feature parity and scoring conventions and does not reuse its source code or generated data.
+- Coverage depends on the current client: a region without data for a mode is omitted from that mode. The UI and in-game names support Simplified Chinese, Traditional Chinese, and English, loaded on demand for the active language. This project references the public site only for feature parity and scoring conventions and does not reuse its source code or generated data.

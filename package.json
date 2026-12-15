@@ -1,8 +1,8 @@
 {
   "name": "pokecatch-scorer",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
-  "description": "Public bilingual static PokeCatch scoring site",
+  "description": "Public multilingual static PokeCatch scoring site",
   "scripts": {
     "test": "TZ=Asia/Shanghai node --expose-internals --test tests/*.test.js",
     "fetch": "node --expose-internals scripts/fetch-game.cjs",

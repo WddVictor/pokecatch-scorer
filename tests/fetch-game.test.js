@@ -1,9 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { CLIENT_PACK_LOCALES } = require('../docs/i18n.js');
 const {
   BOOT_URL,
   fetchGameInputs,
@@ -11,22 +13,27 @@ const {
 } = require('../scripts/fetch-game.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
+const PACK_URLS = {
+  'zh-Hans': 'https://pokecatch-online.app/bundle/lang-zh-Hans.4444444444.js',
+  'zh-Hant': 'https://pokecatch-online.app/bundle/lang-zh-Hant.5555555555.js',
+  en: 'https://pokecatch-online.app/bundle/lang-en.1111111111.js',
+};
+const BUNDLE_URL = 'https://pokecatch-online.app/bundle/app.abcdef1234.js';
 const BOOT_SOURCE = [
   'window.LANG_FILES={',
   'fr:[],',
-  'en:["https://pokecatch-online.app/bundle/lang-en.46350328b9.js"],',
-  '"zh-Hans":["https://pokecatch-online.app/bundle/lang-zh-Hans.595c3dbd02.js"]',
+  ...CLIENT_PACK_LOCALES.map((code, index) => (
+    `${JSON.stringify(code)}:[${JSON.stringify(PACK_URLS[code])}]${index === CLIENT_PACK_LOCALES.length - 1 ? '' : ','}`
+  )),
   '};',
-  'var o={css:"https://pokecatch-online.app/bundle/app.01f3458ae5.css",',
+  'var o={css:"https://pokecatch-online.app/bundle/app.abcdef1234.css",',
   'vendor:["https://pokecatch-online.app/bundle/vendor-supabase.8596965fe9.js"],',
-  'js:"https://pokecatch-online.app/bundle/app.b2c3cb2405.js"};',
+  `js:${JSON.stringify(BUNDLE_URL)}};`,
 ].join('');
 
-const EXPECTED_URLS = {
-  bundleUrl: 'https://pokecatch-online.app/bundle/app.b2c3cb2405.js',
-  zhUrl: 'https://pokecatch-online.app/bundle/lang-zh-Hans.595c3dbd02.js',
-  enUrl: 'https://pokecatch-online.app/bundle/lang-en.46350328b9.js',
-};
+function sha256(value) {
+  return createHash('sha256').update(value).digest('hex');
+}
 
 function makeTempDir(t, prefix) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -34,22 +41,26 @@ function makeTempDir(t, prefix) {
   return dir;
 }
 
-test('resolveGameUrls resolves bundle and language URLs from boot source', () => {
+test('resolveGameUrls resolves the bundle and every client language pack URL', () => {
   assert.equal(BOOT_URL, 'https://pokecatch-online.pages.dev/boot.js');
-  assert.deepEqual(resolveGameUrls(BOOT_SOURCE), EXPECTED_URLS);
+  assert.deepEqual(resolveGameUrls(BOOT_SOURCE), {
+    bundleUrl: BUNDLE_URL,
+    languageUrls: PACK_URLS,
+  });
 });
 
-test('resolveGameUrls rejects boot source without a bundle URL', () => {
-  const bootWithoutBundle = [
-    'window.LANG_FILES={',
-    'en:["https://pokecatch-online.app/bundle/lang-en.46350328b9.js"],',
-    '"zh-Hans":["https://pokecatch-online.app/bundle/lang-zh-Hans.595c3dbd02.js"]',
-    '};',
-  ].join('');
-
+test('resolveGameUrls rejects boot source without a bundle or a language pack', () => {
   assert.throws(
-    () => resolveGameUrls(bootWithoutBundle),
+    () => resolveGameUrls('window.LANG_FILES={fr:[]};'),
     { message: 'Unsupported boot bundle' },
+  );
+  const withoutTraditional = BOOT_SOURCE.replace(
+    /,?"zh-Hant":\[[^\]]+\]/,
+    '',
+  );
+  assert.throws(
+    () => resolveGameUrls(withoutTraditional),
+    { message: 'Unsupported boot language pack: zh-Hant' },
   );
 });
 
@@ -57,9 +68,8 @@ test('fetchGameInputs downloads boot assets and records SHA-256 hashes', async (
   const outDir = makeTempDir(t, 'pokecatch-fetch-');
   const bodies = new Map([
     [BOOT_URL, BOOT_SOURCE],
-    [EXPECTED_URLS.bundleUrl, 'bundle-source\n'],
-    [EXPECTED_URLS.zhUrl, 'zh-source\n'],
-    [EXPECTED_URLS.enUrl, 'en-source\n'],
+    [BUNDLE_URL, 'bundle-source\n'],
+    ...CLIENT_PACK_LOCALES.map((code) => [PACK_URLS[code], `${code}-source\n`]),
   ]);
   const fetchImpl = async (url) => {
     assert.ok(bodies.has(url), `Unexpected URL: ${url}`);
@@ -69,45 +79,47 @@ test('fetchGameInputs downloads boot assets and records SHA-256 hashes', async (
   const result = await fetchGameInputs({ outDir, fetchImpl });
 
   assert.equal(result.bundlePath, path.join(outDir, 'bundle-app.js'));
-  assert.equal(result.zhPath, path.join(outDir, 'lang-zh-Hans.js'));
-  assert.equal(result.enPath, path.join(outDir, 'lang-en.js'));
   assert.equal(fs.readFileSync(result.bundlePath, 'utf8'), 'bundle-source\n');
-  assert.equal(fs.readFileSync(result.zhPath, 'utf8'), 'zh-source\n');
-  assert.equal(fs.readFileSync(result.enPath, 'utf8'), 'en-source\n');
+  for (const code of CLIENT_PACK_LOCALES) {
+    assert.equal(result.packPaths[code], path.join(outDir, `lang-${code}.js`));
+    assert.equal(
+      fs.readFileSync(result.packPaths[code], 'utf8'),
+      `${code}-source\n`,
+    );
+  }
 
   const manifest = JSON.parse(
     fs.readFileSync(path.join(outDir, 'inputs.json'), 'utf8'),
   );
   assert.deepEqual(manifest, result.manifest);
-  assert.deepEqual(manifest, {
-    bootUrl: BOOT_URL,
-    bundle: {
-      file: 'bundle-app.js',
-      url: EXPECTED_URLS.bundleUrl,
-      sha256: '89b67889bc76bf43731329f92d960741b2617997edda3e11da48da8141e3dc21',
-    },
-    zh: {
-      file: 'lang-zh-Hans.js',
-      url: EXPECTED_URLS.zhUrl,
-      sha256: '178724e2412ce15b9d7e6ca2f57d411e5ed9b286951791ed7c00eb387090a6d5',
-    },
-    en: {
-      file: 'lang-en.js',
-      url: EXPECTED_URLS.enUrl,
-      sha256: '36b615524c60925e411454ad1386d100f1c1da208bb934ae1c1ed313ea0deab3',
-    },
+  assert.deepEqual(manifest.bundle, {
+    file: 'bundle-app.js',
+    url: BUNDLE_URL,
+    sha256: sha256('bundle-source\n'),
   });
+  for (const code of CLIENT_PACK_LOCALES) {
+    assert.deepEqual(manifest.packs[code], {
+      file: `lang-${code}.js`,
+      url: PACK_URLS[code],
+      sha256: sha256(`${code}-source\n`),
+    });
+  }
   assert.deepEqual(
     fs.readdirSync(outDir).sort(),
-    ['bundle-app.js', 'inputs.json', 'lang-en.js', 'lang-zh-Hans.js'],
+    [
+      'bundle-app.js',
+      'inputs.json',
+      ...CLIENT_PACK_LOCALES.map((code) => `lang-${code}.js`),
+    ].sort(),
   );
 });
 
 test('fetchGameInputs reads existing files without network in offline mode', async (t) => {
   const outDir = makeTempDir(t, 'pokecatch-offline-');
   fs.writeFileSync(path.join(outDir, 'bundle-app.js'), 'offline-bundle\n');
-  fs.writeFileSync(path.join(outDir, 'lang-zh-Hans.js'), 'offline-zh\n');
-  fs.writeFileSync(path.join(outDir, 'lang-en.js'), 'offline-en\n');
+  for (const code of CLIENT_PACK_LOCALES) {
+    fs.writeFileSync(path.join(outDir, `lang-${code}.js`), `offline-${code}\n`);
+  }
 
   const result = await fetchGameInputs({
     outDir,
@@ -119,48 +131,40 @@ test('fetchGameInputs reads existing files without network in offline mode', asy
 
   assert.equal(result.manifest.bootUrl, null);
   assert.equal(result.manifest.bundle.url, null);
-  assert.equal(result.manifest.zh.url, null);
-  assert.equal(result.manifest.en.url, null);
-  assert.equal(
-    result.manifest.bundle.sha256,
-    'fee00a8c5158e8afb64aeeef24187c27575773884f689f5aebaee217e1a108d3',
-  );
-  assert.equal(
-    result.manifest.zh.sha256,
-    'd8c25ed598084723bd564061d4a8e81c946015f789e63490e7d069e9577e93e2',
-  );
-  assert.equal(
-    result.manifest.en.sha256,
-    'f6a301fc172b256c1928e697965bd58c287027eb21edc9f9448909de494b8adb',
-  );
+  for (const code of CLIENT_PACK_LOCALES) {
+    assert.equal(result.manifest.packs[code].url, null);
+    assert.equal(
+      result.manifest.packs[code].sha256,
+      sha256(`offline-${code}\n`),
+    );
+  }
 });
 
-test('CLI supports --out, --bundle, --zh, --en, and --offline', (t) => {
+test('CLI accepts all language pack overrides and offline mode', (t) => {
   const root = makeTempDir(t, 'pokecatch-cli-');
   const sources = path.join(root, 'sources');
   const outDir = path.join(root, 'out');
   fs.mkdirSync(sources);
   const bundle = path.join(sources, 'bundle.js');
-  const zh = path.join(sources, 'zh.js');
-  const en = path.join(sources, 'en.js');
   fs.writeFileSync(bundle, 'offline-bundle\n');
-  fs.writeFileSync(zh, 'offline-zh\n');
-  fs.writeFileSync(en, 'offline-en\n');
+  const flags = ['--bundle', bundle, '--out', outDir, '--offline'];
+
+  for (const code of CLIENT_PACK_LOCALES) {
+    const file = path.join(sources, `${code}.js`);
+    fs.writeFileSync(file, `offline-${code}\n`);
+    const cliFlag = code === 'zh-Hans'
+      ? '--zh'
+      : code === 'zh-Hant'
+        ? '--zh-hant'
+        : `--${code}`;
+    flags.push(cliFlag, file);
+  }
 
   const result = spawnSync(
     process.execPath,
     [
-      '--expose-internals',
       path.join(ROOT, 'scripts', 'fetch-game.cjs'),
-      '--out',
-      outDir,
-      '--bundle',
-      bundle,
-      '--zh',
-      zh,
-      '--en',
-      en,
-      '--offline',
+      ...flags,
     ],
     { encoding: 'utf8' },
   );
@@ -170,13 +174,11 @@ test('CLI supports --out, --bundle, --zh, --en, and --offline', (t) => {
     fs.readFileSync(path.join(outDir, 'bundle-app.js'), 'utf8'),
     'offline-bundle\n',
   );
-  assert.equal(
-    fs.readFileSync(path.join(outDir, 'lang-zh-Hans.js'), 'utf8'),
-    'offline-zh\n',
-  );
-  assert.equal(
-    fs.readFileSync(path.join(outDir, 'lang-en.js'), 'utf8'),
-    'offline-en\n',
-  );
+  for (const code of CLIENT_PACK_LOCALES) {
+    assert.equal(
+      fs.readFileSync(path.join(outDir, `lang-${code}.js`), 'utf8'),
+      `offline-${code}\n`,
+    );
+  }
   assert.ok(fs.existsSync(path.join(outDir, 'inputs.json')));
 });

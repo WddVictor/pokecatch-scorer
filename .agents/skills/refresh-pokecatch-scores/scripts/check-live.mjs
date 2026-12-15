@@ -3,9 +3,14 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 
 const require = createRequire(import.meta.url);
-const { BOOT_URL, resolveGameUrls } = require('../../../../scripts/fetch-game.cjs');
+const {
+  BOOT_URL,
+  CLIENT_PACK_LOCALES,
+  resolveGameUrls,
+} = require('../../../../scripts/fetch-game.cjs');
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(SCRIPT_DIR, '../../../..');
@@ -35,15 +40,17 @@ function readLocalMeta() {
   if (!fs.existsSync(SCORES_PATH)) {
     return { meta: null, reason: 'missing-output' };
   }
-  let text = fs.readFileSync(SCORES_PATH, 'utf8');
-  let match = text.match(/"meta":\s*(\{[^{}]*\})/);
-  if (!match) {
-    const prefix = text.slice(0, 8192);
-    match = prefix.match(/"meta":\s*(\{[^{}]*\})/);
-  }
-  if (!match) return { meta: null, reason: 'unreadable-output' };
   try {
-    return { meta: JSON.parse(match[1]), reason: null };
+    const context = { window: {} };
+    vm.runInNewContext(fs.readFileSync(SCORES_PATH, 'utf8'), context, {
+      filename: SCORES_PATH,
+      timeout: 5000,
+    });
+    const meta = context.window?.SCORES?.meta;
+    if (!meta || typeof meta !== 'object') {
+      return { meta: null, reason: 'unreadable-output' };
+    }
+    return { meta, reason: null };
   } catch {
     return { meta: null, reason: 'unreadable-output' };
   }
@@ -73,17 +80,19 @@ function localMetaView(meta) {
     version: meta.version ?? null,
     clientVersion: meta.clientVersion ?? null,
     clientSha: meta.clientSha ?? null,
-    zhSha: meta.zhSha ?? null,
-    enSha: meta.enSha ?? null,
+    packs: meta.packs && typeof meta.packs === 'object' ? meta.packs : {},
   };
 }
 
 function changedView(local, live) {
-  if (!local) return { bundle: true, zh: true, en: true };
+  const packs = {};
+  for (const code of CLIENT_PACK_LOCALES) {
+    packs[code] = !local || local.packs?.[code] !== live.packs[code];
+  }
+  if (!local) return { bundle: true, packs };
   return {
     bundle: local.clientSha !== live.clientSha,
-    zh: local.zhSha !== live.zhSha,
-    en: local.enSha !== live.enSha,
+    packs,
   };
 }
 
@@ -97,25 +106,26 @@ async function main() {
   const bootSource = (await fetchBuffer(BOOT_URL)).toString('utf8');
   const resolved = resolveGameUrls(bootSource);
 
-  const [bundle, zh, en] = await Promise.all([
+  const [bundle, ...packBuffers] = await Promise.all([
     fetchBuffer(resolved.bundleUrl),
-    fetchBuffer(resolved.zhUrl),
-    fetchBuffer(resolved.enUrl),
+    ...CLIENT_PACK_LOCALES.map((code) => fetchBuffer(resolved.languageUrls[code])),
   ]);
 
   const live = {
     clientSha: sha256(bundle),
-    zhSha: sha256(zh),
-    enSha: sha256(en),
+    packs: Object.fromEntries(
+      CLIENT_PACK_LOCALES.map((code, index) => [code, sha256(packBuffers[index])]),
+    ),
   };
   const { meta, reason } = readLocalMeta();
   const local = localMetaView(meta);
   const changed = changedView(local, live);
+  const anyPackChanged = Object.values(changed.packs).some(Boolean);
 
   let status = 'up-to-date';
   if (!local) {
     status = reason || 'unreadable-output';
-  } else if (changed.bundle || changed.zh || changed.en) {
+  } else if (changed.bundle || anyPackChanged) {
     status = 'update-available';
   }
 
@@ -139,15 +149,22 @@ async function main() {
       `local: version ${local.version}, built ${local.built}, client ${local.clientVersion}\n`,
     );
     process.stdout.write(`  clientSha ${local.clientSha}\n`);
-    process.stdout.write(`  zhSha     ${local.zhSha}\n`);
-    process.stdout.write(`  enSha     ${local.enSha}\n`);
+    for (const code of CLIENT_PACK_LOCALES) {
+      process.stdout.write(`  ${code.padEnd(8)} ${local.packs?.[code] ?? '—'}\n`);
+    }
   }
   process.stdout.write(`live:\n`);
   process.stdout.write(`  clientSha ${live.clientSha}\n`);
-  process.stdout.write(`  zhSha     ${live.zhSha}\n`);
-  process.stdout.write(`  enSha     ${live.enSha}\n`);
+  for (const code of CLIENT_PACK_LOCALES) {
+    process.stdout.write(`  ${code.padEnd(8)} ${live.packs[code]}\n`);
+  }
   process.stdout.write(
-    `changed: bundle=${changed.bundle ? 'yes' : 'no'} zh=${changed.zh ? 'yes' : 'no'} en=${changed.en ? 'yes' : 'no'}\n`,
+    `changed: bundle=${changed.bundle ? 'yes' : 'no'} packs=${
+      Object.entries(changed.packs)
+        .filter(([, value]) => value)
+        .map(([code]) => code)
+        .join(',') || 'none'
+    }\n`,
   );
 }
 

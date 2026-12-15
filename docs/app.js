@@ -112,8 +112,10 @@
     return State.scoreFromGrades(modeGrades[current.tab], index);
   }
 
-  function filterCandidates(scores, State, state) {
-    return State.filterIndices(scores.pokemon || [], state, scores.regions);
+  function filterCandidates(scores, State, state, nameFor) {
+    return State.filterIndices(scores.pokemon || [], state, scores.regions, {
+      nameFor,
+    });
   }
 
   function modeEntityCounts(scores, state) {
@@ -145,8 +147,8 @@
     return leftIndex - rightIndex;
   }
 
-  function rankIndices(scores, State, modeGrades, state) {
-    const candidates = filterCandidates(scores, State, state);
+  function rankIndices(scores, State, modeGrades, state, nameFor) {
+    const candidates = filterCandidates(scores, State, state, nameFor);
     const rows = [];
     for (const index of candidates) {
       const score = scoreForTab(modeGrades, State, state, index);
@@ -292,9 +294,14 @@
   function loadErrorMessage(I18n, lang) {
     const fallback = 'Unable to load score data. Please refresh and try again.';
     if (!I18n || typeof I18n !== 'object') return fallback;
-    const dictionary = lang === 'zh'
-      ? (I18n.zh || I18n.en)
-      : (I18n.en || I18n.zh);
+    if (I18n.ui && typeof I18n.ui === 'object') {
+      return I18n.ui['empty.loadError'] || fallback;
+    }
+    const dictionary = I18n[lang]
+      || (lang === 'zh-Hans' || lang === 'zh' ? I18n.zh : null)
+      || (lang === 'zh-Hant' ? I18n.zh : null)
+      || I18n.en
+      || I18n.zh;
     return (dictionary && dictionary['empty.loadError']) || fallback;
   }
 
@@ -352,11 +359,132 @@
     return { status, load };
   }
 
-  function init(options) {
+  function createLocaleLoader(doc, win, I18n, options) {
+    const opts = options || {};
+    const basePath = typeof opts.basePath === 'string' ? opts.basePath : 'locales/';
+    const version = typeof opts.version === 'string' ? opts.version : '';
+    const protocol = win && win.location && typeof win.location.protocol === 'string'
+      ? win.location.protocol
+      : '';
+    const query = version && protocol !== 'file:'
+      ? `?v=${encodeURIComponent(version)}`
+      : '';
+    const loaded = new Map();
+    const pending = new Map();
+
+    function loadAsset(code, suffix, registryName) {
+      return new Promise((resolve, reject) => {
+        const script = doc.createElement('script');
+        let settled = false;
+
+        function finish(error, value) {
+          if (settled) return;
+          settled = true;
+          if (timeout != null && typeof win.clearTimeout === 'function') {
+            win.clearTimeout(timeout);
+          }
+          if (typeof script.remove === 'function') script.remove();
+          if (error) reject(error);
+          else resolve(value);
+        }
+
+        script.src = `${basePath}${encodeURIComponent(code)}.${suffix}.js${query}`;
+        script.onload = () => {
+          const registry = win[registryName];
+          const value = registry && registry[code];
+          if (registry) delete registry[code];
+          if (!value || typeof value !== 'object') {
+            finish(new Error(`Invalid locale asset: ${code}.${suffix}`));
+            return;
+          }
+          finish(null, value);
+        };
+        script.onerror = () => finish(new Error(`Unable to load locale asset: ${code}.${suffix}`));
+        const timeout = typeof win.setTimeout === 'function'
+          ? win.setTimeout(
+            () => finish(new Error(`Timed out loading locale asset: ${code}.${suffix}`)),
+            30000,
+          )
+          : null;
+        doc.head.appendChild(script);
+      });
+    }
+
+    function load(code) {
+      const normalized = (I18n && I18n.normalizeLocale(code)) || (I18n && I18n.DEFAULT_LOCALE) || 'en';
+      if (loaded.has(normalized)) return Promise.resolve(loaded.get(normalized));
+      if (pending.has(normalized)) return pending.get(normalized);
+      const promise = Promise.all([
+        loadAsset(normalized, 'ui', 'PokeCatchScorerLocaleUi'),
+        loadAsset(normalized, 'names', 'PokeCatchScorerLocaleNames'),
+      ]).then(([ui, namesAsset]) => {
+        if (
+          !ui
+          || typeof ui !== 'object'
+          || !namesAsset
+          || typeof namesAsset !== 'object'
+          || !namesAsset.names
+          || typeof namesAsset.names !== 'object'
+        ) {
+          throw new Error(`Invalid locale pack: ${normalized}`);
+        }
+        const pack = { code: normalized, ui, names: namesAsset.names };
+        loaded.set(normalized, pack);
+        pending.delete(normalized);
+        return pack;
+      }).catch((error) => {
+        pending.delete(normalized);
+        throw error;
+      });
+      pending.set(normalized, promise);
+      return promise;
+    }
+
+    return {
+      load,
+      get: (code) => loaded.get((I18n && I18n.normalizeLocale(code)) || '') || null,
+    };
+  }
+
+  async function init(options) {
     const opts = options || {};
     const win = opts.window || root;
     const doc = opts.document || (typeof document !== 'undefined' ? document : null);
     if (!doc) return null;
+    const byId = (id) => doc.getElementById(id);
+
+    function readStorage(key) {
+      try {
+        return win.localStorage ? win.localStorage.getItem(key) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function writeStorage(key, value) {
+      try {
+        if (win.localStorage) win.localStorage.setItem(key, value);
+      } catch {
+        // Storage can be disabled on restricted origins.
+      }
+    }
+
+    function showLoadError(errorLang) {
+      const target = byId('top') || byId('app');
+      if (!target) return;
+      const notice = doc.createElement('div');
+      notice.className = 'data-status';
+      const message = doc.createElement('p');
+      message.setAttribute('role', 'status');
+      message.textContent = loadErrorMessage(null, errorLang);
+      const retry = doc.createElement('button');
+      retry.className = 'button';
+      retry.type = 'button';
+      retry.textContent = 'Retry';
+      retry.addEventListener('click', () => win.location.reload());
+      notice.append(message, retry);
+      target.replaceChildren(notice);
+    }
 
     const State = win.PokeCatchScorerState || root.PokeCatchScorerState;
     const I18n = win.PokeCatchScorerI18n || root.PokeCatchScorerI18n;
@@ -365,31 +493,14 @@
       || root.SCORES
       || null;
     if (!State || !I18n || !scores) {
-      const target = doc.getElementById('top') || doc.getElementById('app');
-      if (target) {
-        const errorLang = detectLang();
-        const notice = doc.createElement('div');
-        notice.className = 'data-status';
-        const message = doc.createElement('p');
-        message.setAttribute('role', 'status');
-        message.textContent = loadErrorMessage(I18n, errorLang);
-        const retry = doc.createElement('button');
-        retry.className = 'button';
-        retry.type = 'button';
-        retry.textContent = I18n?.[errorLang]?.['common.retry'] || (errorLang === 'zh' ? '重试' : 'Retry');
-        retry.addEventListener('click', () => win.location.reload());
-        notice.append(message, retry);
-        target.replaceChildren(notice);
-      }
+      const errorLang = I18n && typeof I18n.detectLocale === 'function'
+        ? I18n.detectLocale(win.navigator, readStorage('lang'))
+        : (readStorage('lang') || 'en');
+      showLoadError(errorLang);
       return null;
     }
 
     const escapeHtml = State.escapeHtml;
-    const dictionaries = {
-      zh: I18n.zh || {},
-      en: I18n.en || {},
-    };
-    const byId = (id) => doc.getElementById(id);
     const els = {
       html: doc.documentElement,
       app: byId('app'),
@@ -454,39 +565,73 @@
       descriptionMeta: doc.querySelector('meta[name="description"]'),
     };
 
-    function readStorage(key) {
+    const localeLoader = createLocaleLoader(doc, win, I18n, {
+      basePath: 'locales/',
+      version: scores.meta && scores.meta.version ? String(scores.meta.version) : '',
+    });
+    const loadedLocales = new Map();
+    let lang = I18n.detectLocale(win.navigator, readStorage('lang'));
+    let dictionary = {};
+    let names = null;
+
+    async function activateLocale(value) {
+      const code = I18n.normalizeLocale(value) || I18n.DEFAULT_LOCALE;
+      const pack = await localeLoader.load(code);
+      if (
+        !pack
+        || !pack.ui
+        || typeof pack.ui !== 'object'
+        || !pack.names
+        || typeof pack.names !== 'object'
+      ) {
+        throw new Error(`Invalid locale pack: ${code}`);
+      }
+      if (
+        !Array.isArray(pack.names.pokemon)
+        || pack.names.pokemon.length !== (scores.pokemon || []).length
+      ) {
+        throw new Error(`Invalid localized Pokémon names: ${code}`);
+      }
+      if (
+        !Array.isArray(pack.names.moves)
+        || pack.names.moves.length !== (scores.moves || []).length
+      ) {
+        throw new Error(`Invalid localized move names: ${code}`);
+      }
+      if (
+        !Array.isArray(pack.names.trainers)
+        || pack.names.trainers.length !== (scores.league || []).length
+      ) {
+        throw new Error(`Invalid localized trainer names: ${code}`);
+      }
+      if (!pack.names.biomes || typeof pack.names.biomes !== 'object') {
+        throw new Error(`Invalid localized biome names: ${code}`);
+      }
+      if (!pack.names.regions || typeof pack.names.regions !== 'object') {
+        throw new Error(`Invalid localized region names: ${code}`);
+      }
+      loadedLocales.set(code, pack);
+      lang = code;
+      dictionary = pack.ui;
+      names = pack.names;
+      return pack;
+    }
+
+    try {
+      await activateLocale(lang);
+    } catch {
       try {
-        return win.localStorage ? win.localStorage.getItem(key) : null;
+        await activateLocale(I18n.DEFAULT_LOCALE);
       } catch {
+        showLoadError(I18n.DEFAULT_LOCALE);
         return null;
       }
-    }
-
-    function writeStorage(key, value) {
-      try {
-        if (win.localStorage) win.localStorage.setItem(key, value);
-      } catch {
-        // Storage can be disabled on restricted origins.
-      }
-    }
-
-    function detectLang() {
-      const stored = readStorage('lang');
-      if (stored === 'zh' || stored === 'en') return stored;
-      const nav = win.navigator || {};
-      const raw = String(
-        nav.language
-        || (Array.isArray(nav.languages) && nav.languages[0])
-        || '',
-      );
-      return /^zh/i.test(raw) ? 'zh' : 'en';
     }
 
     function detectTheme() {
       return readStorage('theme') === 'dark' ? 'dark' : 'light';
     }
 
-    let lang = detectLang();
     let theme = detectTheme();
 
     function normalizeState(source) {
@@ -512,6 +657,13 @@
       scores.regions,
     ));
     const fullView = buildFullView(scores);
+    const pokemonIndexByRef = new WeakMap();
+    (scores.pokemon || []).forEach((entry, index) => pokemonIndexByRef.set(entry, index));
+    const moveIndexByRef = new WeakMap();
+    (scores.moves || []).forEach((entry, index) => moveIndexByRef.set(entry, index));
+    const trainerIndexByRef = new WeakMap();
+    (scores.league || []).forEach((entry, index) => trainerIndexByRef.set(entry, index));
+    (fullView?.league || []).forEach((entry, index) => trainerIndexByRef.set(entry, index));
     const baselineGrades = buildModeGrades(scores, State);
     const fullGrades = fullView ? buildModeGrades(fullView, State) : null;
     let activeScores = scores;
@@ -556,9 +708,10 @@
     let typeTooltipCache = { lang: null, map: null };
 
     function t(key, vars) {
-      const primary = dictionaries[lang][key];
-      const fallback = dictionaries.en[key] != null ? dictionaries.en[key] : dictionaries.zh[key];
-      let text = primary != null ? primary : (fallback != null ? fallback : key);
+      const active = dictionary[key];
+      const fallbackDictionary = loadedLocales.get(I18n.DEFAULT_LOCALE)?.ui || {};
+      const fallback = fallbackDictionary[key] != null ? fallbackDictionary[key] : key;
+      let text = active != null ? active : fallback;
       if (vars && typeof vars === 'object') {
         text = String(text).replace(/\{(\w+)\}/g, (match, name) => (
           Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match
@@ -567,23 +720,85 @@
       return String(text);
     }
 
-    function localizedName(names, fallback) {
-      if (!names || typeof names !== 'object') {
+    function localizedName(nameMap, fallback) {
+      if (!nameMap || typeof nameMap !== 'object') {
         return fallback == null ? '' : String(fallback);
       }
-      const value = names[lang] != null
-        ? names[lang]
-        : (names.zh != null ? names.zh : names.en);
+      const legacyZh = lang === 'zh-Hans' || lang === 'zh-Hant' ? nameMap.zh : null;
+      const value = nameMap[lang] != null
+        ? nameMap[lang]
+        : (legacyZh != null
+          ? legacyZh
+          : (nameMap.en != null ? nameMap.en : nameMap.zh));
       if (value == null) return fallback == null ? '' : String(fallback);
       return String(value);
     }
 
     function pokemonName(pokemon) {
       if (!pokemon) return '';
+      const index = pokemonIndexByRef.get(pokemon);
+      const localized = index == null ? null : names?.pokemon?.[index];
+      if (localized != null) return String(localized);
       return localizedName(
         pokemon.names,
         pokemon.dex == null ? '' : `#${pokemon.dex}`,
       );
+    }
+
+    function moveName(move) {
+      if (!move) return t('detail.noMove');
+      const index = moveIndexByRef.get(move);
+      const localized = index == null ? null : names?.moves?.[index];
+      if (localized != null) return String(localized);
+      return localizedName(move.names, move.id);
+    }
+
+    function localizedBiomeName(biome) {
+      if (!biome) return '';
+      const key = biome.id;
+      const localized = key == null ? null : names?.biomes?.[key];
+      if (localized != null) return String(localized);
+      return localizedName(biome.names, key == null ? '' : String(key));
+    }
+
+    function localizedTrainerName(trainer) {
+      if (!trainer) return t('entity.trainer');
+      const index = trainerIndexByRef.get(trainer);
+      const localized = index == null ? null : names?.trainers?.[index];
+      if (localized != null) return String(localized);
+      return localizedName(trainer.name, t('entity.trainer'));
+    }
+
+    function alternateName(kind, index, activeName) {
+      if (index == null || index < 0) return '';
+      const priority = I18n.LOCALE_CODES.includes('en')
+        ? ['en', ...I18n.LOCALE_CODES.filter((code) => code !== 'en')]
+        : I18n.LOCALE_CODES.slice();
+      for (const code of priority) {
+        if (code === lang) continue;
+        const pack = loadedLocales.get(code);
+        const candidate = pack?.names?.[kind]?.[index];
+        if (typeof candidate === 'string' && candidate && candidate !== activeName) {
+          return candidate;
+        }
+      }
+      return '';
+    }
+
+    function searchNamesForPokemon(index, entry) {
+      const values = [];
+      for (const pack of loadedLocales.values()) {
+        const value = pack.names?.pokemon?.[index];
+        if (typeof value === 'string' && value) values.push(value);
+      }
+      if (entry?.names && typeof entry.names === 'object') {
+        for (const value of Object.values(entry.names)) {
+          if (typeof value === 'string' && value && !values.includes(value)) {
+            values.push(value);
+          }
+        }
+      }
+      return values;
     }
 
     function activeTaste(index) {
@@ -614,6 +829,8 @@
 
     function regionName(key) {
       if (!key) return t('filters.regionAll');
+      const localized = names?.regions?.[key];
+      if (localized != null) return String(localized);
       const region = (scores.regions || []).find((entry) => entry.key === key);
       return region ? localizedName(region.names, key) : String(key);
     }
@@ -636,11 +853,6 @@
 
     function modeShortLabel(mode) {
       return t(`mode.short.${mode}`);
-    }
-
-    function moveName(move) {
-      if (!move) return t('detail.noMove');
-      return localizedName(move.names, move.id);
     }
 
     function moveDisplay(moveIndex) {
@@ -771,9 +983,30 @@
       }
     }
 
+    function syncLanguageOptions() {
+      if (!els.lang) return;
+      const active = I18n.localeByCode(lang);
+      const tagName = String(els.lang.tagName || '').toLowerCase();
+      if (tagName !== 'select') {
+        setText(els.lang, active ? active.label : lang);
+        return;
+      }
+      if (!els.lang.options || els.lang.options.length !== I18n.LOCALES.length) {
+        els.lang.textContent = '';
+        for (const locale of I18n.LOCALES) {
+          const option = doc.createElement('option');
+          option.value = locale.code;
+          option.textContent = locale.label;
+          els.lang.appendChild(option);
+        }
+      }
+      els.lang.value = lang;
+    }
+
     function applyStaticLabels() {
       doc.title = `${t('site.title')} · ${t(`tabs.${state.tab}`)}`;
-      setAttr(els.html, 'lang', lang === 'zh' ? 'zh-CN' : 'en');
+      const activeLocale = I18n.localeByCode(lang);
+      setAttr(els.html, 'lang', activeLocale ? activeLocale.htmlLang : lang);
       setText(els.skipLink, t('skipToContent'));
       setAttr(els.headerActions, 'aria-label', t('header.actions'));
       setAttr(els.filtersSection, 'aria-label', t('filters.ariaLabel'));
@@ -799,7 +1032,7 @@
       if (els.build) {
         els.build.title = (commit ? [fullClientSha, t('header.commit', { sha: commit })] : [fullClientSha]).join('\n');
       }
-      setText(els.lang, t('header.langButton'));
+      syncLanguageOptions();
       setAttr(els.lang, 'aria-label', t('header.switchLang'));
       if (els.lang) els.lang.title = t('header.switchLang');
 
@@ -879,7 +1112,7 @@
         const option = els.region.options[index + 1];
         if (!option) return;
         option.value = region.key;
-        option.textContent = localizedName(region.names, region.key);
+        option.textContent = regionName(region.key);
       });
       const valid = (scores.regions || []).some((region) => region.key === state.region);
       els.region.value = valid ? state.region : '';
@@ -1156,10 +1389,13 @@
     }
 
     function renderResults() {
-      const candidates = filterCandidates(scores, State, state);
-      const ranked = rankIndices(scores, State, modeGrades, state);
+      const candidates = filterCandidates(scores, State, state, searchNamesForPokemon);
+      const ranked = rankIndices(scores, State, modeGrades, state, searchNamesForPokemon);
       const baselineRanks = state.full && fullView
-        ? rankChanges(rankIndices(scores, State, baselineGrades, state), ranked)
+        ? rankChanges(
+          rankIndices(scores, State, baselineGrades, state, searchNamesForPokemon),
+          ranked,
+        )
         : null;
       const showLeagueCosts = state.tab === 'league'
         && ranked.length > 0
@@ -1446,7 +1682,7 @@
       const biomes = activeScores.biomes || [];
       const head = boardsHead(t('boards.biomes.title'), t('boards.biomes.sub'), '');
       const columns = biomes.map((biome, biomeIndex) => {
-        const biomeName = localizedName(biome.names, biome.id);
+        const biomeName = localizedBiomeName(biome);
         const rows = rankEntity(scores, State, biome, candidates);
         const key = `biome:${biome.id}`;
         const rowLimit = ui.columnRowLimits[key] || COLUMN_ROW_INITIAL;
@@ -1535,7 +1771,7 @@
       }
 
       const columns = visible.map(({ trainer, index: trainerIndex }) => {
-        const trainerName = localizedName(trainer.name, t('entity.trainer'));
+        const trainerName = localizedTrainerName(trainer);
         const rows = rankEntity(scores, State, trainer, candidates);
         const key = `trainer:${trainerIndex}`;
         const rowLimit = ui.columnRowLimits[key] || COLUMN_ROW_INITIAL;
@@ -1786,7 +2022,7 @@
         ? dialogState.focusBiome
         : 0;
       const biome = biomes[biomeIndex];
-      const biomeName = localizedName(biome.names, biome.id);
+      const biomeName = localizedBiomeName(biome);
       const tuple = Array.isArray(biome.x) && Array.isArray(biome.x[index]) ? biome.x[index] : [];
       const rounds = tuple[0];
       const incoming = tuple[1];
@@ -1808,7 +2044,7 @@
       ];
       const options = biomes.map((entry, i) => (
         `<option value="${i}"${i === biomeIndex ? ' selected' : ''}>`
-        + `${escapeHtml(localizedName(entry.names, entry.id))}</option>`
+        + `${escapeHtml(localizedBiomeName(entry))}</option>`
       )).join('');
       const meanO = modeGrades.biomes.o && modeGrades.biomes.o[index];
       const meanD = modeGrades.biomes.d && modeGrades.biomes.d[index];
@@ -1888,7 +2124,7 @@
         if (preferred >= 0) trainerIndex = preferred;
       }
       const trainer = trainers[trainerIndex];
-      const trainerName = localizedName(trainer.name, t('entity.trainer'));
+      const trainerName = localizedTrainerName(trainer);
       const tuple = Array.isArray(trainer.x) && Array.isArray(trainer.x[index]) ? trainer.x[index] : [];
       const actions = tuple[0];
       const costs = Array.isArray(tuple[1]) ? tuple[1] : [];
@@ -1904,7 +2140,7 @@
       ];
       const options = trainers.map((entry, i) => (
         `<option value="${i}"${i === trainerIndex ? ' selected' : ''}>`
-        + `${escapeHtml(localizedName(entry.name, t('entity.trainer')))} · ${escapeHtml(regionName(entry.region))}`
+        + `${escapeHtml(localizedTrainerName(entry))} · ${escapeHtml(regionName(entry.region))}`
         + '</option>'
       )).join('');
       const opponentRows = (trainer.team || []).map((monIndex, opponentIndex) => {
@@ -2063,7 +2299,7 @@
       const entries = entityMatchups(
         activeScores.biomes,
         index,
-        (biome) => localizedName(biome.names, biome.id),
+        (biome) => localizedBiomeName(biome),
         (biome) => t('detail.offenseDefense', {
           o: formatScore(biome.o && biome.o[index]),
           d: formatScore(biome.d && biome.d[index]),
@@ -2083,7 +2319,7 @@
       const entries = entityMatchups(
         activeScores.league,
         index,
-        (trainer) => localizedName(trainer.name, t('entity.trainer')),
+        (trainer) => localizedTrainerName(trainer),
         (trainer) => {
           const cost = totalCostRatio(trainer, index);
           return `${t('score.hpCost')} ${cost == null ? '—' : formatCostPercent(cost)}`;
@@ -2118,7 +2354,7 @@
           const entries = entityMatchups(
             activeScores.biomes,
             index,
-            (biome) => localizedName(biome.names, biome.id),
+            (biome) => localizedBiomeName(biome),
           );
           if (entries.length) {
             bestItems.push(`${t('mode.short.biomes')} · ${entries[0].name} (${formatScore(entries[0].score)})`);
@@ -2129,7 +2365,7 @@
           const entries = entityMatchups(
             activeScores.league,
             index,
-            (trainer) => localizedName(trainer.name, t('entity.trainer')),
+            (trainer) => localizedTrainerName(trainer),
           );
           if (entries.length) {
             bestItems.push(`${t('mode.short.league')} · ${entries[0].name} (${formatScore(entries[0].score)})`);
@@ -2276,10 +2512,10 @@
       if (moves.length === 0) {
         return `<p class="muted">${escapeHtml(t('detail.movesEmpty'))}</p>`;
       }
-      const otherLang = lang === 'zh' ? 'en' : 'zh';
       const rows = moves.map((move) => {
         const name = moveName(move);
-        const otherName = move.names && move.names[otherLang];
+        const moveIndex = moveIndexByRef.get(move);
+        const otherName = alternateName('moves', moveIndex, name);
         const titleAttr = otherName
           ? ` title="${escapeHtml(t('detail.otherName', { name: otherName }))}"`
           : '';
@@ -2442,10 +2678,7 @@
       const index = dialogState.index;
       const tab = dialogState.tab;
       const name = pokemonName(pokemon);
-      const otherLang = lang === 'zh' ? 'en' : 'zh';
-      const otherName = pokemon.names && pokemon.names[otherLang]
-        ? String(pokemon.names[otherLang])
-        : '';
+      const otherName = alternateName('pokemon', index, name);
       const types = Array.isArray(pokemon.types) ? pokemon.types : [];
       const currentScore = scoreForTab(modeGrades, State, {
         tab,
@@ -2655,6 +2888,34 @@
       });
     }
 
+    async function switchLanguage(value) {
+      const next = I18n.normalizeLocale(value);
+      if (!next || next === lang) return;
+      const previous = lang;
+      if (els.lang) els.lang.disabled = true;
+      try {
+        await activateLocale(next);
+        writeStorage('lang', lang);
+        typeTooltipCache = { lang: null, map: null };
+        render();
+        if (dialogState) renderDetail();
+        if (els.status) {
+          els.status.textContent = I18n.localeByCode(lang)?.label || lang;
+        }
+      } catch {
+        if (els.lang) {
+          if (String(els.lang.tagName || '').toLowerCase() === 'select') {
+            els.lang.value = previous;
+          } else {
+            syncLanguageOptions();
+          }
+        }
+        if (els.status) els.status.textContent = t('empty.loadError');
+      } finally {
+        if (els.lang) els.lang.disabled = false;
+      }
+    }
+
     function bindEvents() {
       if (els.app) els.app.addEventListener('click', onAppClick);
       if (els.skipLink) {
@@ -2725,13 +2986,16 @@
         els.boardsJump.addEventListener('click', () => jumpTo(els.boards));
       }
       if (els.lang) {
-        els.lang.addEventListener('click', () => {
-          lang = lang === 'zh' ? 'en' : 'zh';
-          writeStorage('lang', lang);
-          typeTooltipCache = { lang: null, map: null };
-          render();
-          if (dialogState) renderDetail();
-        });
+        const tagName = String(els.lang.tagName || '').toLowerCase();
+        if (tagName === 'select') {
+          els.lang.addEventListener('change', () => switchLanguage(els.lang.value));
+        } else {
+          els.lang.addEventListener('click', () => {
+            const codes = I18n.LOCALE_CODES;
+            const index = codes.indexOf(lang);
+            switchLanguage(codes[(index + 1) % codes.length]);
+          });
+        }
       }
       if (els.theme) {
         els.theme.addEventListener('click', () => {
@@ -2831,15 +3095,23 @@
     effectivePokemonHp,
     bossDotContribution,
     loadErrorMessage,
+    createLocaleLoader,
     createMatchupLoader,
     isReservedInPageHash,
   };
 
   if (typeof document !== 'undefined' && !root.__POKECATCH_APP_NO_AUTO_INIT__) {
+    const reportInitError = (error) => {
+      if (typeof console !== 'undefined' && typeof console.error === 'function') {
+        console.error(error);
+      }
+    };
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', () => init());
+      document.addEventListener('DOMContentLoaded', () => {
+        init().catch(reportInitError);
+      });
     } else {
-      init();
+      init().catch(reportInitError);
     }
   }
 

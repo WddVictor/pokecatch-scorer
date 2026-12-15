@@ -1,4 +1,5 @@
 const { TASTE_STATS, createRules } = require('../lib/rules.cjs');
+const { CLIENT_PACK_LOCALES, LOCALES } = require('../docs/i18n.js');
 const pkg = require('../package.json');
 
 const CANONICAL_TYPES = [
@@ -108,11 +109,12 @@ function sanitizeDetail(value, ancestors = new WeakSet()) {
   );
 }
 
-function copyNames(names) {
-  return {
-    zh: isPlainObject(names) && names.zh !== undefined ? names.zh : null,
-    en: isPlainObject(names) && names.en !== undefined ? names.en : null,
-  };
+function localizedName(names, code, label) {
+  const value = isPlainObject(names) ? names[code] : null;
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error(`Missing localized name for ${label} (${code})`);
+  }
+  return value;
 }
 
 function requireArray(value, label) {
@@ -172,6 +174,13 @@ function buildConstants(gameData) {
 function buildMeta(gameData, meta) {
   const source = isPlainObject(gameData.meta) ? gameData.meta : {};
   const supplied = isPlainObject(meta) ? meta : {};
+  const sourcePacks = isPlainObject(source.packs) ? source.packs : {};
+  const suppliedPacks = isPlainObject(supplied.packs) ? supplied.packs : {};
+  const packs = {};
+  for (const code of CLIENT_PACK_LOCALES) {
+    const value = suppliedPacks[code] ?? sourcePacks[code];
+    if (typeof value === 'string' && value.trim()) packs[code] = value;
+  }
   return {
     built: formatBuiltDate(supplied.built ?? source.generatedAt),
     version: typeof supplied.version === 'string' && supplied.version
@@ -179,8 +188,7 @@ function buildMeta(gameData, meta) {
       : pkg.version,
     clientVersion: supplied.clientVersion ?? source.clientVersion ?? null,
     clientSha: supplied.clientSha ?? source.clientSha ?? null,
-    zhSha: supplied.zhSha ?? source.zhSha ?? null,
-    enSha: supplied.enSha ?? source.enSha ?? null,
+    packs,
   };
 }
 
@@ -229,7 +237,6 @@ function exportModeBundle(scored, { biomeById, pokemonCount, prefix = '' }) {
     }
     return {
       id: biome.id,
-      names: copyNames(metadata.names),
       types: Array.isArray(metadata.types) ? [...metadata.types] : [],
       guards: Array.isArray(biome.guards) ? sanitizeRaw(biome.guards) : [],
       opponents: sanitizeRaw(biome.opponents),
@@ -262,7 +269,6 @@ function exportModeBundle(scored, { biomeById, pokemonCount, prefix = '' }) {
 
   const league = readLeague(scored).map((trainer, index) => ({
     region: trainer.region,
-    name: copyNames(trainer.names),
     type: trainer.type,
     champion: Boolean(trainer.champion),
     team: Array.isArray(trainer.team) ? sanitizeRaw(trainer.team) : [],
@@ -329,7 +335,6 @@ function exportScores(gameData, scored, meta, rules) {
     if (!moveIndexById.has(move.id)) moveIndexById.set(move.id, index);
     return {
       id: move.id,
-      names: copyNames(move.names),
       type: move.type,
       category: move.category,
       power: sanitizeRaw(move.power),
@@ -350,7 +355,6 @@ function exportScores(gameData, scored, meta, rules) {
     return {
       id: sanitizeRaw(mon.id),
       dex: sanitizeRaw(mon.dex),
-      names: copyNames(mon.names),
       types: Array.isArray(mon.types) ? [...mon.types] : [],
       rarity: mon.rarity,
       shiny: Boolean(mon.shinyEligible),
@@ -375,7 +379,6 @@ function exportScores(gameData, scored, meta, rules) {
 
   const regions = regionsSource.map((region) => ({
     key: region.key,
-    names: copyNames(region.names),
     dex: sanitizeRaw(region.dex),
   }));
 
@@ -416,8 +419,44 @@ function exportScores(gameData, scored, meta, rules) {
     };
   }
 
+  const baselineLeague = readLeague(scored);
+  const gameLeague = Array.isArray(gameData.league) ? gameData.league : [];
+  const trainerNameMaps = baselineLeague.map((trainer, index) => {
+    if (isPlainObject(trainer.names)) return trainer.names;
+    if (isPlainObject(trainer.name)) return trainer.name;
+    if (isPlainObject(gameLeague[index]?.names)) return gameLeague[index].names;
+    throw new Error(`Missing league trainer names at index ${index}`);
+  });
+  const locales = {};
+  for (const locale of LOCALES) {
+    const code = locale.code;
+    locales[code] = {
+      code,
+      names: {
+        pokemon: pokemonSource.map((mon, index) => (
+          localizedName(mon.names, code, `pokemon ${mon.id ?? index}`)
+        )),
+        moves: movesSource.map((move, index) => (
+          localizedName(move.names, code, `move ${move.id ?? index}`)
+        )),
+        biomes: Object.fromEntries(biomesSource.map((biome) => [
+          biome.id,
+          localizedName(biome.names, code, `biome ${biome.id}`),
+        ])),
+        trainers: trainerNameMaps.map((names, index) => (
+          localizedName(names, code, `league trainer ${index}`)
+        )),
+        regions: Object.fromEntries(regionsSource.map((region) => [
+          region.key,
+          localizedName(region.names, code, `region ${region.key}`),
+        ])),
+      },
+    };
+  }
+
   return {
     SCORES,
+    locales,
     jsText: `window.SCORES = ${JSON.stringify(SCORES)};\n`,
   };
 }

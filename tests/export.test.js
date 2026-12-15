@@ -6,9 +6,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const { createGameData } = require('../lib/game-data.cjs');
+const { CLIENT_PACK_LOCALES, LOCALE_CODES } = require('../docs/i18n.js');
 const { buildScored } = require('../scripts/score.cjs');
 const { exportScores } = require('../scripts/export.cjs');
-const { validateScores } = require('../scripts/validate.cjs');
+const { validateLocaleNames, validateScores } = require('../scripts/validate.cjs');
 const { runUpdate } = require('../scripts/update.cjs');
 const { runCheck } = require('../scripts/check.cjs');
 const { createScoreAssets, writeScoreAssets, readScoreBundle } = require('../scripts/score-assets.cjs');
@@ -43,9 +44,36 @@ const META = {
   version: pkg.version,
   clientVersion: '0.6.233',
   clientSha: 'client-sha',
-  zhSha: 'zh-sha',
-  enSha: 'en-sha',
+  packs: Object.fromEntries(
+    CLIENT_PACK_LOCALES.map((code) => [code, `${code}-sha`]),
+  ),
 };
+
+function localizedNames(value) {
+  return Object.fromEntries(
+    LOCALE_CODES.map((code) => [code, `${value} (${code})`]),
+  );
+}
+
+function makeLocaleAssets(scores) {
+  return Object.fromEntries(LOCALE_CODES.map((code) => [
+    code,
+    {
+      code,
+      names: {
+        pokemon: scores.pokemon.map((_, index) => `${code}-pokemon-${index}`),
+        moves: scores.moves.map((_, index) => `${code}-move-${index}`),
+        biomes: Object.fromEntries(
+          scores.biomes.map((biome) => [biome.id, `${code}-${biome.id}`]),
+        ),
+        trainers: scores.league.map((_, index) => `${code}-trainer-${index}`),
+        regions: Object.fromEntries(
+          scores.regions.map((region) => [region.key, `${code}-${region.key}`]),
+        ),
+      },
+    },
+  ]));
+}
 
 function makeTypeChart() {
   const chart = Object.fromEntries(CANONICAL_TYPES.map((type) => [type, {}]));
@@ -62,8 +90,7 @@ function makeSyntheticGameData() {
     meta: {
       clientVersion: META.clientVersion,
       clientSha: META.clientSha,
-      zhSha: META.zhSha,
-      enSha: META.enSha,
+      packs: META.packs,
       generatedAt: NOW,
     },
     constants: {
@@ -89,7 +116,7 @@ function makeSyntheticGameData() {
         dex: 25,
         key: 'pikachu',
         baseId: 25,
-        names: { zh: '皮卡丘', en: 'Pikachu' },
+        names: localizedNames('Pikachu'),
         types: ['electric'],
         stats: { hp: 35, atk: 55, def: 40, spa: 50, spd: 50, spe: 90 },
         rarity: 'rare',
@@ -104,7 +131,7 @@ function makeSyntheticGameData() {
         dex: 4,
         key: 'charmander',
         baseId: 4,
-        names: { zh: '小火龙', en: 'Charmander' },
+        names: localizedNames('Charmander'),
         types: ['fire'],
         stats: { hp: 39, atk: 52, def: 43, spa: 60, spd: 50, spe: 65 },
         rarity: 'rare',
@@ -119,7 +146,7 @@ function makeSyntheticGameData() {
         dex: 7,
         key: 'squirtle',
         baseId: 7,
-        names: { zh: '杰尼龟', en: 'Squirtle' },
+        names: localizedNames('Squirtle'),
         types: ['water'],
         stats: { hp: 44, atk: 48, def: 65, spa: 50, spd: 64, spe: 43 },
         rarity: 'common',
@@ -133,7 +160,7 @@ function makeSyntheticGameData() {
     moves: [
       {
         id: 'tackle',
-        names: { zh: '撞击', en: 'Tackle' },
+        names: localizedNames('Tackle'),
         type: 'normal',
         category: 'physical',
         power: 40,
@@ -143,7 +170,7 @@ function makeSyntheticGameData() {
       },
       {
         id: 'ember',
-        names: { zh: '火花', en: 'Ember' },
+        names: localizedNames('Ember'),
         type: 'fire',
         category: 'special',
         power: 40,
@@ -153,7 +180,7 @@ function makeSyntheticGameData() {
       },
       {
         id: 'water-gun',
-        names: { zh: '水枪', en: 'Water Gun' },
+        names: localizedNames('Water Gun'),
         type: 'water',
         category: 'special',
         power: 40,
@@ -166,7 +193,7 @@ function makeSyntheticGameData() {
     biomes: [
       {
         id: 'flooded',
-        names: { zh: '水淹', en: 'Flooded' },
+        names: localizedNames('Flooded'),
         types: ['water', 'grass', 'electric'],
         guardIds: [7],
       },
@@ -176,7 +203,7 @@ function makeSyntheticGameData() {
     regions: [
       {
         key: 'kanto',
-        names: { zh: '关都', en: 'Kanto' },
+        names: localizedNames('Kanto'),
         dex: [1, 151],
       },
     ],
@@ -257,7 +284,7 @@ function makeSyntheticScored() {
         {
           region: 'kanto',
           leaderKey: 'Olga',
-          names: { zh: '科拿', en: 'Lorelei' },
+          names: localizedNames('Lorelei'),
           type: 'water',
           champion: false,
           team: [0, 2],
@@ -346,8 +373,7 @@ function makeStrictSources() {
 
   return {
     clientSource,
-    zhSource: miniFixture.zhSource,
-    enSource: miniFixture.enSource,
+    localeSources: miniFixture.localeSources,
   };
 }
 
@@ -356,23 +382,32 @@ function writeSources(dir, sources) {
   fs.mkdirSync(localDir, { recursive: true });
   const paths = {
     bundle: path.join(localDir, 'bundle-app.js'),
-    zh: path.join(localDir, 'lang-zh-Hans.js'),
-    en: path.join(localDir, 'lang-en.js'),
+    locales: {},
   };
   fs.writeFileSync(paths.bundle, sources.clientSource);
-  fs.writeFileSync(paths.zh, sources.zhSource);
-  fs.writeFileSync(paths.en, sources.enSource);
+  for (const code of CLIENT_PACK_LOCALES) {
+    const file = path.join(localDir, `lang-${code}.js`);
+    fs.writeFileSync(file, sources.localeSources[code]);
+    paths.locales[code] = file;
+  }
   return paths;
 }
 
 function writeStaticSite(docsDir) {
   fs.mkdirSync(docsDir, { recursive: true });
+  fs.mkdirSync(path.join(docsDir, 'locales'), { recursive: true });
   fs.writeFileSync(path.join(docsDir, 'styles.css'), 'body {}\n');
   fs.writeFileSync(path.join(docsDir, 'state.js'), '// state\n');
   fs.writeFileSync(path.join(docsDir, 'i18n.js'), '// i18n\n');
   fs.writeFileSync(path.join(docsDir, 'app.js'), '// app\n');
   fs.writeFileSync(path.join(docsDir, 'icon.svg'), '<svg></svg>\n');
   fs.writeFileSync(path.join(docsDir, 'scoring.md'), '# Scoring\n');
+  for (const code of LOCALE_CODES) {
+    fs.writeFileSync(
+      path.join(docsDir, 'locales', `${code}.ui.js`),
+      `// locale ui ${code}\n`,
+    );
+  }
   fs.writeFileSync(
     path.join(docsDir, 'index.html'),
     [
@@ -426,7 +461,7 @@ function makeStrictScored(gameData, options = {}) {
   const trainers = Array.from({ length: 21 }, (_, index) => ({
     region: gameData.regions[index % gameData.regions.length].key,
     leaderKey: `Leader${index}`,
-    names: { zh: `训练家${index}`, en: `Trainer ${index}` },
+    names: localizedNames(`Trainer ${index}`),
     type: 'normal',
     champion: index === 20,
     team: [index % count, (index + 1) % count],
@@ -466,8 +501,7 @@ function makeStrictScored(gameData, options = {}) {
       version: pkg.version,
       clientVersion: gameData.meta.clientVersion,
       clientSha: gameData.meta.clientSha,
-      zhSha: gameData.meta.zhSha,
-      enSha: gameData.meta.enSha,
+      packs: gameData.meta.packs,
     },
   };
 }
@@ -479,7 +513,7 @@ function makeScoringGameData() {
     dex: index + 1,
     key: `mon-${index + 1}`,
     baseId: index + 1,
-    names: { zh: `宝可梦${index + 1}`, en: `Mon ${index + 1}` },
+    names: localizedNames(`Mon ${index + 1}`),
     types: [index % 2 === 0 ? 'normal' : 'fire'],
     stats: {
       hp: 80 + index * 5,
@@ -500,8 +534,7 @@ function makeScoringGameData() {
     meta: {
       clientVersion: '1.0.0',
       clientSha: 'client-sha',
-      zhSha: 'zh-sha',
-      enSha: 'en-sha',
+      packs: META.packs,
       generatedAt: NOW,
     },
     constants: {
@@ -554,7 +587,7 @@ function makeScoringGameData() {
     moves: [
       {
         id: 'tackle',
-        names: { zh: '撞击', en: 'Tackle' },
+        names: localizedNames('Tackle'),
         type: 'normal',
         category: 'physical',
         power: 40,
@@ -564,7 +597,7 @@ function makeScoringGameData() {
       },
       {
         id: 'ember',
-        names: { zh: '火花', en: 'Ember' },
+        names: localizedNames('Ember'),
         type: 'fire',
         category: 'special',
         power: 40,
@@ -586,7 +619,7 @@ function makeScoringGameData() {
     biomes: [
       {
         id: 'flooded',
-        names: { zh: '水淹', en: 'Flooded' },
+        names: localizedNames('Flooded'),
         types: ['normal'],
         guardIds: [1],
       },
@@ -612,7 +645,7 @@ function makeScoringGameData() {
       {
         region: 'kanto',
         leaderKey: 'Olga',
-        names: { zh: '科拿', en: 'Lorelei' },
+        names: localizedNames('Lorelei'),
         type: 'fire',
         champion: false,
         team: [1, 2],
@@ -622,7 +655,7 @@ function makeScoringGameData() {
     regions: [
       {
         key: 'kanto',
-        names: { zh: '关都', en: 'Kanto' },
+        names: localizedNames('Kanto'),
         dex: [1, 151],
       },
     ],
@@ -659,8 +692,7 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
     'version',
     'clientVersion',
     'clientSha',
-    'zhSha',
-    'enSha',
+    'packs',
   ]);
   assert.deepEqual(scores.meta, META);
   assert.deepEqual(Object.keys(scores.constants), [
@@ -691,14 +723,13 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
   assert.deepEqual(scores.types, CANONICAL_TYPES);
   assert.deepEqual(scores.chart, gameData.constants.typeChart);
   assert.deepEqual(scores.regions, [
-    { key: 'kanto', names: { zh: '关都', en: 'Kanto' }, dex: [1, 151] },
+    { key: 'kanto', dex: [1, 151] },
   ]);
 
   assert.equal(scores.pokemon.length, 3);
   assert.deepEqual(Object.keys(scores.pokemon[0]), [
     'id',
     'dex',
-    'names',
     'types',
     'rarity',
     'shiny',
@@ -736,7 +767,6 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
   assert.equal(scores.moves.length, 3);
   assert.deepEqual(Object.keys(scores.moves[0]), [
     'id',
-    'names',
     'type',
     'category',
     'power',
@@ -774,7 +804,6 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
   assert.equal(scores.biomes.length, 1);
   assert.deepEqual(Object.keys(scores.biomes[0]), [
     'id',
-    'names',
     'types',
     'guards',
     'opponents',
@@ -785,7 +814,6 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
     'best',
     'teams',
   ]);
-  assert.deepEqual(scores.biomes[0].names, { zh: '水淹', en: 'Flooded' });
   assert.deepEqual(scores.biomes[0].types, ['water', 'grass', 'electric']);
   assert.deepEqual(scores.biomes[0].guards, [2]);
   assert.equal(scores.biomes[0].opponents, 2);
@@ -802,7 +830,6 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
   assert.equal(scores.league.length, 1);
   assert.deepEqual(Object.keys(scores.league[0]), [
     'region',
-    'name',
     'type',
     'champion',
     'team',
@@ -810,9 +837,18 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
     'med',
     'x',
   ]);
-  assert.deepEqual(scores.league[0].name, { zh: '科拿', en: 'Lorelei' });
   assert.deepEqual(scores.league[0].team, [0, 2]);
   assert.deepEqual(scores.league[0].x[0], [10, [0.2, null]]);
+
+  assert.deepEqual(Object.keys(result.locales).sort(), [...LOCALE_CODES].sort());
+  for (const code of LOCALE_CODES) {
+    assert.equal(result.locales[code].code, code);
+    assert.equal(result.locales[code].names.pokemon[0], `Pikachu (${code})`);
+    assert.equal(result.locales[code].names.moves[0], `Tackle (${code})`);
+    assert.equal(result.locales[code].names.biomes.flooded, `Flooded (${code})`);
+    assert.equal(result.locales[code].names.trainers[0], `Lorelei (${code})`);
+    assert.equal(result.locales[code].names.regions.kanto, `Kanto (${code})`);
+  }
 
   assert.ok(!result.jsText.includes('NaN'));
   assert.ok(!result.jsText.includes('Infinity'));
@@ -1079,8 +1115,7 @@ test('buildScored runs every scorer with deterministic meta and underground over
     version: pkg.version,
     clientVersion: '1.0.0',
     clientSha: 'client-sha',
-    zhSha: 'zh-sha',
-    enSha: 'en-sha',
+    packs: META.packs,
   });
   assert.equal(first.scores.bosses.bosses.length, 1);
   assert.equal(first.scores.underground.biomes.length, 1);
@@ -1145,8 +1180,8 @@ test('full-build scores export and split into their own matchup assets', (t) => 
   assert.equal(SCORES.full.tastes.length, SCORES.pokemon.length);
   assert.deepEqual(validateScores(SCORES), { warnings: [] });
 
-  const assets = createScoreAssets(SCORES);
-  assert.equal(assets.files.size, 8);
+  const assets = createScoreAssets(SCORES, makeLocaleAssets(SCORES));
+  assert.equal(assets.files.size, 11);
   const core = loadScores(assets.jsText).scores;
   assert.deepEqual(Object.keys(core.full.matchups), ['bosses', 'biomes', 'tower', 'league']);
   assert.equal(Object.hasOwn(core.full.bosses[0], 'x'), false);
@@ -1251,23 +1286,26 @@ test('validateScores rejects dangling indices and references in strict mode', ()
   }
 });
 
-test('validateScores rejects missing bilingual names in strict mode', () => {
-  const { scores } = loadScores(
-    exportScores(makeSyntheticGameData(), makeSyntheticScored(), META).jsText,
-  );
+test('validateLocaleNames rejects missing or mismatched localized names', () => {
+  const { SCORES } = exportScores(makeSyntheticGameData(), makeSyntheticScored(), META);
+  const locales = makeLocaleAssets(SCORES);
+  assert.deepEqual(validateLocaleNames(locales, SCORES), { warnings: [] });
+
   const mutations = [
-    (value) => { value.pokemon[0].names.zh = ''; },
-    (value) => { value.moves[0].names.en = ''; },
-    (value) => { value.regions[0].names.zh = ''; },
-    (value) => { value.biomes[0].names.en = ''; },
-    (value) => { value.league[0].name.zh = ''; },
+    (value) => { value.en.names.pokemon[0] = ''; },
+    (value) => { value['zh-Hant'].names.moves.pop(); },
+    (value) => { value['zh-Hans'].names.biomes.flooded = ''; },
+    (value) => { value['zh-Hant'].names.trainers[0] = ''; },
+    (value) => { value.en.names.regions.kanto = ''; },
+    (value) => { delete value.en; },
+    (value) => { value['zh-Hans'].code = 'zh-CN'; },
   ];
   for (const mutate of mutations) {
-    const broken = structuredClone(scores);
+    const broken = structuredClone(locales);
     mutate(broken);
     assert.throws(
-      () => validateScores(broken, { strict: true }),
-      /bilingual names/i,
+      () => validateLocaleNames(broken, SCORES),
+      /locale|names|length|Missing|mismatch/i,
     );
   }
 });
@@ -1360,7 +1398,7 @@ test('runUpdate writes atomically and check detects drift without overwriting', 
   assert.match(written.jsText, /^window\.SCORES = /);
   assert.equal(loadScores(written.jsText).scores.meta.built, BUILT);
   assert.equal(fs.readFileSync(out, 'utf8'), written.jsText);
-  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['matchups', 'scores.js']);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['locales', 'matchups', 'scores.js']);
   const detailPath = new URL(
     'matchups/bosses-' + loadScores(written.jsText).scores.matchups.bosses + '.js',
     require('node:url').pathToFileURL(out),
@@ -1383,7 +1421,7 @@ test('runUpdate writes atomically and check detects drift without overwriting', 
   assert.equal(clean.wrote, false);
   assert.equal(clean.jsText, written.jsText);
   assert.equal(fs.readFileSync(out, 'utf8'), written.jsText);
-  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['matchups', 'scores.js']);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['locales', 'matchups', 'scores.js']);
 
   fs.appendFileSync(paths.bundle, '\n');
   assert.throws(
@@ -1413,7 +1451,7 @@ test('runUpdate writes atomically and check detects drift without overwriting', 
     /differ|mismatch|out of date/i,
   );
   assert.equal(fs.readFileSync(out, 'utf8'), changed);
-  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['matchups', 'scores.js']);
+  assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['locales', 'matchups', 'scores.js']);
 });
 
 test('the split score bundle reconstructs all matchup data and keeps prior versions readable', (t) => {
@@ -1421,9 +1459,9 @@ test('the split score bundle reconstructs all matchup data and keeps prior versi
   const out = path.join(dir, 'scores.js');
   const gameData = makeSyntheticGameData();
   const full = exportScores(gameData, makeSyntheticScored(), META).SCORES;
-  const assets = createScoreAssets(full);
+  const assets = createScoreAssets(full, makeLocaleAssets(full));
   const core = loadScores(assets.jsText).scores;
-  assert.equal(assets.files.size, 4);
+  assert.equal(assets.files.size, 7);
   assert.deepEqual(core.pokemon, full.pokemon);
   assert.ok(!Object.hasOwn(core.bosses[0], 'x') && !Object.hasOwn(core.tower, 'x'));
   writeScoreAssets(out, assets);
@@ -1431,7 +1469,7 @@ test('the split score bundle reconstructs all matchup data and keeps prior versi
 
   const updated = structuredClone(full);
   updated.bosses[0].x[0][0] = -1;
-  const next = createScoreAssets(updated);
+  const next = createScoreAssets(updated, makeLocaleAssets(updated));
   writeScoreAssets(out, next);
   assert.deepEqual(readScoreBundle(out).scores, updated);
   assert.ok([...assets.files.keys()].every((file) => fs.existsSync(path.join(dir, file))));
@@ -1513,7 +1551,7 @@ test('runUpdate leaves existing output untouched when validation or scoring fail
       now: NOW,
       buildScored: () => ({ scores: makeSyntheticScored(), meta: META }),
     }),
-    /length|grade/i,
+    /length|grade|align/i,
   );
   assert.deepEqual(fs.readFileSync(out), sentinel);
   assert.deepEqual(fs.readdirSync(path.dirname(out)), ['scores.js']);
@@ -1582,8 +1620,9 @@ test('runCheck validates static files when the site is present', (t) => {
   const dir = makeTempDir(t);
   const docsDir = path.join(dir, 'docs');
   fs.mkdirSync(docsDir, { recursive: true });
-  const { jsText } = exportScores(makeSyntheticGameData(), makeSyntheticScored(), META);
-  fs.writeFileSync(path.join(docsDir, 'scores.js'), jsText);
+  const exported = exportScores(makeSyntheticGameData(), makeSyntheticScored(), META);
+  const assets = createScoreAssets(exported.SCORES, exported.locales);
+  writeScoreAssets(path.join(docsDir, 'scores.js'), assets);
   fs.writeFileSync(path.join(docsDir, 'icon.svg'), '<svg></svg>\n');
   fs.writeFileSync(path.join(docsDir, 'scoring.md'), '# Scoring\n');
   fs.writeFileSync(
@@ -1597,6 +1636,10 @@ test('runCheck validates static files when the site is present', (t) => {
 
   for (const file of ['styles.css', 'state.js', 'i18n.js', 'app.js']) {
     fs.writeFileSync(path.join(docsDir, file), 'ok\n');
+  }
+  fs.mkdirSync(path.join(docsDir, 'locales'), { recursive: true });
+  for (const code of LOCALE_CODES) {
+    fs.writeFileSync(path.join(docsDir, 'locales', `${code}.ui.js`), 'ok\n');
   }
   fs.writeFileSync(
     path.join(docsDir, 'index.html'),
@@ -1639,11 +1682,12 @@ test('runCheck rejects a missing docs/index.html entry point', (t) => {
 test('runCheck rejects a partial local input cache and names missing files', (t) => {
   const dir = makeTempDir(t);
   const docsDir = path.join(dir, 'docs');
-  fs.mkdirSync(docsDir, { recursive: true });
-  const { jsText } = exportScores(makeSyntheticGameData(), makeSyntheticScored(), META);
-  fs.writeFileSync(path.join(docsDir, 'scores.js'), jsText);
-  fs.writeFileSync(path.join(docsDir, 'icon.svg'), '<svg></svg>\n');
-  fs.writeFileSync(path.join(docsDir, 'scoring.md'), '# Scoring\n');
+  writeStaticSite(docsDir);
+  const exported = exportScores(makeSyntheticGameData(), makeSyntheticScored(), META);
+  writeScoreAssets(
+    path.join(docsDir, 'scores.js'),
+    createScoreAssets(exported.SCORES, exported.locales),
+  );
 
   const localDir = path.join(dir, 'dev', 'local');
   fs.mkdirSync(localDir, { recursive: true });
@@ -1654,6 +1698,7 @@ test('runCheck rejects a partial local input cache and names missing files', (t)
     (error) => {
       assert.match(error.message, /Partial local input cache|missing input file/i);
       assert.match(error.message, /lang-zh-Hans\.js/);
+      assert.match(error.message, /lang-zh-Hant\.js/);
       assert.match(error.message, /lang-en\.js/);
       assert.doesNotMatch(error.message, /bundle-app\.js/);
       return true;

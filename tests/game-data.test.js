@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { sha256 } = require('../lib/client-ast.cjs');
+const { CLIENT_PACK_LOCALES } = require('../docs/i18n.js');
 const { createGameData } = require('../lib/game-data.cjs');
 const { validateGameData } = require('../lib/validate.cjs');
 const fixture = require('./fixtures/mini-client.cjs');
@@ -67,8 +68,12 @@ test('createGameData exposes every contract key and normalizes moves', () => {
   assert.deepEqual(gameData.meta, {
     clientVersion: '1.2.3',
     clientSha: sha256(fixture.clientSource),
-    zhSha: sha256(fixture.zhSource),
-    enSha: sha256(fixture.enSource),
+    packs: Object.fromEntries(
+      CLIENT_PACK_LOCALES.map((code) => [
+        code,
+        sha256(fixture.localeSources[code]),
+      ]),
+    ),
     generatedAt: NOW,
   });
 
@@ -136,12 +141,16 @@ test('createGameData exposes every contract key and normalizes moves', () => {
 
   assert.deepEqual(
     gameData.biomes.find((biome) => biome.id === 'flooded').names,
-    { zh: '水淹', en: 'Flooded' },
+    {
+      'zh-Hans': '水淹',
+      'zh-Hant': '[繁] Flooded',
+      en: 'Flooded',
+    },
   );
   assert.equal(gameData.tower.bossEvery, 10);
   assert.equal(gameData.tower.overPt, 0.1);
   assert.equal(gameData.constants.trainerItemEvoLevel, 40);
-  assert.equal(gameData.league.find((entry) => entry.leaderKey === 'Olga').names.zh, '科拿');
+  assert.equal(gameData.league.find((entry) => entry.leaderKey === 'Olga').names['zh-Hans'], '科拿');
   assert.equal(gameData.regions.length, 6);
 });
 
@@ -244,19 +253,26 @@ test('validateGameData rejects dangling references', () => {
   );
 });
 
-test('validateGameData rejects missing bilingual names', () => {
+test('validateGameData rejects missing localized names and language packs', () => {
   const missingPokemonName = structuredClone(gameData);
   missingPokemonName.pokemon[0].names.en = '';
   assert.throws(
     () => validateGameData(missingPokemonName),
-    /bilingual|name/i,
+    /localized names|name/i,
   );
 
   const missingBiomeName = structuredClone(gameData);
-  missingBiomeName.biomes[0].names.zh = '';
+  missingBiomeName.biomes[0].names['zh-Hant'] = '';
   assert.throws(
     () => validateGameData(missingBiomeName),
-    /bilingual|name/i,
+    /localized names|name/i,
+  );
+
+  const missingPack = structuredClone(gameData);
+  delete missingPack.meta.packs['zh-Hant'];
+  assert.throws(
+    () => validateGameData(missingPack),
+    /meta\.packs\.zh-Hant/,
   );
 });
 
@@ -295,17 +311,23 @@ test('createGameData fails loudly when a required client anchor is missing', () 
 
 const localDir = path.join(__dirname, '..', 'dev', 'local');
 const bundlePath = path.join(localDir, 'bundle-app.js');
-const zhPath = path.join(localDir, 'lang-zh-Hans.js');
-const enPath = path.join(localDir, 'lang-en.js');
 
 test(
   'real client builds and strictly validates complete GameData',
-  { skip: !fs.existsSync(bundlePath) },
+  {
+    skip: !fs.existsSync(bundlePath)
+      || !CLIENT_PACK_LOCALES.every((code) => fs.existsSync(path.join(localDir, `lang-${code}.js`))),
+  },
   () => {
+    const localeSources = Object.fromEntries(
+      CLIENT_PACK_LOCALES.map((code) => [
+        code,
+        fs.readFileSync(path.join(localDir, `lang-${code}.js`), 'utf8'),
+      ]),
+    );
     const real = createGameData({
       clientSource: fs.readFileSync(bundlePath, 'utf8'),
-      zhSource: fs.readFileSync(zhPath, 'utf8'),
-      enSource: fs.readFileSync(enPath, 'utf8'),
+      localeSources,
       now: NOW,
     });
     const validation = validateGameData(real, { strict: true });

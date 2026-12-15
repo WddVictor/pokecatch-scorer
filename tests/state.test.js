@@ -418,6 +418,29 @@ test('filterIndices matches case-insensitive names and dex numbers', () => {
   assert.deepEqual(filterIndices(POKEMON, makeState({ q: '150' })), [3]);
 });
 
+test('filterIndices can search localized names supplied by a callback', () => {
+  const roster = POKEMON.map(({ names, ...entry }) => entry);
+  const names = new Map([
+    [0, ['フシギダネ', 'Bulbasaur']],
+    [1, ['リザードン', 'Charizard']],
+    [2, ['ピカチュウ', 'Pikachu']],
+  ]);
+  const nameFor = (index) => names.get(index) || [];
+
+  assert.deepEqual(
+    filterIndices(roster, makeState({ q: 'リザード' }), null, { nameFor }),
+    [1],
+  );
+  assert.deepEqual(
+    filterIndices(roster, makeState({ q: 'pika' }), null, { nameFor }),
+    [2],
+  );
+  assert.deepEqual(
+    filterIndices(roster, makeState({ q: '150' }), null, { nameFor }),
+    [3],
+  );
+});
+
 test('filterIndices ignores region, handles type case, and does not mutate inputs', () => {
   const state = makeState({ region: 'kanto', rarity: ['legendary'], types: ['FIRE'] });
   const regionData = { grades: { o: [100, 200], d: [50, 60] } };

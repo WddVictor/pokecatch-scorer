@@ -167,10 +167,13 @@
     return params.toString().replace(/%2C/gi, ',');
   }
 
-  function filterIndices(pokemon, state, regionData) {
+  function filterIndices(pokemon, state, regionData, options) {
     if (!Array.isArray(pokemon)) return [];
 
     const source = state && typeof state === 'object' ? state : {};
+    const nameFor = options && typeof options.nameFor === 'function'
+      ? options.nameFor
+      : null;
     const selectedRarities = new Set(selectedValues(source.rarity));
     const selectedTypes = new Set(
       selectedValues(source.types).map((type) => type.toLowerCase()),
@@ -199,10 +202,20 @@
       }
 
       if (needle) {
-        const zh = String(entry?.names?.zh ?? '').toLowerCase();
-        const en = String(entry?.names?.en ?? '').toLowerCase();
+        const names = [];
+        if (nameFor) {
+          const value = nameFor(index, entry);
+          if (Array.isArray(value)) names.push(...value);
+          else if (value != null) names.push(value);
+        }
+        if (entry?.names && typeof entry.names === 'object') {
+          names.push(...Object.values(entry.names));
+        }
         const dex = entry?.dex == null ? '' : String(entry.dex).toLowerCase();
-        if (!zh.includes(needle) && !en.includes(needle) && !dex.includes(needle)) {
+        const matchesName = names.some((name) => (
+          String(name ?? '').toLowerCase().includes(needle)
+        ));
+        if (!matchesName && !dex.includes(needle)) {
           continue;
         }
       }

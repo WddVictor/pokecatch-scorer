@@ -1,4 +1,5 @@
 const { TASTE_STATS } = require('../lib/rules.cjs');
+const { CLIENT_PACK_LOCALES, LOCALE_CODES } = require('../docs/i18n.js');
 const STAT_KEYS = ['hp', ...TASTE_STATS];
 const MOVE_CATEGORIES = new Set(['physical', 'special', 'status']);
 const TOP_LEVEL_KEYS = [
@@ -14,7 +15,7 @@ const TOP_LEVEL_KEYS = [
   'tower',
   'league',
 ];
-const META_KEYS = ['built', 'version', 'clientVersion', 'clientSha', 'zhSha', 'enSha'];
+const META_KEYS = ['built', 'version', 'clientVersion', 'clientSha', 'packs'];
 const CONSTANT_KEYS = [
   'gradeK',
   'statusChance',
@@ -28,11 +29,10 @@ const CONSTANT_KEYS = [
   'paraBlock',
   'confusionSelfHit',
 ];
-const REGION_KEYS = ['key', 'names', 'dex'];
+const REGION_KEYS = ['key', 'dex'];
 const POKEMON_KEYS = [
   'id',
   'dex',
-  'names',
   'types',
   'rarity',
   'shiny',
@@ -45,7 +45,6 @@ const POKEMON_KEYS = [
 ];
 const MOVE_KEYS = [
   'id',
-  'names',
   'type',
   'category',
   'power',
@@ -56,7 +55,6 @@ const MOVE_KEYS = [
 const BOSS_KEYS = ['mon', 'region', 'hp', 'bhp', 'counter', 'burst', 'o', 'd', 'med', 'x'];
 const BIOME_KEYS = [
   'id',
-  'names',
   'types',
   'guards',
   'opponents',
@@ -68,7 +66,7 @@ const BIOME_KEYS = [
   'teams',
 ];
 const TOWER_KEYS = ['opponents', 'o', 'd', 's', 'med', 'x'];
-const LEAGUE_KEYS = ['region', 'name', 'type', 'champion', 'team', 'o', 'med', 'x'];
+const LEAGUE_KEYS = ['region', 'type', 'champion', 'team', 'o', 'med', 'x'];
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -103,18 +101,6 @@ function requireFiniteNumber(value, label, bounds = {}) {
     throw new Error(`Invalid ${label}: expected at most ${bounds.max}, got ${value}`);
   }
   return value;
-}
-
-function requireBilingualNames(names, label) {
-  if (
-    !isPlainObject(names)
-    || typeof names.zh !== 'string'
-    || !names.zh.trim()
-    || typeof names.en !== 'string'
-    || !names.en.trim()
-  ) {
-    throw new Error(`Missing bilingual names for ${label}`);
-  }
 }
 
 function requireIndex(value, length, label, options = {}) {
@@ -249,7 +235,6 @@ function validateModeBundle(scores, bundle, {
     requireNonEmptyString(biome.id, `${label}.id`);
     if (biomeIds.has(biome.id)) throw new Error(`Duplicate biome id ${biome.id}`);
     biomeIds.add(biome.id);
-    requireBilingualNames(biome.names, `biome ${biome.id}`);
     requireArray(biome.types, `${label}.types`);
     if (biome.types.length === 0) throw new Error(`biome ${biome.id} is missing types`);
     for (const type of biome.types) {
@@ -286,7 +271,6 @@ function validateModeBundle(scores, bundle, {
     if (!regionKeys.has(trainer.region)) {
       throw new Error(`${label} references unknown region ${String(trainer.region)}`);
     }
-    requireBilingualNames(trainer.name, `league trainer ${index}`);
     if (!typeSet.has(trainer.type)) {
       throw new Error(`${label} references unknown type ${String(trainer.type)}`);
     }
@@ -310,8 +294,14 @@ function validateScores(scores, options = {}) {
 
   requireKeys(scores.meta, META_KEYS, 'meta');
   validateBuiltDate(scores.meta.built);
-  for (const key of ['version', 'clientVersion', 'clientSha', 'zhSha', 'enSha']) {
+  for (const key of ['version', 'clientVersion', 'clientSha']) {
     requireNonEmptyString(scores.meta[key], `meta.${key}`);
+  }
+  if (!isPlainObject(scores.meta.packs)) {
+    throw new Error('meta.packs must be an object');
+  }
+  for (const code of CLIENT_PACK_LOCALES) {
+    requireNonEmptyString(scores.meta.packs[code], `meta.packs.${code}`);
   }
 
   requireKeys(scores.constants, CONSTANT_KEYS, 'constants');
@@ -369,7 +359,6 @@ function validateScores(scores, options = {}) {
       throw new Error(`Duplicate region key ${region.key}`);
     }
     regionKeys.add(region.key);
-    requireBilingualNames(region.names, `region ${region.key}`);
     requireArray(region.dex, `${label}.dex`);
     if (region.dex.length !== 2) {
       throw new Error(`Invalid ${label}.dex length: expected 2, got ${region.dex.length}`);
@@ -391,7 +380,6 @@ function validateScores(scores, options = {}) {
     requireNonEmptyString(move.id, `${label}.id`);
     if (moveIds.has(move.id)) throw new Error(`Duplicate move id ${move.id}`);
     moveIds.add(move.id);
-    requireBilingualNames(move.names, label);
     if (!typeSet.has(move.type)) {
       throw new Error(`${label} references unknown type ${String(move.type)}`);
     }
@@ -434,7 +422,6 @@ function validateScores(scores, options = {}) {
       requireFiniteNumber(delta, tasteLabel + '.delta', { min: -200, max: 200 });
     }
     requireFiniteNumber(pokemon.dex, `${label}.dex`, { min: 0 });
-    requireBilingualNames(pokemon.names, label);
     requireArray(pokemon.types, `${label}.types`);
     if (pokemon.types.length === 0) throw new Error(`${label} is missing types`);
     const seenTypes = new Set();
@@ -524,4 +511,59 @@ function validateScores(scores, options = {}) {
   return { warnings };
 }
 
-module.exports = { validateScores };
+function validateLocaleNameList(values, expectedLength, label) {
+  requireArray(values, label);
+  if (values.length !== expectedLength) {
+    throw new Error(
+      `Invalid ${label} length: expected ${expectedLength}, got ${values.length}`,
+    );
+  }
+  values.forEach((value, index) => {
+    requireNonEmptyString(value, `${label}[${index}]`);
+  });
+}
+
+function validateLocaleNames(locales, scores) {
+  if (!isPlainObject(locales)) throw new Error('Locale names must be an object');
+  if (!isPlainObject(scores)) throw new Error('SCORES must be an object');
+  const pokemonCount = requireArray(scores.pokemon, 'pokemon').length;
+  const movesCount = requireArray(scores.moves, 'moves').length;
+  const trainersCount = requireArray(scores.league, 'league').length;
+
+  for (const code of LOCALE_CODES) {
+    const locale = locales[code];
+    if (!isPlainObject(locale)) {
+      throw new Error(`Missing locale names for ${code}`);
+    }
+    if (locale.code !== code) {
+      throw new Error(`Locale names code mismatch: expected ${code}, got ${String(locale.code)}`);
+    }
+    if (!isPlainObject(locale.names)) {
+      throw new Error(`Missing localized name groups for ${code}`);
+    }
+    validateLocaleNameList(locale.names.pokemon, pokemonCount, `${code}.names.pokemon`);
+    validateLocaleNameList(locale.names.moves, movesCount, `${code}.names.moves`);
+    validateLocaleNameList(locale.names.trainers, trainersCount, `${code}.names.trainers`);
+    if (!isPlainObject(locale.names.biomes)) {
+      throw new Error(`Missing localized biome names for ${code}`);
+    }
+    for (const biome of scores.biomes || []) {
+      requireNonEmptyString(
+        locale.names.biomes[biome.id],
+        `${code}.names.biomes.${biome.id}`,
+      );
+    }
+    if (!isPlainObject(locale.names.regions)) {
+      throw new Error(`Missing localized region names for ${code}`);
+    }
+    for (const region of scores.regions || []) {
+      requireNonEmptyString(
+        locale.names.regions[region.key],
+        `${code}.names.regions.${region.key}`,
+      );
+    }
+  }
+  return { warnings: [] };
+}
+
+module.exports = { validateScores, validateLocaleNames };

@@ -47,8 +47,7 @@ function createMeta(gameData = {}, options = {}) {
     version: typeof input.version === 'string' && input.version ? input.version : pkg.version,
     clientVersion: source.clientVersion ?? '',
     clientSha: source.clientSha ?? '',
-    zhSha: source.zhSha ?? '',
-    enSha: source.enSha ?? '',
+    packs: isPlainObject(source.packs) ? { ...source.packs } : {},
   };
 }
 

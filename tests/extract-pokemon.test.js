@@ -4,18 +4,30 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { extractPokemon } = require('../lib/extract-pokemon.cjs');
+const { CLIENT_PACK_LOCALES, LOCALE_CODES } = require('../docs/i18n.js');
 const fixture = require('./fixtures/mini-client.cjs');
 
 const mini = extractPokemon(fixture);
 const byId = (id) => mini.pokemon.find((entry) => entry.id === id);
 const moveById = (id) => mini.moves.find((entry) => entry.id === id);
 
-test('extracts bilingual base, form, and move names from both language packs', () => {
-  assert.deepEqual(byId(1).names, { zh: '迷你一', en: 'Mini One' });
-  assert.deepEqual(byId(2).names, { zh: '迷你二', en: 'Mini Two' });
-  assert.deepEqual(byId(202).names, { zh: '迷你二 (测试形态)', en: 'Mini Two (Test Form)' });
-  assert.deepEqual(byId(701).names, { zh: '超级迷你二', en: 'Mega Mini Two' });
-  assert.deepEqual(moveById('tackle').names, { zh: '撞击', en: 'Tackle' });
+test('extracts base, form, and move names for Simplified Chinese, Traditional Chinese, and English', () => {
+  assert.deepEqual(byId(1).names, {
+    'zh-Hans': '迷你一',
+    'zh-Hant': '[繁] Mini 1',
+    en: 'Mini One',
+  });
+  assert.equal(byId(2).names.en, 'Mini Two');
+  assert.equal(byId(2).names['zh-Hans'], '迷你二');
+  assert.equal(byId(202).names.en, 'Mini Two (Test Form)');
+  assert.equal(byId(202).names['zh-Hans'], '迷你二 (测试形态)');
+  assert.equal(byId(202).names['zh-Hant'], '[繁] Mini 2 ([繁] Test Form)');
+  assert.equal(byId(701).names.en, 'Mega Mini Two');
+  assert.equal(byId(701).names['zh-Hans'], '超级迷你二');
+  assert.equal(byId(701).names['zh-Hant'], '[繁] Mega [繁] Mini 2');
+  assert.equal(moveById('tackle').names.en, 'Tackle');
+  assert.equal(moveById('tackle').names['zh-Hans'], '撞击');
+  assert.equal(moveById('tackle').names['zh-Hant'], '[繁] tackle');
   assert.equal(mini.zhUi['Forme Test'], '测试形态');
   assert.equal(mini.enUi['Méga-{name}'], 'Mega {name}');
 });
@@ -190,21 +202,35 @@ test('fails loudly when a required client or language anchor is missing', () => 
 
 const localDir = path.join(__dirname, '..', 'dev', 'local');
 const bundlePath = path.join(localDir, 'bundle-app.js');
-const zhPath = path.join(localDir, 'lang-zh-Hans.js');
-const enPath = path.join(localDir, 'lang-en.js');
 
 test(
-  'real client smoke check yields full bilingual roster and move catalog',
-  { skip: !fs.existsSync(bundlePath) },
+  'real client smoke check yields full roster and move catalog in all three languages',
+  {
+    skip: !fs.existsSync(bundlePath)
+      || !CLIENT_PACK_LOCALES.every((code) => fs.existsSync(path.join(localDir, `lang-${code}.js`))),
+  },
   () => {
+    const localeSources = Object.fromEntries(
+      CLIENT_PACK_LOCALES.map((code) => [
+        code,
+        fs.readFileSync(path.join(localDir, `lang-${code}.js`), 'utf8'),
+      ]),
+    );
     const result = extractPokemon({
       clientSource: fs.readFileSync(bundlePath, 'utf8'),
-      zhSource: fs.readFileSync(zhPath, 'utf8'),
-      enSource: fs.readFileSync(enPath, 'utf8'),
+      localeSources,
     });
     assert.ok(result.pokemon.length > 600, `expected >600 Pokémon, got ${result.pokemon.length}`);
     assert.ok(result.moves.length > 300, `expected >300 moves, got ${result.moves.length}`);
-    assert.ok(result.pokemon.every((entry) => entry.names.zh && entry.names.en));
-    assert.ok(result.moves.every((entry) => entry.names.zh && entry.names.en));
+    for (const code of LOCALE_CODES) {
+      assert.ok(
+        result.pokemon.every((entry) => entry.names[code]),
+        `missing Pokémon names for ${code}`,
+      );
+      assert.ok(
+        result.moves.every((entry) => entry.names[code]),
+        `missing move names for ${code}`,
+      );
+    }
   },
 );

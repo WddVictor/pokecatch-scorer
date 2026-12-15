@@ -264,6 +264,16 @@ p {
   background: var(--card);
 }
 
+.language-select {
+  max-width: 132px;
+  cursor: pointer;
+}
+
+.language-select option {
+  background: var(--card);
+  color: var(--text);
+}
+
 .theme-icon {
   display: inline-flex;
   width: 16px;

@@ -251,4 +251,54 @@ const enSource = [
   '(window.I18N=window.I18N||{}).en=' + JSON.stringify(enUiData) + ';',
 ].join('\n');
 
-module.exports = { clientSource, zhSource, enSource };
+const worldPokemonIds = worldSpecies.map((entry) => entry.id);
+const extraMoveIds = [
+  'tackle',
+  'growl',
+  'ember',
+  'flamethrower',
+  'thunder-wave',
+  'hypnosis',
+  'poison-sting',
+  'dragon-breath',
+  'mini-form-move',
+  'double-kick',
+  'seismic-toss',
+  'self-destruct',
+  'hyper-beam',
+  'aeroblast',
+  'judgment',
+  'inferno',
+];
+
+function makePackSource(locale, tag) {
+  const pokemon = [
+    ...['1', '2', '3', '4'].map((id) => `${id}:["${tag} Mini ${id}","",""]`),
+    ...worldPokemonIds.map((id) => `${id}:["${tag} Mini ${id}","",""]`),
+  ].join(',');
+  const moves = Object.fromEntries(
+    extraMoveIds.map((id) => [id, `${tag} ${id}`]),
+  );
+  const ui = {
+    ...Object.fromEntries(
+      Object.keys(enUiData).map((key) => [key, `${tag} ${enUiData[key]}`]),
+    ),
+    'Méga-{name}': `${tag} Mega {name}`,
+    'Méga-{name} {xy}': `${tag} Mega {name} {xy}`,
+    'Primo-{name}': `${tag} Primal {name}`,
+  };
+  return [
+    `(window.I18N_DATA=window.I18N_DATA||{})[${JSON.stringify(locale)}]={`,
+    `pokemon:{${pokemon}},moves:${JSON.stringify(moves)},items:{}`,
+    '};',
+    `(window.I18N=window.I18N||{})[${JSON.stringify(locale)}]=${JSON.stringify(ui)};`,
+  ].join('\n');
+}
+
+const localeSources = {
+  'zh-Hans': zhSource,
+  'zh-Hant': makePackSource('zh-Hant', '[繁]'),
+  en: enSource,
+};
+
+module.exports = { clientSource, zhSource, enSource, localeSources };

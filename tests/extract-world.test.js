@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { extractPokemon } = require('../lib/extract-pokemon.cjs');
+const { CLIENT_PACK_LOCALES } = require('../docs/i18n.js');
 const { createGameData } = require('../lib/game-data.cjs');
 const { buildTowerPool, towerStatMult } = require('../lib/score-tower.cjs');
 const { validateGameData } = require('../lib/validate.cjs');
@@ -33,8 +34,7 @@ test('extracts six translated biomes with top-10 Sinnoh BST guards', () => {
   const biomes = extractBiomes({
     constants: mini.constants,
     pokemon: mini.pokemon,
-    zhUi: mini.zhUi,
-    enUi: mini.enUi,
+    localeUi: mini.localeUi,
   });
 
   assert.deepEqual(
@@ -42,7 +42,11 @@ test('extracts six translated biomes with top-10 Sinnoh BST guards', () => {
     ['flooded', 'volcanic', 'crystal', 'dark', 'ancient', 'galleries'],
   );
   const flooded = biomes.find((biome) => biome.id === 'flooded');
-  assert.deepEqual(flooded.names, { zh: '水淹', en: 'Flooded' });
+  assert.deepEqual(flooded.names, {
+    'zh-Hans': '水淹',
+    'zh-Hant': '[繁] Flooded',
+    en: 'Flooded',
+  });
   assert.deepEqual(flooded.types, ['water', 'grass', 'electric']);
   assert.deepEqual(flooded.guardIds, [401, 402, 403, 404, 405, 406, 407, 408, 409, 410]);
   assert.equal(flooded.guardIds.includes(411), false);
@@ -52,7 +56,7 @@ test('extracts six translated biomes with top-10 Sinnoh BST guards', () => {
 
   const pokemonById = new Map(mini.pokemon.map((entry) => [entry.id, entry]));
   for (const biome of biomes) {
-    assert.ok(biome.names.zh && biome.names.en);
+    assert.ok(Object.values(biome.names).every((name) => typeof name === 'string' && name));
     assert.ok(biome.guardIds.length > 0);
     for (const id of biome.guardIds) {
       const mon = pokemonById.get(id);
@@ -106,14 +110,15 @@ test('extracts league trainers with translated names and elite-5 power', () => {
   const league = extractLeague({
     clientSource: fixture.clientSource,
     pokemon: mini.pokemon,
-    zhUi: mini.zhUi,
-    enUi: mini.enUi,
+    localeUi: mini.localeUi,
     constants: mini.constants,
   });
 
   assert.equal(league.length, 2);
   const olga = league.find((entry) => entry.leaderKey === 'Olga');
-  assert.deepEqual(olga.names, { zh: '科拿', en: 'Lorelei' });
+  assert.equal(olga.names.en, 'Lorelei');
+  assert.equal(olga.names['zh-Hans'], '科拿');
+  assert.equal(olga.names['zh-Hant'], '[繁] Lorelei');
   assert.equal(olga.region, 'kanto');
   assert.equal(olga.type, 'ice');
   assert.equal(olga.champion, false);
@@ -121,7 +126,8 @@ test('extracts league trainers with translated names and elite-5 power', () => {
   approx(olga.power, 0.45);
 
   const blue = league.find((entry) => entry.leaderKey === 'Blue');
-  assert.deepEqual(blue.names, { zh: '青绿', en: 'Blue' });
+  assert.equal(blue.names['zh-Hans'], '青绿');
+  assert.equal(blue.names.en, 'Blue');
   assert.equal(blue.champion, true);
   assert.deepEqual(blue.team, [3]);
   approx(blue.power, 2.15);
@@ -141,8 +147,7 @@ test('skips unreadable league chapters and records each gym in double chapters',
   const league = extractLeague({
     clientSource,
     pokemon: mini.pokemon,
-    zhUi: mini.zhUi,
-    enUi: mini.enUi,
+    localeUi: mini.localeUi,
     constants: mini.constants,
   });
 
@@ -157,13 +162,16 @@ test('skips unreadable league chapters and records each gym in double chapters',
 test('extracts translated playable regions and skips entries without keys or dex ranges', () => {
   const regions = extractRegions({
     clientSource: fixture.clientSource,
-    zhUi: mini.zhUi,
-    enUi: mini.enUi,
+    localeUi: mini.localeUi,
   });
   assert.equal(regions.length, 6);
   assert.deepEqual(regions.find((region) => region.key === 'unova'), {
     key: 'unova',
-    names: { zh: '合众', en: 'Unova' },
+    names: {
+      'zh-Hans': '合众',
+      'zh-Hant': '[繁] Unova',
+      en: 'Unova',
+    },
     dex: [494, 649],
   });
   assert.equal(regions.some((region) => !region.key), false);
@@ -192,37 +200,40 @@ test('keeps Ditto and non-fully-evolved Porygon out of opponent pools', () => {
 
 const localDir = path.join(__dirname, '..', 'dev', 'local');
 const bundlePath = path.join(localDir, 'bundle-app.js');
-const zhPath = path.join(localDir, 'lang-zh-Hans.js');
-const enPath = path.join(localDir, 'lang-en.js');
 
 test(
   'real client smoke check yields complete world data',
-  { skip: !fs.existsSync(bundlePath) },
+  {
+    skip: !fs.existsSync(bundlePath)
+      || !CLIENT_PACK_LOCALES.every((code) => fs.existsSync(path.join(localDir, `lang-${code}.js`))),
+  },
   () => {
     const clientSource = fs.readFileSync(bundlePath, 'utf8');
+    const localeSources = Object.fromEntries(
+      CLIENT_PACK_LOCALES.map((code) => [
+        code,
+        fs.readFileSync(path.join(localDir, `lang-${code}.js`), 'utf8'),
+      ]),
+    );
     const real = extractPokemon({
       clientSource,
-      zhSource: fs.readFileSync(zhPath, 'utf8'),
-      enSource: fs.readFileSync(enPath, 'utf8'),
+      localeSources,
     });
     const biomes = extractBiomes({
       constants: real.constants,
       pokemon: real.pokemon,
-      zhUi: real.zhUi,
-      enUi: real.enUi,
+      localeUi: real.localeUi,
     });
     const tower = extractTower(real.constants);
     const league = extractLeague({
       clientSource,
       pokemon: real.pokemon,
-      zhUi: real.zhUi,
-      enUi: real.enUi,
+      localeUi: real.localeUi,
       constants: real.constants,
     });
     const regions = extractRegions({
       clientSource,
-      zhUi: real.zhUi,
-      enUi: real.enUi,
+      localeUi: real.localeUi,
     });
 
     assert.ok(real.pokemon.length > 600);

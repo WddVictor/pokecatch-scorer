@@ -16,6 +16,7 @@ const {
   MODES,
   escapeHtml,
 } = require('../docs/state.js');
+const { LOCALE_CODES } = require('../docs/i18n.js');
 
 const REQUIRED_IDS = [
   'app',
@@ -315,10 +316,21 @@ test('docs/index.html exposes every required ID and an accessible dialog', () =>
     'region select needs a label',
   );
 
-  for (const id of ['lang', 'theme', 'help', 'reset']) {
+  for (const id of ['theme', 'help', 'reset']) {
     const tag = extractTags(html, 'button')
       .find((entry) => readAttr(entry, 'id') === id);
     assert.ok(tag, `missing button #${id}`);
+  }
+  const languageSelect = extractTags(html, 'select')
+    .find((tag) => readAttr(tag, 'id') === 'lang');
+  assert.ok(languageSelect, 'missing language select');
+  assert.ok(readAttr(languageSelect, 'aria-label'), 'language select needs a label');
+  for (const code of LOCALE_CODES) {
+    assert.match(
+      html,
+      new RegExp(`<option value=["']${code}["']`),
+      `missing language option: ${code}`,
+    );
   }
 
   const mainTag = extractTags(html, 'main')
@@ -357,12 +369,30 @@ test('docs/styles.css defines dark/light themes, responsive layout, focus, and s
   );
 });
 
-test('docs/i18n.js exports matching Chinese and English key sets with complete coverage', () => {
+test('locale registry and all three UI dictionaries have complete matching coverage', () => {
   readFile('docs/i18n.js');
-  const i18n = require('../docs/i18n.js');
+  const I18n = require('../docs/i18n.js');
+  assert.deepEqual(I18n.LOCALE_CODES, [
+    'zh-Hans',
+    'zh-Hant',
+    'en',
+  ]);
+  assert.deepEqual(I18n.CLIENT_PACK_LOCALES, [
+    'zh-Hans',
+    'zh-Hant',
+    'en',
+  ]);
+  assert.equal(I18n.detectLocale({ languages: ['zh-TW'] }, null), 'zh-Hant');
+  assert.equal(I18n.detectLocale({ languages: ['zh-CN'] }, null), 'zh-Hans');
+  assert.equal(I18n.detectLocale({ languages: ['en-US'] }, null), 'en');
+  assert.equal(I18n.detectLocale({ languages: ['es-MX'] }, null), 'en');
+  assert.equal(I18n.detectLocale({ languages: ['fr-FR'] }, 'zh'), 'zh-Hans');
 
-  assert.ok(i18n && typeof i18n === 'object');
-  const { zh, en } = i18n;
+  const dictionaries = Object.fromEntries(
+    LOCALE_CODES.map((code) => [code, require(`../docs/locales/${code}.ui.js`)]),
+  );
+  const zh = dictionaries['zh-Hans'];
+  const en = dictionaries.en;
   assert.ok(zh && typeof zh === 'object' && !Array.isArray(zh));
   assert.ok(en && typeof en === 'object' && !Array.isArray(en));
 
@@ -370,6 +400,27 @@ test('docs/i18n.js exports matching Chinese and English key sets with complete c
   const enKeys = Object.keys(en).sort();
   assert.deepEqual(zhKeys, enKeys, 'zh and en must have identical key sets');
   assert.ok(zhKeys.length >= 120, `expected a complete dictionary, got ${zhKeys.length} keys`);
+
+  const placeholders = (value) => (
+    [...String(value).matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort()
+  );
+  for (const code of LOCALE_CODES) {
+    const dict = dictionaries[code];
+    assert.deepEqual(
+      Object.keys(dict).sort(),
+      enKeys,
+      `${code} must have the same key set as en`,
+    );
+    for (const key of enKeys) {
+      assert.equal(typeof dict[key], 'string', `${code}.${key} must be a string`);
+      assert.ok(dict[key].trim().length > 0, `${code}.${key} must not be empty`);
+      assert.deepEqual(
+        placeholders(dict[key]),
+        placeholders(en[key]),
+        `${code}.${key} must preserve placeholders`,
+      );
+    }
+  }
 
   for (const key of zhKeys) {
     assert.equal(typeof zh[key], 'string', `zh.${key} must be a string`);
@@ -530,19 +581,25 @@ test('docs/i18n.js exports matching Chinese and English key sets with complete c
   assert.notEqual(zh['detail.typeChartResisted'], en['detail.typeChartResisted']);
 });
 
-test('every literal t("key") in docs/app.js exists in both language dictionaries', () => {
+test('every literal t("key") in docs/app.js exists in all three language dictionaries', () => {
   const app = readFile('docs/app.js');
   readFile('docs/i18n.js');
-  const { zh, en } = require('../docs/i18n.js');
+  const dictionaries = Object.fromEntries(
+    LOCALE_CODES.map((code) => [code, require(`../docs/locales/${code}.ui.js`)]),
+  );
 
   const literalKeys = new Set(
     [...app.matchAll(/\bt\(\s*['"]([A-Za-z0-9_.-]+)['"]/g)].map((match) => match[1]),
   );
   assert.ok(literalKeys.size >= 30, 'app.js should translate its UI through t()');
 
-  for (const key of literalKeys) {
-    assert.ok(key in zh, `app.js uses missing zh key: ${key}`);
-    assert.ok(key in en, `app.js uses missing en key: ${key}`);
+  for (const code of LOCALE_CODES) {
+    for (const key of literalKeys) {
+      assert.ok(
+        key in dictionaries[code],
+        `app.js uses missing ${code} key: ${key}`,
+      );
+    }
   }
 });
 
@@ -606,6 +663,74 @@ test('matchup loader supports prefixed full-build bundles', () => {
   assert.deepEqual(scores.bosses[0].x, ['full-detail']);
 });
 
+test('locale loader fetches UI and names on demand, deduplicates, caches, and retries', async () => {
+  const { createLocaleLoader } = require('../docs/app.js');
+  const I18n = require('../docs/i18n.js');
+  const scripts = [];
+  const doc = {
+    createElement: () => ({ remove() { this.removed = true; } }),
+    head: { appendChild: (script) => scripts.push(script) },
+  };
+  const win = {
+    setTimeout: (callback) => callback,
+    clearTimeout() {},
+    location: { protocol: 'https:' },
+  };
+  const loader = createLocaleLoader(doc, win, I18n, { version: '0.4.0' });
+  const first = loader.load('zh-Hans');
+  const second = loader.load('zh');
+  assert.equal(second, first, 'concurrent requests for one locale must share a promise');
+  assert.equal(scripts.length, 2);
+  assert.deepEqual(
+    scripts.map((script) => script.src).sort(),
+    [
+      'locales/zh-Hans.names.js?v=0.4.0',
+      'locales/zh-Hans.ui.js?v=0.4.0',
+    ],
+  );
+  win.PokeCatchScorerLocaleUi = {
+    'zh-Hans': { 'empty.loadError': '加载失败' },
+  };
+  win.PokeCatchScorerLocaleNames = {
+    'zh-Hans': { code: 'zh-Hans', names: { pokemon: ['妙蛙种子'] } },
+  };
+  scripts.find((script) => script.src.includes('.ui.js')).onload();
+  scripts.find((script) => script.src.includes('.names.js')).onload();
+  const pack = await first;
+  assert.equal(pack.code, 'zh-Hans');
+  assert.equal(pack.ui['empty.loadError'], '加载失败');
+  assert.deepEqual(pack.names, { pokemon: ['妙蛙种子'] });
+  assert.equal(loader.get('zh'), pack);
+  assert.ok(scripts.every((script) => script.removed));
+  assert.equal(await loader.load('zh-Hans'), pack);
+  assert.equal(scripts.length, 2, 'cached locale must not be fetched again');
+
+  const fileScripts = [];
+  const fileDoc = {
+    createElement: () => ({ remove() {} }),
+    head: { appendChild: (script) => fileScripts.push(script) },
+  };
+  const fileLoader = createLocaleLoader(fileDoc, {
+    ...win,
+    location: { protocol: 'file:' },
+  }, I18n, { version: '0.4.0' });
+  fileLoader.load('zh-Hant');
+  assert.ok(fileScripts.every((script) => !script.src.includes('?v=')));
+
+  const retryScripts = [];
+  const retryDoc = {
+    createElement: () => ({ remove() {} }),
+    head: { appendChild: (script) => retryScripts.push(script) },
+  };
+  const retryLoader = createLocaleLoader(retryDoc, win, I18n);
+  const failed = retryLoader.load('en');
+  retryScripts.find((script) => script.src.includes('.ui.js')).onerror();
+  await assert.rejects(failed, /Unable to load locale asset/);
+  retryScripts.find((script) => script.src.includes('.names.js')).onerror();
+  retryLoader.load('en');
+  assert.equal(retryScripts.length, 4, 'failed locale must be retryable');
+});
+
 test('docs/app.js uses local data, escaping, sprite fallbacks, hash state, and no network fetch', () => {
   const app = readFile('docs/app.js');
 
@@ -664,6 +789,7 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
     'effectivePokemonHp',
     'bossDotContribution',
     'loadErrorMessage',
+    'createLocaleLoader',
     'isReservedInPageHash',
   ]) {
     assert.equal(typeof app[name], 'function', `missing helper: ${name}`);
@@ -919,9 +1045,12 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
   assert.ok(Math.abs(reconciled - 0.007138) < 1e-6, 'DoT tick contribution reconciles with offenseRaw');
   assert.equal(app.bossDotContribution(undefined, tick), null);
 
-  const { zh, en } = require('../docs/i18n.js');
-  assert.equal(app.loadErrorMessage({ zh, en }, 'zh'), zh['empty.loadError']);
-  assert.equal(app.loadErrorMessage({ zh, en }, 'en'), en['empty.loadError']);
+  const enUi = require('../docs/locales/en.ui.js');
+  const zhUi = require('../docs/locales/zh-Hans.ui.js');
+  assert.equal(app.loadErrorMessage({ ui: zhUi }, 'zh-Hans'), zhUi['empty.loadError']);
+  assert.equal(app.loadErrorMessage({ ui: enUi }, 'en'), enUi['empty.loadError']);
+  assert.equal(app.loadErrorMessage({ zh: zhUi, en: enUi }, 'zh'), zhUi['empty.loadError']);
+  assert.equal(app.loadErrorMessage({ zh: zhUi, en: enUi }, 'en'), enUi['empty.loadError']);
   assert.equal(
     app.loadErrorMessage(null, 'zh'),
     'Unable to load score data. Please refresh and try again.',
@@ -947,6 +1076,8 @@ test('scripts/serve.cjs serves docs files with correct MIME types and blocks tra
       ['/scores.js', /^text\/javascript\b/i, /^window\.SCORES\s*=/],
       ['/state.js', /^text\/javascript\b/i, /PokeCatchScorerState/],
       ['/i18n.js', /^text\/javascript\b/i, /PokeCatchScorerI18n/],
+      ['/locales/en.ui.js', /^text\/javascript\b/i, /PokeCatchScorerLocaleUi/],
+      ['/locales/en.names.js', /^text\/javascript\b/i, /PokeCatchScorerLocaleNames/],
       ['/app.js', /^text\/javascript\b/i, /PokeCatchScorerState/],
       ['/styles.css', /^text\/css\b/i, /data-theme/],
       ['/icon.svg', /^image\/svg\+xml\b/i, /<svg\b/],

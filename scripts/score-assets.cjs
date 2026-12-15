@@ -3,8 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { MODES } = require('../docs/state.js');
+const { LOCALE_CODES } = require('../docs/i18n.js');
+const { validateLocaleNames } = require('./validate.cjs');
 
 const REGISTRY = 'PokeCatchScorerMatchups';
+const LOCALE_REGISTRY = 'PokeCatchScorerLocaleNames';
 const REVISION = /^[a-f0-9]{24}$/;
 
 function revisionOf(json) {
@@ -28,7 +31,21 @@ function splitModeAssets(core, source, mode, idPrefix, files) {
   return revision;
 }
 
-function createScoreAssets(scores) {
+function localeAssetText(locale) {
+  return '(function (root, factory) {\n'
+    + "  if (typeof module === 'object' && module.exports) {\n"
+    + '    module.exports = factory();\n'
+    + '  } else {\n'
+    + `    root.${LOCALE_REGISTRY} = root.${LOCALE_REGISTRY} || {};\n`
+    + `    root.${LOCALE_REGISTRY}[${JSON.stringify(locale.code)}] = factory();\n`
+    + '  }\n'
+    + "})(typeof window !== 'undefined' ? window : globalThis, function () {\n"
+    + "  'use strict';\n"
+    + `  return ${JSON.stringify(locale)};\n`
+    + '});\n';
+}
+
+function createScoreAssets(scores, locales) {
   const core = { ...scores, matchups: {} };
   const files = new Map();
   for (const mode of MODES) {
@@ -43,6 +60,18 @@ function createScoreAssets(scores) {
       full.matchups[mode] = splitModeAssets(full, scores.full, mode, 'full-', files);
     }
     core.full = full;
+  }
+  if (locales != null) {
+    if (!locales || typeof locales !== 'object' || Array.isArray(locales)) {
+      throw new Error('Locale names must be an object');
+    }
+    for (const code of LOCALE_CODES) {
+      const locale = locales[code];
+      if (!locale || typeof locale !== 'object') {
+        throw new Error('Missing locale names for ' + code);
+      }
+      files.set('locales/' + code + '.names.js', localeAssetText(locale));
+    }
   }
   return { jsText: 'window.SCORES = ' + JSON.stringify(core) + ';\n', files };
 }
@@ -120,7 +149,30 @@ function readScoreBundle(outputPath) {
     }
     delete full.matchups;
   }
-  return { scores: JSON.parse(JSON.stringify(scores)), files };
+  const locales = {};
+  for (const code of LOCALE_CODES) {
+    const file = path.join(path.dirname(outputPath), 'locales', code + '.names.js');
+    if (!fs.existsSync(file)) throw new Error('Missing locale names file: ' + file);
+    const context = { window: {} };
+    vm.runInNewContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
+    const value = context.window[LOCALE_REGISTRY]?.[code];
+    if (!value || typeof value !== 'object') {
+      throw new Error('Missing locale names payload in ' + file);
+    }
+    locales[code] = value;
+    files.push(file);
+  }
+  validateLocaleNames(locales, scores);
+  return {
+    scores: JSON.parse(JSON.stringify(scores)),
+    locales: JSON.parse(JSON.stringify(locales)),
+    files,
+  };
 }
 
-module.exports = { createScoreAssets, writeScoreAssets, readScoreBundle };
+module.exports = {
+  createScoreAssets,
+  localeAssetText,
+  writeScoreAssets,
+  readScoreBundle,
+};

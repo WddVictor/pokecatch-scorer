@@ -257,10 +257,13 @@ test('the data update bumps, commits, and publishes only after the inputs change
   const workflow = read('.github/workflows/update-data.yml');
 
   const addCommands = [...workflow.matchAll(/^\s*(git add\b[^\n]*)$/gm)].map((match) => match[1].trim());
-  assert.deepEqual(addCommands, ['git add -- package.json docs/scores.js docs/matchups']);
+  assert.deepEqual(addCommands, [
+    'git add -- package.json docs/scores.js docs/matchups docs/locales',
+  ]);
   assert.doesNotMatch(workflow, /\bgit add\s+(?:-A|--all|\.)\b/, 'workflow must not stage the whole repository');
   assert.match(workflow, /inputs\.bundle\.sha256 !== meta\.clientSha/);
-  assert.match(workflow, /inputs\.zh\.sha256 !== meta\.zhSha \|\| inputs\.en\.sha256 !== meta\.enSha/);
+  assert.match(workflow, /Object\.entries\(inputs\.packs \|\| \{\}\)\.some/);
+  assert.match(workflow, /meta\.packs/);
   assert.match(workflow, /run: npm version patch --no-git-tag-version/);
   assert.match(workflow, /if: steps\.inputs\.outputs\.changed == 'true'/);
   assert.match(workflow, /uses: \.\/\.github\/workflows\/deploy-pages\.yml/);

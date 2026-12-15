@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { parseArgs } = require('node:util');
 
+const { CLIENT_PACK_LOCALES, LOCALE_CODES } = require('../docs/i18n.js');
 const { runUpdate } = require('./update.cjs');
 const { validateScores } = require('./validate.cjs');
 const { readScoreBundle } = require('./score-assets.cjs');
@@ -53,6 +54,17 @@ function checkStaticFiles(root, checkedFiles) {
     }
     checkedFiles.add(filePath);
   }
+  for (const code of LOCALE_CODES) {
+    const relative = path.join('locales', `${code}.ui.js`);
+    const filePath = path.join(docsDir, relative);
+    if (!fs.existsSync(filePath)) {
+      throw new Error(`Missing required locale UI file: docs/${relative}`);
+    }
+    checkedFiles.add(filePath);
+    if (fs.statSync(filePath).size === 0) {
+      throw new Error(`Locale UI file is empty: ${filePath}`);
+    }
+  }
 
   const html = fs.readFileSync(indexPath, 'utf8');
   const references = /\b(?:src|href)\s*=\s*["']([^"']+)["']/gi;
@@ -94,18 +106,14 @@ function runCheck(options = {}) {
   const bundlePath = input.bundle
     ? path.resolve(input.bundle)
     : path.join(root, 'dev', 'local', 'bundle-app.js');
-  const zhPath = input.zh
-    ? path.resolve(input.zh)
-    : path.join(root, 'dev', 'local', 'lang-zh-Hans.js');
-  const enPath = input.en
-    ? path.resolve(input.en)
-    : path.join(root, 'dev', 'local', 'lang-en.js');
-  const missingInputs = [
-    !fs.existsSync(bundlePath) ? bundlePath : null,
-    !fs.existsSync(zhPath) ? zhPath : null,
-    !fs.existsSync(enPath) ? enPath : null,
-  ].filter(Boolean);
-  if (missingInputs.length > 0 && missingInputs.length < 3) {
+  const inputPaths = [
+    bundlePath,
+    ...CLIENT_PACK_LOCALES.map((code) => (
+      path.join(root, 'dev', 'local', `lang-${code}.js`)
+    )),
+  ];
+  const missingInputs = inputPaths.filter((file) => !fs.existsSync(file));
+  if (missingInputs.length > 0 && missingInputs.length < inputPaths.length) {
     throw new Error(
       `Partial local input cache; missing input file(s): ${missingInputs.join(', ')}`,
     );
@@ -120,10 +128,15 @@ function runCheck(options = {}) {
   checkStaticFiles(root, checkedFiles);
 
   if (hasInputs) {
+    const locales = Object.fromEntries(
+      CLIENT_PACK_LOCALES.map((code) => [
+        code,
+        path.join(root, 'dev', 'local', `lang-${code}.js`),
+      ]),
+    );
     runUpdate({
       bundle: bundlePath,
-      zh: zhPath,
-      en: enPath,
+      locales,
       out: outputPath,
       check: true,
       now: input.now,
