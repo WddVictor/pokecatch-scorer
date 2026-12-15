@@ -325,6 +325,10 @@
       typesLabel: byId('types-label'),
       rarityLabel: byId('rarity-label'),
       reset: byId('reset'),
+      filterToggle: byId('filter-toggle'),
+      filterToggleLabel: byId('filter-toggle-label'),
+      filterCount: byId('filter-count'),
+      filterOptions: byId('filter-options'),
       lang: byId('lang'),
       theme: byId('theme'),
       themeLabel: byId('theme-label'),
@@ -344,12 +348,14 @@
       scaleHint: byId('scale-hint'),
       filterSummary: byId('filter-summary'),
       top: byId('top'),
+      boardsJump: byId('boards-jump'),
       boards: byId('boards'),
       status: byId('status'),
       resultsPanel: byId('results-panel'),
       dialog: byId('dialog'),
       dialogTitle: byId('dialog-title'),
       dialogEyebrow: byId('dialog-eyebrow'),
+      dialogNav: byId('detail-nav'),
       dialogBody: byId('dialog-body'),
       dialogClose: byId('dialog-close'),
       headerActions: doc.querySelector('.header-actions'),
@@ -387,7 +393,7 @@
     }
 
     function detectTheme() {
-      return readStorage('theme') === 'light' ? 'light' : 'dark';
+      return readStorage('theme') === 'dark' ? 'dark' : 'light';
     }
 
     let lang = detectLang();
@@ -667,15 +673,28 @@
       setText(els.regionLabel, t('filters.regionLabel'));
       setText(els.fieldsLabel, t('filters.fieldsLabel'));
       setText(els.reset, t('filters.reset'));
+      setText(els.filterToggleLabel, t('filters.toggle'));
       setAttr(els.search, 'aria-label', t('filters.searchLabel'));
       if (els.search) els.search.placeholder = t('filters.searchPlaceholder');
       setAttr(els.region, 'aria-label', t('filters.regionLabel'));
       setAttr(els.searchClear, 'aria-label', t('filters.searchClear'));
       if (els.searchClear) els.searchClear.title = t('filters.searchClear');
       setText(els.scaleHint, t('results.scaleHint'));
-      setAttr(els.top, 'aria-label', t('results.topAria'));
+      setAttr(els.top, 'aria-label', t('results.ranking'));
       setAttr(els.boards, 'aria-label', t('results.boardsAria'));
       setAttr(els.resultsPanel, 'aria-labelledby', `tab-${state.tab}`);
+      if (els.dialogNav) {
+        const labels = {
+          formula: t('detail.formulaTitle'),
+          matchups: t('detail.matchupsShort'),
+          types: t('detail.typeChartTitle'),
+          moves: t('detail.movesShort'),
+        };
+        setAttr(els.dialogNav, 'aria-label', t('detail.jump'));
+        for (const button of els.dialogNav.querySelectorAll('[data-detail-jump]')) {
+          setText(button, labels[button.dataset.detailJump]);
+        }
+      }
       setAttr(els.dialogClose, 'aria-label', t('detail.closeAria'));
       if (els.dialogClose) els.dialogClose.title = t('detail.closeAria');
     }
@@ -711,7 +730,7 @@
       if (els.tabs) {
         for (const button of els.tabs.querySelectorAll('[data-tab]')) {
           const tab = button.dataset.tab;
-          button.textContent = t(`tabs.${tab}`);
+          setText(button.querySelector('.tab-label'), t(`tabs.${tab}`));
           const selected = tab === state.tab;
           button.setAttribute('aria-selected', selected ? 'true' : 'false');
           button.tabIndex = selected ? 0 : -1;
@@ -766,6 +785,12 @@
         button.dataset.tab = tab;
         button.setAttribute('role', 'tab');
         button.setAttribute('aria-controls', 'results-panel');
+        const icon = doc.createElement('span');
+        icon.className = 'tab-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        const label = doc.createElement('span');
+        label.className = 'tab-label';
+        button.append(icon, label);
         button.addEventListener('click', () => selectTab(tab));
         els.tabs.appendChild(button);
       }
@@ -801,6 +826,9 @@
       resetUiLimits();
       persistHash();
       render();
+      if (els.title && els.title.getBoundingClientRect().bottom < 0) {
+        els.title.closest('.results-head').scrollIntoView({ block: 'start' });
+      }
       if (options && options.focus) {
         const button = byId(`tab-${tab}`);
         if (button) button.focus();
@@ -861,6 +889,8 @@
     }
 
     function resetFilters() {
+      const resetHadFocus = doc.activeElement === els.reset
+        || doc.activeElement?.dataset.action === 'reset-filters';
       state.q = '';
       state.types = [];
       state.rarity = [];
@@ -870,6 +900,19 @@
       resetUiLimits();
       persistHash();
       render();
+      if (resetHadFocus && els.search) els.search.focus();
+    }
+
+    function setFiltersOpen(open) {
+      if (!els.filterOptions) return;
+      els.filterOptions.hidden = !open;
+      setAttr(els.filterToggle, 'aria-expanded', String(open));
+    }
+
+    function jumpTo(section) {
+      if (!section) return;
+      section.focus({ preventScroll: true });
+      section.scrollIntoView({ block: 'start' });
     }
 
     function clearSearch(focusSearch) {
@@ -901,25 +944,22 @@
       renderResults();
     }
 
-    function subtitleForTab(count) {
+    function subtitleForTab() {
       const tab = state.tab;
       const counts = modeEntityCounts(scores, state);
       if (tab === 'overall') {
         return t('results.sub.overall', {
           modes: selectedModes().length,
-          count,
         });
       }
       if (tab === 'bosses') {
         return t('results.sub.bosses', {
           bosses: counts.bosses,
-          count,
         });
       }
       if (tab === 'biomes') {
         return t('results.sub.biomes', {
           biomes: (scores.biomes || []).length,
-          count,
         });
       }
       if (tab === 'tower') {
@@ -927,13 +967,11 @@
           opponents: scores.tower && scores.tower.opponents != null
             ? scores.tower.opponents
             : 0,
-          count,
         });
       }
       if (tab === 'league') {
         return t('results.sub.league', {
           trainers: counts.trainers,
-          count,
         });
       }
       if (tab === 'chasm') {
@@ -941,47 +979,44 @@
           opponents: scores.chasm && scores.chasm.opponents != null
             ? scores.chasm.opponents
             : 0,
-          count,
         });
       }
       return '';
     }
 
-    function activeFilterCount() {
-      let count = 0;
-      if (state.q) count += 1;
-      count += state.types.length;
-      count += state.rarity.length;
-      if ((state.tab === 'bosses' || state.tab === 'league') && state.region) count += 1;
-      if (state.tab === 'overall') {
-        const fieldsMatch = state.fields.length === State.DEFAULT_FIELDS.length
-          && state.fields.every((mode, index) => mode === State.DEFAULT_FIELDS[index]);
-        if (!fieldsMatch) count += 1;
-      }
-      return count;
-    }
-
     function renderResults() {
       const candidates = filterCandidates(scores, State, state);
       const ranked = rankIndices(scores, State, modeGrades, state);
-      setText(els.title, t(`tabs.${state.tab}`));
-      setText(els.sub, subtitleForTab(ranked.length));
+      if (els.resultsPanel) els.resultsPanel.dataset.mode = state.tab;
+      setText(els.title, t(`results.title.${state.tab}`));
+      setText(els.sub, subtitleForTab());
 
-      const summary = t('filters.showing', {
-        count: candidates.length,
-        total: (scores.pokemon || []).length,
-      });
-      const active = activeFilterCount();
-      setText(
-        els.filterSummary,
-        active > 0 ? `${summary} · ${t('filters.active', { count: active })}` : summary,
-      );
+      const total = (scores.pokemon || []).length;
+      const summary = ranked.length === total
+        ? t('results.population', { count: total })
+        : t('results.matches', { count: ranked.length, total });
+      const extraFilters = state.types.length + state.rarity.length;
+      setText(els.filterCount, extraFilters);
+      if (els.filterCount) els.filterCount.hidden = extraFilters === 0;
+      if (els.reset) {
+        const customModes = state.fields.length !== State.DEFAULT_FIELDS.length
+          || state.fields.some((mode, index) => mode !== State.DEFAULT_FIELDS[index]);
+        els.reset.hidden = !(state.q || extraFilters || state.region || customModes);
+      }
+      if (els.boardsJump) {
+        const labels = {
+          bosses: 'boards.jumpBosses',
+          biomes: 'boards.jumpBiomes',
+          league: 'boards.jumpLeague',
+        };
+        const label = labels[state.tab];
+        els.boardsJump.hidden = !label;
+        if (label) setText(els.boardsJump, t(label));
+      }
+      setText(els.filterSummary, summary);
       if (els.top) els.top.innerHTML = renderTop(ranked, candidates.length);
       if (els.boards) els.boards.innerHTML = renderBoards(candidates);
-      const statusText = `${t(`tabs.${state.tab}`)} · ${t('filters.showing', {
-        count: ranked.length,
-        total: (scores.pokemon || []).length,
-      })}`;
+      const statusText = `${t(`tabs.${state.tab}`)} · ${summary}`;
       if (els.status && els.status.textContent !== statusText) {
         els.status.textContent = statusText;
       }
@@ -1018,7 +1053,7 @@
       const band = scoreBand(row.score);
       const rankClass = rank <= 3 ? ` rank-${rank}` : '';
       const rarity = t(`rarity.${pokemon.rarity}`);
-      const sub = `#${pokemon.dex} · ${rarity} · ${regionName(pokemon.region)}`;
+      const sub = `#${String(pokemon.dex).padStart(3, '0')} · ${rarity} · ${regionName(pokemon.region)}`;
       let gauges = '';
       let metrics = '';
 
@@ -1065,11 +1100,12 @@
       });
       return `<li class="rank-item">`
         + `<button type="button" class="rank-card score-${band}" data-pokemon-index="${row.index}" aria-label="${escapeHtml(aria)}">`
-        + `<span class="rank-top"><span class="rank-badge${rankClass}">#${rank}</span><span class="score-pill">${escapeHtml(formatScore(row.score))}</span></span>`
+        + `<span class="rank-badge${rankClass}">#${String(rank).padStart(2, '0')}</span>`
         + `<span class="card-sprite">${spriteHtml(pokemon.id, name, escapeHtml, 'md', t('sprite.fallback', { name }), pokemon.dex)}</span>`
-        + `<span class="card-name">${escapeHtml(name)}</span>`
+        + `<span class="card-identity"><span class="card-name">${escapeHtml(name)}</span>`
         + `<span class="card-sub">${escapeHtml(sub)}</span>`
-        + `<span class="type-row">${typeBadgesForTypes(pokemon.types, true)}</span>`
+        + `<span class="type-row">${typeBadgesForTypes(pokemon.types, true)}</span></span>`
+        + `<span class="score-pill">${escapeHtml(formatScore(row.score))}</span>`
         + (gauges ? `<span class="card-gauges">${gauges}</span>` : '')
         + (metrics ? `<span class="card-metrics">${metrics}</span>` : '')
         + '</button></li>';
@@ -2225,7 +2261,6 @@
       return `<section class="detail-hero">`
         + `<div class="detail-sprite-wrap">${spriteHtml(pokemon.id, name, escapeHtml, 'xl', t('sprite.fallback', { name }), pokemon.dex)}</div>`
         + '<div class="detail-identity">'
-        + `<div class="detail-name-line"><h3>${escapeHtml(name)}</h3><span class="mono muted">#${escapeHtml(pokemon.dex)}</span></div>`
         + (otherName && otherName !== name
           ? `<p class="detail-alt">${escapeHtml(otherName)}</p>`
           : '')
@@ -2246,19 +2281,19 @@
         + `<p class="note">${escapeHtml(t('detail.statsNote'))}</p>`
         + '</section>'
         + '<section class="detail-section">'
-        + `<h3>${escapeHtml(t('detail.movesTitle', { count: moves.length }))}</h3>`
+        + `<h3 id="detail-moves" tabindex="-1">${escapeHtml(t('detail.movesTitle', { count: moves.length }))}</h3>`
         + movesTableHtml(pokemon)
         + '</section>'
         + '<section class="detail-section">'
-        + `<h3>${escapeHtml(t('detail.typeChartTitle'))}</h3>`
+        + `<h3 id="detail-types" tabindex="-1">${escapeHtml(t('detail.typeChartTitle'))}</h3>`
         + typeChartHtml(pokemon)
         + '</section>'
         + '<section class="detail-section formula-section">'
-        + `<h3>${escapeHtml(t('detail.formulaTitle'))} · ${escapeHtml(t(`tabs.${tab}`))}</h3>`
+        + `<h3 id="detail-formula" tabindex="-1">${escapeHtml(t('detail.formulaTitle'))} · ${escapeHtml(t(`tabs.${tab}`))}</h3>`
         + detailFormulaHtml(tab)
         + '</section>'
         + '<section class="detail-section">'
-        + `<h3>${escapeHtml(t('detail.bestWorstTitle'))}</h3>`
+        + `<h3 id="detail-matchups" tabindex="-1">${escapeHtml(t('detail.bestWorstTitle'))}</h3>`
         + buildMatchupsHtml()
         + '</section>';
     }
@@ -2318,7 +2353,6 @@
         focusTrainer: Number.isInteger(ctx.trainerIndex) ? ctx.trainerIndex : null,
         returnFocus: doc.activeElement,
       };
-      if (els.dialogBody) els.dialogBody.scrollTop = 0;
       renderDetail();
       if (els.dialog) {
         if (typeof els.dialog.showModal === 'function') {
@@ -2331,6 +2365,7 @@
       if (els.dialogClose && typeof els.dialogClose.focus === 'function') {
         els.dialogClose.focus({ preventScroll: true });
       }
+      if (els.dialogBody) els.dialogBody.scrollTop = 0;
     }
 
     function onDetailChange(event) {
@@ -2357,6 +2392,8 @@
       else if (kind === 'biome') dialogState.focusBiome = value;
       else if (kind === 'trainer') dialogState.focusTrainer = value;
       renderDetail(kind);
+      const select = els.dialogBody.querySelector(`[data-detail-select="${kind}"]`);
+      select?.scrollIntoView({ block: 'nearest' });
     }
 
     function onAppClick(event) {
@@ -2444,6 +2481,12 @@
         });
       }
       if (els.reset) els.reset.addEventListener('click', resetFilters);
+      if (els.filterToggle) {
+        els.filterToggle.addEventListener('click', () => setFiltersOpen(Boolean(els.filterOptions?.hidden)));
+      }
+      if (els.boardsJump) {
+        els.boardsJump.addEventListener('click', () => jumpTo(els.boards));
+      }
       if (els.lang) {
         els.lang.addEventListener('click', () => {
           lang = lang === 'zh' ? 'en' : 'zh';
@@ -2468,7 +2511,15 @@
       });
       doc.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
-        if (els.helpPanel && !els.helpPanel.hidden) closeHelp();
+        if (els.helpPanel && !els.helpPanel.hidden) {
+          closeHelp();
+          els.help?.focus();
+        }
+        if (els.filterOptions && !els.filterOptions.hidden
+          && (els.filterOptions.contains(event.target) || event.target === els.filterToggle)) {
+          setFiltersOpen(false);
+          els.filterToggle?.focus();
+        }
         if (els.dialog && els.dialog.open && typeof els.dialog.showModal !== 'function') {
           closeDetail();
         }
@@ -2485,6 +2536,12 @@
         });
       }
       if (els.dialogClose) els.dialogClose.addEventListener('click', closeDetail);
+      if (els.dialogNav) {
+        els.dialogNav.addEventListener('click', (event) => {
+          const shortcut = event.target.closest('[data-detail-jump]');
+          if (shortcut) jumpTo(byId(`detail-${shortcut.dataset.detailJump}`));
+        });
+      }
       if (els.dialogBody) {
         els.dialogBody.addEventListener('change', onDetailChange);
         els.dialogBody.addEventListener('click', onDetailClick);
