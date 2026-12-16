@@ -209,14 +209,18 @@ function validateFullTastes(tastes, pokemonCount, { tasteCap = 0.2, tasteMaxLike
   });
 }
 
-function validateTaste(taste, label, modes, unified) {
+function validateTaste(taste, label, modes, unified, pokemonCount) {
   requireKeys(taste, ['up', 'down'], label);
   if (taste.up === taste.down || !TASTE_STATS.includes(taste.up) || !TASTE_STATS.includes(taste.down)) {
     throw new Error('Invalid ' + label + ': expected two distinct flavor stats');
   }
   if (unified || Object.hasOwn(taste, 'deltas')) {
     requireKeys(taste.deltas, modes, label + '.deltas');
-    if (Object.keys(taste).length !== 3 || Object.keys(taste.deltas).length !== modes.length) {
+    const hasStrengthRank = Object.hasOwn(taste, 'strengthRank');
+    if (hasStrengthRank && (!Number.isInteger(taste.strengthRank) || taste.strengthRank < 1 || taste.strengthRank > pokemonCount)) {
+      throw new Error('Invalid ' + label + '.strengthRank');
+    }
+    if (Object.keys(taste).length !== (hasStrengthRank ? 4 : 3) || Object.keys(taste.deltas).length !== modes.length) {
       throw new Error('Invalid ' + label + ': expected one flavor pair and gains for the available modes');
     }
     for (const mode of modes) {
@@ -451,7 +455,7 @@ function validateScores(scores, options = {}) {
     }
     pokemonIds.add(pokemon.id);
     if (hasTastes) {
-      validateTaste(pokemon.taste, label + '.taste', tasteModes, unifiedTastes);
+      validateTaste(pokemon.taste, label + '.taste', tasteModes, unifiedTastes, pokemonCount);
     }
     requireFiniteNumber(pokemon.dex, `${label}.dex`, { min: 0 });
     requireArray(pokemon.types, `${label}.types`);
@@ -470,6 +474,9 @@ function validateScores(scores, options = {}) {
     }
     if (typeof pokemon.mega !== 'boolean') {
       throw new Error(`${label}.mega must be a boolean`);
+    }
+    if (Object.hasOwn(pokemon, 'ranked') && typeof pokemon.ranked !== 'boolean') {
+      throw new Error(`${label}.ranked must be a boolean`);
     }
     if (!regionKeys.has(pokemon.region)) {
       throw new Error(`${label} references unknown region ${String(pokemon.region)}`);

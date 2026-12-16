@@ -184,6 +184,7 @@
 
     for (let index = 0; index < pokemon.length; index += 1) {
       const entry = pokemon[index];
+      if (entry?.ranked === false) continue;
 
       if (selectedRarities.size > 0 && !selectedRarities.has(entry?.rarity)) {
         continue;

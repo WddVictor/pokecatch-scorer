@@ -1574,7 +1574,7 @@
           ranked,
         )
         : null;
-      const total = (scores.pokemon || []).length;
+      const total = (scores.pokemon || []).filter((pokemon) => pokemon.ranked !== false).length;
       const summary = ranked.length === total
         ? t('results.population', { count: total })
         : t('results.matches', { count: ranked.length, total });
@@ -2802,12 +2802,14 @@
       return section === 'formula' ? detailFormulaHtml(dialogState.tab) : buildMatchupsHtml();
     }
 
-    function detailMovesContent(pokemon) {
-      const title = Array.isArray(pokemon.mv)
+    function detailMovesTitle(pokemon) {
+      return Array.isArray(pokemon.mv)
         ? t('detail.movesTitle', { count: pokemon.mv.length })
         : t('detail.movesShort');
-      return '<h3 id="detail-moves" tabindex="-1">' + escapeHtml(title) + '</h3>'
-        + (scoreStatusHtml(detailScoreKeys('moves')) || movesTableHtml(pokemon));
+    }
+
+    function detailMovesContent(pokemon) {
+      return scoreStatusHtml(detailScoreKeys('moves')) || movesTableHtml(pokemon);
     }
 
     function refreshDetailSection(section) {
@@ -2817,8 +2819,10 @@
       if (content) {
         const pokemon = scores.pokemon[dialogState.index];
         if (section === 'stats') content.innerHTML = detailStatsContent(pokemon);
-        else if (section === 'moves') content.innerHTML = detailMovesContent(pokemon);
-        else content.innerHTML = detailMatchupContent(section);
+        else if (section === 'moves') {
+          setText(els.dialogBody.querySelector('#detail-moves'), detailMovesTitle(pokemon));
+          content.innerHTML = detailMovesContent(pokemon);
+        } else content.innerHTML = detailMatchupContent(section);
       }
     }
 
@@ -2892,6 +2896,11 @@
         ? `<p class="note taste-impact-note">${escapeHtml(t('detail.tasteImpact'))}</p>`
           + `<dl class="taste-deltas">${deltas}</dl>`
         : '';
+      const reason = Number.isInteger(taste.strengthRank)
+        ? `<p class="note taste-impact-note">${escapeHtml(t('detail.tasteReason', {
+          strength: t(`detail.tasteStrength.${taste.up}`), rank: taste.strengthRank,
+        }))}</p>`
+        : '';
       return '<section class="detail-section" aria-labelledby="detail-taste-heading">'
         + '<div class="detail-section-heading">'
         + `<h3 id="detail-taste-heading">${escapeHtml(t('detail.tasteTitle'))}</h3>`
@@ -2900,7 +2909,7 @@
           : '')
         + `</div><div class="taste-pair${boosts.length > 1 ? ' taste-pair-full' : ''}">`
         + cards
-        + '</div>' + impact + '</section>';
+        + '</div>' + reason + impact + '</section>';
     }
 
     function detailStatValuesHtml(pokemon) {
@@ -2981,7 +2990,10 @@
         + '</div></section>'
         + detailTasteHtml(activeTaste(index))
         + '<div data-detail-stats>' + detailStatsContent(pokemon) + '</div>'
-        + '<section class="detail-section" data-detail-moves>' + detailMovesContent(pokemon) + '</section>'
+        + '<section class="detail-section">'
+        + `<h3 id="detail-moves" tabindex="-1">${escapeHtml(detailMovesTitle(pokemon))}</h3>`
+        + '<div data-detail-moves>' + detailMovesContent(pokemon) + '</div>'
+        + '</section>'
         + '<section class="detail-section">'
         + `<h3 id="detail-types" tabindex="-1">${escapeHtml(t('detail.typeChartTitle'))}</h3>`
         + typeChartHtml(pokemon)

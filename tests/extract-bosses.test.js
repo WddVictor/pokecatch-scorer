@@ -5,6 +5,9 @@ const path = require('node:path');
 
 const { extractPokemon } = require('../lib/extract-pokemon.cjs');
 const { extractBosses } = require('../lib/extract-bosses.cjs');
+const { createRules } = require('../lib/rules.cjs');
+const { scoreBosses } = require('../lib/score-bosses.cjs');
+const { createGameData } = require('../lib/game-data.cjs');
 const fixture = require('./fixtures/mini-client.cjs');
 
 const extracted = extractPokemon(fixture);
@@ -22,7 +25,9 @@ test('extracts elite bosses from ZONES and MEGA_ZONES, skips noElite/drive/wb zo
       id: 3,
       pokemonId: 3,
       region: 'kanto',
-      hpMult: 10,
+      rank: 5,
+      hpMult: 5.625,
+      powerMult: 0.75,
       counterMoveId: 'ember',
       burstMoveId: 'aeroblast',
     },
@@ -30,7 +35,9 @@ test('extracts elite bosses from ZONES and MEGA_ZONES, skips noElite/drive/wb zo
       id: 701,
       pokemonId: 701,
       region: 'kalos',
-      hpMult: 8.75,
+      rank: 5,
+      hpMult: 7.5,
+      powerMult: 1.25,
       counterMoveId: null,
       burstMoveId: 'ember',
     },
@@ -43,8 +50,28 @@ test('includes Mega Raid MEGA_ZONES because they use elite-5 knobs', () => {
   assert.ok(mega);
   assert.equal(mega.pokemonId, 701);
   assert.equal(mega.region, 'kalos');
-  assert.equal(mega.hpMult, 8.75);
+  assert.equal(mega.hpMult, 7.5);
   assert.equal(mega.burstMoveId, 'ember');
+});
+
+test('Elite knobs prefer a species adjustment and use the zone adjustment for an unlisted species', () => {
+  const source = fixture.clientSource.replace('id:3,hp:8', 'id:3,boss:2,hp:8');
+  assert.equal(buildBosses(source)[0].powerMult, 0.75);
+
+  const speciesSource = source.replace('D={3:', 'D={2:[[1,1],[1,1],[1,1],[1,1],[1,.5]],3:');
+  assert.equal(buildBosses(speciesSource)[0].hpMult, 7.5);
+  assert.equal(buildBosses(speciesSource)[0].powerMult, 0.625);
+});
+
+test('Elite zone overrides use the species tier entry before the general tier entry', () => {
+  const source = fixture.clientSource.replace('id:3,hp:8', 'id:3,elite:{5:{hp:9,power:.9},3:{5:{power:.4}}},hp:8');
+  const [speciesBoss] = buildBosses(source);
+  assert.equal(speciesBoss.powerMult, 0.4);
+  assert.equal(speciesBoss.hpMult, 5.625);
+
+  const [zoneBoss] = buildBosses(source.replace('id:3,elite:', 'id:3,boss:2,elite:'));
+  assert.equal(zoneBoss.hpMult, 9);
+  assert.equal(zoneBoss.powerMult, 0.9);
 });
 
 test('excludes wb world-boss zones from elite bosses', () => {
@@ -72,22 +99,29 @@ test('fails loudly when the LegendZones anchor is missing', () => {
   assert.throws(() => buildBosses(source), /Missing a\.LegendZones=/);
 });
 
+test('fails loudly when the client Elite adjustment table is missing', () => {
+  const source = fixture.clientSource.replace(',ELITE_ADJ:D', '');
+  assert.throws(() => buildBosses(source), /Missing LegendZones.ELITE_ADJ/);
+});
+
 const localDir = path.join(__dirname, '..', 'dev', 'local');
 const bundlePath = path.join(localDir, 'bundle-app.js');
 const zhPath = path.join(localDir, 'lang-zh-Hans.js');
+const zhHantPath = path.join(localDir, 'lang-zh-Hant.js');
 const enPath = path.join(localDir, 'lang-en.js');
 
 test(
   'real client smoke check yields more than 40 bosses with valid references',
   { skip: !fs.existsSync(bundlePath) },
   () => {
+    const clientSource = fs.readFileSync(bundlePath, 'utf8');
     const real = extractPokemon({
-      clientSource: fs.readFileSync(bundlePath, 'utf8'),
+      clientSource,
       zhSource: fs.readFileSync(zhPath, 'utf8'),
       enSource: fs.readFileSync(enPath, 'utf8'),
     });
     const bosses = extractBosses({
-      clientSource: fs.readFileSync(bundlePath, 'utf8'),
+      clientSource,
       pokemon: real.pokemon,
       moves: real.moves,
       constants: real.constants,
@@ -98,5 +132,35 @@ test(
     assert.ok(bosses.every((boss) => pokemonIds.has(boss.pokemonId)));
     assert.ok(bosses.every((boss) => boss.counterMoveId == null || moveIds.has(boss.counterMoveId)));
     assert.ok(bosses.every((boss) => boss.burstMoveId == null || moveIds.has(boss.burstMoveId)));
+
+  },
+);
+
+test(
+  'verified client snapshots score Elite V Mewtwo with ranked HP and a burst fallback',
+  { skip: ![bundlePath, zhPath, zhHantPath, enPath].every(fs.existsSync) },
+  (context) => {
+    const real = createGameData({
+      clientSource: fs.readFileSync(bundlePath, 'utf8'),
+      localeSources: {
+        'zh-Hans': fs.readFileSync(zhPath, 'utf8'),
+        'zh-Hant': fs.readFileSync(zhHantPath, 'utf8'),
+        en: fs.readFileSync(enPath, 'utf8'),
+      },
+    });
+    if (!['0.6.25', '0.6.251'].includes(real.meta.clientVersion)) {
+      return context.skip('Mewtwo reference is for clients 0.6.25 and 0.6.251');
+    }
+    const { bosses } = real;
+    const mewtwo = bosses.find((boss) => boss.id === 150);
+    assert.deepEqual([mewtwo.rank, mewtwo.hpMult, mewtwo.powerMult], [5, 6, 0.60]);
+    const gameData = { ...real, bosses: [mewtwo] };
+    const umbreon = real.pokemon.find((mon) => mon.id === 197);
+    const { bosses: [scored] } = scoreBosses(gameData, createRules(gameData), { candidates: [umbreon] });
+    assert.equal(scored.hp, 1617);
+    assert.equal(scored.bhp, 43659);
+    assert.equal(real.moves[scored.burst].id, 'psystrike');
+    assert.equal(real.moves[scored.x[0][9]].id, 'aura-sphere');
+    assert.ok(scored.x[0][10] > 0);
   },
 );

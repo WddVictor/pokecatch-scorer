@@ -138,19 +138,19 @@ test('statsOf computes level-100 stats, shiny candidate bonus, and rank scaling'
   });
 });
 
-test('statsOf applies multiple liked tastes and one disliked taste', () => {
+test('statsOf applies the actual shared taste bonuses and one disliked taste', () => {
   const mon = makeMon({
     shinyEligible: false,
     stats: { hp: 100, atk: 100, def: 100, spa: 100, spd: 100, spe: 100 },
   });
-  mon.taste = { ups: ['atk', 'spe'], down: 'spa' };
+  mon.taste = { boosts: { atk: 0.14, spe: 0.048 }, down: 'spa' };
   assert.deepEqual(rules.statsOf(mon, { candidate: true }), {
     hp: 310,
-    atk: 246,
+    atk: 233,
     def: 205,
     spa: 164,
     spd: 205,
-    spe: 246,
+    spe: 214,
   });
   assert.deepEqual(rules.statsOf(mon, { candidate: false }), {
     hp: 310,
@@ -170,11 +170,11 @@ test('statsOf applies multiple liked tastes and one disliked taste', () => {
   });
   assert.deepEqual(customRules.statsOf(mon, { candidate: true }), {
     hp: 310,
-    atk: 256,
+    atk: 233,
     def: 205,
     spa: 184,
     spd: 205,
-    spe: 256,
+    spe: 214,
   });
 });
 
@@ -366,6 +366,8 @@ test('roundsToKo applies the round cap, status DOT, status-move turns, and confu
   assert.equal(rules.roundsToKo(0.000001), 200);
   assert.equal(rules.roundsToKo(0.25, () => [0.5, 0, 0]), 8);
   assert.equal(rules.roundsToKo(0.2, () => [0, 1, 0]), 4);
+  assert.equal(rules.roundsToKo(0, () => [1, 1, 0]), 10);
+  assert.equal(rules.roundsToKo(0, () => [1, 0, 1]), Infinity);
 
   const partialConfusionRates = (held, confused) => (confused ? [0.5, 0, 0] : [0, 0, 1]);
   assert.equal(rules.roundsToKo(0.25, partialConfusionRates), 7);
@@ -416,11 +418,15 @@ test('statusTaken reports HP damage, damage status, and lost turns for each stat
   assert.ok(Math.abs(combined.status - 56.38235294117647) < 1e-9);
 });
 
-test('hitsToKo is deterministic, monotone, capped at 40 hits, and infinite for zero damage', () => {
+test('hitsToKo preserves short estimates and samples weak attacks up to the round cap', () => {
   const first = rules.hitsToKo(0.5);
   assert.equal(rules.hitsToKo(0.5), first);
   assert.equal(createRules(mini).hitsToKo(0.5), first);
-  assert.ok(first > 1 && first < 5);
+  assert.equal(first, 2.919);
+  assert.ok(rules.hitsToKo(0.02) > 40 && rules.hitsToKo(0.02) < 60);
+  assert.equal(rules.hitsToKo(0.0014), 200);
+  const shortRules = createRules({ ...mini, constants: { ...mini.constants, maxRounds: 5 } });
+  assert.equal(shortRules.hitsToKo(0.02), 5);
   assert.ok(rules.hitsToKo(0.6) <= first);
   assert.equal(rules.hitsToKo(2), 1);
   assert.equal(rules.hitsToKo(0), Infinity);
@@ -465,7 +471,7 @@ test('chapterTime reports over-100% HP cost when the carry cannot win', () => {
     moves: ['tackle'],
   });
   const result = rules.chapterTime(fragile, [brute], { foeDamage: 1, resist: 1 });
-  assert.equal(result[0][0], 80);
+  assert.ok(result[0][0] > 80);
   assert.ok(result[0][1] > 1);
 });
 
@@ -481,6 +487,14 @@ test('chapterTime caps a mutually unbreakable matchup at 200 rounds', () => {
   assert.ok(Math.abs(hpShare - 199 / 1713) < 1e-12);
 });
 
+test('chapterTime applies elite status resistance to the opponent only', () => {
+  const carry = makeMon({ types: ['fire'], moves: ['tackle'] });
+  const foe = makeMon({ types: ['water'], moves: ['tackle', 'para-move'] });
+  const neutral = rules.chapterTime(carry, [foe], { resist: 1 });
+  assert.ok(neutral[0][1] > 0);
+  assert.deepEqual(rules.chapterTime(carry, [foe], { resist: 0.6 }), neutral);
+});
+
 test('chapterTime follows the ruled turns and HP-cost formula without opponent lost scaling', () => {
   const carry = makeMon({
     types: ['fire'],
@@ -488,7 +502,7 @@ test('chapterTime follows the ruled turns and HP-cost formula without opponent l
   });
   const foe = makeMon({
     types: ['water'],
-    stats: { hp: 5000, atk: 100, def: 500, spa: 100, spd: 100, spe: 300 },
+    stats: { hp: 200, atk: 100, def: 500, spa: 100, spd: 100, spe: 300 },
     moves: ['tackle'],
   });
   const [actions, hpShare] = rules.chapterTime(carry, [foe], {
@@ -496,8 +510,13 @@ test('chapterTime follows the ruled turns and HP-cost formula without opponent l
     resist: 1,
   })[0];
 
-  assert.ok(Math.abs(actions - 114.28571428571429) < 1e-9);
-  assert.ok(Math.abs(hpShare - 0.6244165324640731) < 1e-9);
+  const dealt = rules.damage(carry, foe, 'tackle', { attackerRank: 5, defenderCandidate: false });
+  const foeHp = rules.battleHp(foe, { candidate: false });
+  const turns = rules.hitsToKo(dealt / foeHp) / 0.7;
+  assert.ok(turns > 1 && turns < 200);
+  assert.ok(Math.abs(actions - 2 * turns) < 1e-9);
+  const incoming = rules.statusTaken(foe, carry, { defenderRank: 5 });
+  assert.ok(Math.abs(hpShare - turns * incoming.hit / rules.battleHp(carry, { rank: 5 })) < 1e-9);
 });
 
 test('rules do not expose the removed Chasm death simulator', () => {

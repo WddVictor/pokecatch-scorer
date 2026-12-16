@@ -472,6 +472,53 @@ test('elite-5 resistance and team HP scaling affect raw values', () => {
   approx(customBurn[3], 0.3 * (1 - customMajor), 1e-12, 'custom bossStatus duration');
 });
 
+test('Elite V rank applies to boss HP, defense, and attack stats', () => {
+  const { result } = score({ bosses: [{ ...BOSSES[0], rank: 5, hpMult: 6 }] });
+  const [boss] = result.bosses;
+  const tuple = boss.x[POKEMON.findIndex((mon) => mon.id === 4)];
+  assert.equal(boss.hp, 1557);
+  assert.equal(boss.bhp, 42039);
+  const candidateDamage = (33.6 * 205 / 412 + 2) * 1.5;
+  const bossDamage = (33.6 * 412 / 205 + 2) * 1.5;
+  approx(tuple[1], candidateDamage * MEAN_ROLL / 42039, 1e-12, 'hit share against ranked defense');
+  approx(tuple[6], bossDamage, 1e-9, 'damage from ranked attack');
+});
+
+test('Elite power and static damage scale every boss attack before defense is scored', () => {
+  const { result } = score({
+    bosses: [{ ...BOSSES[4], powerMult: 0.6 }],
+    constants: { enemyDamage: { static: 0.8 } },
+  });
+  const [boss] = result.bosses;
+  const tuple = boss.x[POKEMON.findIndex((mon) => mon.id === 2)];
+  approx(tuple[6], 18.864, 1e-9, 'normal damage');
+  approx(tuple[8], 8.544, 1e-9, 'counter damage');
+  approx(tuple[10], 18.864, 1e-9, 'burst damage');
+  approx(tuple[11], 310 / (18.864 / 6 + 0.3 * 8.544 + 6 / 8 * 18.864), 1e-9, 'raw defense');
+});
+
+test('an immune candidate takes the best hitting move in place of the configured burst', () => {
+  const { result } = score({ bosses: [{ ...BOSSES[4], burstMoveId: 'tackle', powerMult: 0.6 }] });
+  const [boss] = result.bosses;
+  const tuple = boss.x[POKEMON.findIndex((mon) => mon.id === 3)];
+  assert.equal(boss.burst, MOVE_INDEX.get('tackle'));
+  assert.equal(tuple[9], MOVE_INDEX.get('flamethrower'));
+  approx(tuple[10], 47.16, 1e-9, 'scaled fallback burst damage');
+  approx(tuple[11], 310 / (47.16 / 6 + 0.3 * 21.36 + 6 / 8 * 47.16), 1e-9, 'raw defense');
+});
+
+test('an immune candidate takes typeless Struggle when every learned attack is immune', () => {
+  const { result } = score({
+    moves: [...MOVES, makeMove('struggle', { power: 50 })],
+    bosses: [{ ...BOSSES[0], burstMoveId: 'tackle', powerMult: 0.6 }],
+  });
+  const [boss] = result.bosses;
+  const tuple = boss.x[POKEMON.findIndex((mon) => mon.id === 3)];
+  assert.equal(tuple[5], -1);
+  assert.equal(tuple[9], MOVES.length);
+  approx(tuple[10], 26.4, 1e-9, 'scaled Struggle without STAB or immunity');
+});
+
 test('zone counter and burst override defaults; default counter picks lower-median STAB or weakest coverage', () => {
   const { result } = score();
   const waterIndex = POKEMON.findIndex((mon) => mon.id === 2);

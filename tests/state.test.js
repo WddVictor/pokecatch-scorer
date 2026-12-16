@@ -23,6 +23,18 @@ const {
   detailStatPreview,
 } = require('../docs/state.js');
 
+test('ranking filters omit earlier evolutions and still support archived roster data', () => {
+  const roster = [
+    { dex: 4, ranked: false, mega: false },
+    { dex: 6, ranked: true, mega: false },
+    { dex: 6, ranked: true, mega: true },
+    { dex: 150, mega: false },
+  ];
+  assert.deepEqual(filterIndices(roster, {}), [1, 2, 3]);
+  assert.deepEqual(filterIndices(roster, { mega: false }), [1, 3]);
+  assert.deepEqual(filterIndices(roster, { q: '4' }), []);
+});
+
 test('detail bars keep their scale across all rank and taste combinations', () => {
   const base = { hp: 266, atk: 265, def: 227, spa: 265, spd: 175, spe: 205 };
   const taste = { up: 'atk', down: 'spa', delta: 3.1 };

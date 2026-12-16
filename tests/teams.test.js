@@ -427,6 +427,26 @@ test('team legality rejects duplicate members, same singleForms group, and teamA
   assert.equal(isLegalTeam([0, 1], gameData), false);
 });
 
+test('team legality applies the shared Mega slot alongside singleForms and teamApart', () => {
+  const { gameData } = makeGameData({
+    pokemon: [
+      { ...makeMon(38601, { baseId: 386 }), mega: true },
+      { ...makeMon(30201, { baseId: 302 }), mega: true },
+      makeMon(386),
+      makeMon(643),
+      makeMon(25),
+    ],
+    biomes: [],
+    singleForms: [386],
+    teamApart: [[386, [643]]],
+  });
+
+  assert.equal(isLegalTeam([0, 1], gameData), false, 'Megas of different species conflict');
+  assert.equal(isLegalTeam([0, 2], gameData), false, 'the singleForms group still applies');
+  assert.equal(isLegalTeam([0, 3], gameData), false, 'teamApart still matches base aliases');
+  assert.equal(isLegalTeam([1, 2, 4], gameData), true, 'a single Mega can be used');
+});
+
 test('simulateDepth carries HP, auto-switches to the cheapest member, camps heal, and guard floors heal before guards', () => {
   const costs = [[
     [0.5, 2.0],
@@ -496,6 +516,61 @@ test('buildRunPlan draws deterministic wild, camp, and guard-floor runs', () => 
   assert.ok(noCamps.camps.every((value) => value === 0));
   const allCamps = buildRunPlan({ ...options, camp: 1 });
   assert.ok(allCamps.camps.every((value) => value === 1));
+});
+
+test('buildRunPlan rounds extra wild counts by the fractional chance before drawing camp and guard', () => {
+  const cases = [
+    { floor: 250, rolls: [], expected: [] },
+    { floor: 251, rolls: [0.01, 0.4], expected: [1] },
+    { floor: 251, rolls: [0.02], expected: [] },
+    { floor: 325, rolls: [0.4], expected: [1] },
+    { floor: 375, rolls: [0.66, 0.4, 0.9], expected: [1, 2] },
+    { floor: 375, rolls: [0.67, 0.4], expected: [1] },
+    { floor: 400, rolls: [0.4, 0.9], expected: [1, 2] },
+    { floor: 500, rolls: [0.4, 0.9], expected: [1, 2] },
+  ];
+
+  for (const { floor, rolls, expected } of cases) {
+    const draws = [0.1, ...rolls, 0.05, 0.8].values();
+    const plan = buildRunPlan({
+      rules: { rng: () => () => draws.next().value },
+      runs: 1,
+      startFloor: floor,
+      endFloor: floor,
+      wildCount: 3,
+      guardCount: 2,
+      guardEvery: 1,
+      extraFights: { FROM: 250, TO: 400, MAX: 2 },
+    });
+
+    assert.equal(plan.wilds[0], 0, `first wild fight at floor ${floor}`);
+    assert.deepEqual(Array.from(plan.extraWilds ?? []), expected, `extra fights at floor ${floor}`);
+    assert.equal(plan.camps[0], 1, `camp at floor ${floor}`);
+    assert.equal(plan.guards[0], 4, `guard at floor ${floor}`);
+    assert.equal(draws.next().done, true);
+  }
+});
+
+test('simulateDepth resolves all wild fights before healing and carries guard damage forward', () => {
+  const { rules } = makeGameData({ pokemon: [makeMon(1)], biomes: [] });
+  const options = {
+    rules,
+    runs: 2,
+    startFloor: 400,
+    endFloor: 401,
+    wildCount: 1,
+    camp: 1,
+    seed: 17,
+    extraFights: { FROM: 250, TO: 400, MAX: 2 },
+  };
+  const campPlan = buildRunPlan(options);
+  const guardPlan = buildRunPlan({ ...options, guardCount: 1, guardEvery: 400 });
+
+  assert.deepEqual(buildRunPlan({ ...options, guardCount: 1, guardEvery: 400 }), guardPlan);
+  assert.equal(simulateDepth([0], [[[0.4]]], campPlan), 0, 'cannot reach a camp after losing a wild fight');
+  assert.equal(simulateDepth([0], [[[0.4, 0.7]]], guardPlan), 0, 'cannot reach guard healing after losing a wild fight');
+  assert.equal(simulateDepth([0], [[[0.25]]], campPlan), 2, 'camp restores HP after the three wild fights');
+  assert.equal(simulateDepth([0], [[[0.25, 0.7]]], guardPlan), 1, 'guard starts at full HP and its damage carries over');
 });
 
 test('statMult uses FOE_RANKS precedence and otherwise keeps the legacy tier curve', () => {
@@ -644,6 +719,25 @@ test('best teams may repeat A members and are never worse than A', () => {
     entry.best.some((index) => teamA.includes(index)),
     'repeat-allowed best may reuse members from A',
   );
+});
+
+test('every Underground suggestion respects the shared Mega slot when Megas dominate', () => {
+  const { gameData, rules } = makeDominantTrioGameData();
+  for (const mon of gameData.pokemon.slice(0, 3)) mon.mega = true;
+
+  const { volcanic } = buildUndergroundTeams(gameData, rules, {
+    searchRuns: 4,
+    finalRuns: 4,
+    poolTop: 8,
+    startFloor: 100,
+    floors: 106,
+  });
+
+  for (const team of [volcanic.best, ...volcanic.teams]) {
+    assert.equal(team.length, 3);
+    assert.ok(team.filter((index) => gameData.pokemon[index].mega).length <= 1);
+  }
+  assert.ok(volcanic.best.some((index) => gameData.pokemon[index].mega));
 });
 
 test('assigns disjoint A/B teams even when every biome prefers the same dominant trio', () => {

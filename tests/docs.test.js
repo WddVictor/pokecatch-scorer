@@ -220,8 +220,8 @@ test('scoring guide documents Unown, Ditto, and Porygon opponent exclusions in b
     assert.match(section, /Unown|未知图腾/, `${label}: missing Unown exclusion`);
     assert.match(section, /base Unown|基础未知图腾/i, `${label}: missing retained base Unown`);
     assert.match(section, /Ditto|百变怪/, `${label}: missing Ditto exclusion`);
-    assert.match(section, /not an opponent|不是对手/i, `${label}: missing Ditto opponent exclusion`);
-    assert.match(section, /137\s*->\s*233/, `${label}: missing raw Porygon evolution graph`);
+    assert.match(section, /opponent pools exclude[^.]*Ditto|百变怪[^。]*对手池之外/i, `${label}: missing Ditto opponent exclusion`);
+    assert.match(section, /137\s*(?:->|→)\s*233/, `${label}: missing raw Porygon evolution graph`);
     assert.match(section, /Porygon|多边兽/, `${label}: missing Porygon opponent exclusion`);
   }
 });

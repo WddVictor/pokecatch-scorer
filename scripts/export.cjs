@@ -332,6 +332,7 @@ function exportScores(gameData, scored, meta, rules) {
       rarity: mon.rarity,
       shiny: Boolean(mon.shinyEligible),
       mega: Boolean(mon.mega),
+      ...(Object.hasOwn(mon, 'ranked') && { ranked: mon.ranked }),
       region: mon.region,
       stats: Object.fromEntries(
         STAT_KEYS.map((key) => [key, sanitizeRaw(stats[key])]),

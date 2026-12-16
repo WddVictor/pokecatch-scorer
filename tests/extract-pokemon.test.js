@@ -120,6 +120,20 @@ test('uses the raw evolution graph for Porygon eligibility while family links st
   assert.equal(porygonZ.underground, true);
 });
 
+test('marks final branches and Mega forms for public rankings using the evolution family', () => {
+  const clientSource = fixture.clientSource + '\n' + 'a.EVOLUTIONS[1]=[{to:2,level:15},{to:202,level:30}];';
+  const result = extractPokemon({ ...fixture, clientSource });
+  const pokemon = new Map(result.pokemon.map((entry) => [entry.id, entry]));
+  assert.equal(pokemon.get(1).ranked, false);
+  assert.equal(pokemon.get(2).ranked, true);
+  assert.equal(pokemon.get(202).ranked, true);
+  assert.equal(pokemon.get(701).ranked, true);
+  assert.equal(pokemon.get(137).ranked, false);
+  assert.equal(pokemon.get(233).ranked, false);
+  assert.equal(pokemon.get(474).ranked, true);
+  assert.equal(pokemon.get(233).tower, true);
+});
+
 test('keeps base Unown, omits generated Unown letters, and excludes Ditto', () => {
   const unown = byId(201);
   assert.ok(unown, 'base Unown must remain in the roster');

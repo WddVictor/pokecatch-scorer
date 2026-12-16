@@ -228,9 +228,10 @@ const clientSource = [
   'a.Mini=function(){return{}}(),function(){' +
     'const t=()=>a.Game,c=()=>a.POKEDEX,' +
     'W=[{id:3,hp:8,power:.4,region:"kanto",zone:"Mini Cave",dex:[1,151],level:100,counter:"ember",burst:"aeroblast"},{id:1,hp:4,power:.3,region:"kanto",zone:"No Elite",noElite:true,burst:"tackle"},{id:2,hp:5,power:.3,region:"kanto",zone:"Drive",drive:"burn-drive",burst:"ember"},{id:105,boss:1,hp:3.9,power:.8,region:"kanto",zone:"World Boss",wb:true,burst:"aeroblast"}],' +
-    'le=[],MZ=[{id:701,base:2,hp:7,power:.5,region:"kalos",zone:"Mega Raid",mega:true,burst:"ember"}];' +
+    'le=[],MZ=[{id:701,base:2,hp:7,power:.5,region:"kalos",zone:"Mega Raid",mega:true,burst:"ember"}],' +
+    'D={3:[[1,1],[1,1],[1,1],[1,1],[.75,.6]]};' +
     'return{ZONES:W,ROAM_ZONES:le,MEGA_ZONES:MZ}' +
-    '}(),a.LegendZones={ZONES:W,ROAM_ZONES:le,MEGA_ZONES:MZ};',
+    '}(),a.LegendZones={ZONES:W,ROAM_ZONES:le,MEGA_ZONES:MZ,ELITE_ADJ:D};',
 ].join('\n');
 
 const zhSource = [

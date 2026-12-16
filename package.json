@@ -1,6 +1,6 @@
 {
   "name": "pokecatch-scorer",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "private": true,
   "description": "Public multilingual static PokeCatch scoring site",
   "scripts": {
