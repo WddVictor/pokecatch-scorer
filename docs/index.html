@@ -58,9 +58,9 @@
           <p id="help-scale">分数使用 0–200 相对刻度：单场战斗的完整未筛选候选中位数记为 100，两倍中位数为 150，一半为 50。</p>
           <p id="help-median">每个模式先按每场对局分别归一化，再对宝可梦汇总；Overall 是已勾选模式的等权算术平均。</p>
           <p id="help-filters">搜索、属性、稀有度、Mega 形态、地区和模式勾选只过滤展示结果，不会重新计算或改变任何评分。</p>
-          <p id="help-full">满配榜开关会切换到预先按 R5 和满配口味计算的榜单，关闭时显示基准榜；不会在浏览器中重新计算评分。</p>
+          <p id="help-full">满配榜按 R5 和拉满的推荐单味预先计算。基准榜按中性口味计算。</p>
           <p id="help-offline">全部评分由当前公开游戏客户端离线预计算，页面不读取存档、不登录，也不请求游戏接口。</p>
-          <p id="help-region-note" class="muted">地区选择只影响 Boss 战与联盟的分栏；该地区没有对应数据时会显示空状态。</p>
+          <p id="help-region-note" class="muted">Boss 战和联盟会按所选地区的对手计算榜单排名和名次变化，并展示对应分栏。</p>
           <a id="help-link" class="text-link" href="scoring.md" target="_blank" rel="noopener">查看完整评分说明（scoring.md）</a>
         </div>
       </section>
@@ -132,7 +132,7 @@
           <div class="view-bar" id="view-bar">
             <label class="view-toggle">
               <input id="full-toggle" type="checkbox" role="switch">
-              <span id="full-toggle-label" class="view-toggle-label">满配榜：R5 + 口味拉满</span>
+              <span id="full-toggle-label" class="view-toggle-label">满配榜：R5 + 单味拉满</span>
             </label>
             <span class="view-state" id="full-view-state" aria-live="polite">基准</span>
           </div>

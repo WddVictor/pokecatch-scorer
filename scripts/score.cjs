@@ -3,7 +3,7 @@ const { scoreBosses } = require('../lib/score-bosses.cjs');
 const { scoreUnderground } = require('../lib/score-underground.cjs');
 const { scoreTower } = require('../lib/score-tower.cjs');
 const { scoreLeague } = require('../lib/score-league.cjs');
-const { scoreMaxTastes, scoreTastes } = require('../lib/score-tastes.cjs');
+const { scoreTastes } = require('../lib/score-tastes.cjs');
 const pkg = require('../package.json');
 
 function isPlainObject(value) {
@@ -72,8 +72,9 @@ function buildScored(gameData = {}, options = {}) {
   scores.tastes = scoreTastes(gameData, rules, scores, {
     underground: undergroundOptions,
     tower: towerOptions,
+    parallel: input.parallelTastes,
   });
-  scores.full = buildFullScores(gameData, rules, scores, {
+  scores.full = buildFullScores(gameData, rules, scores.tastes, {
     underground: undergroundOptions,
     tower: towerOptions,
   });
@@ -84,29 +85,16 @@ function buildScored(gameData = {}, options = {}) {
   };
 }
 
-function buildFullScores(gameData, rules, baseline, { underground, tower }) {
-  const tastes = scoreMaxTastes(gameData, rules, baseline, { underground, tower });
-  const tasteOf = (index) => (
-    tastes[index] ? { ups: [...tastes[index].ups], down: tastes[index].down } : null
-  );
-  const candidates = gameData.pokemon.map((mon, index) => ({
-    ...mon,
-    rank: 5,
-    taste: tasteOf(index),
-  }));
-  const leagueGameData = {
-    ...gameData,
-    pokemon: gameData.pokemon.map((mon, index) => ({
-      ...mon,
-      taste: tasteOf(index),
-    })),
-  };
+function buildFullScores(gameData, rules, tastes, { underground, tower }) {
+  const candidates = gameData.pokemon.map((mon, index) => {
+    const { up, down } = tastes[index];
+    return { ...mon, rank: 5, taste: { up, down } };
+  });
   return {
     bosses: scoreBosses(gameData, rules, { candidates }),
     underground: scoreUnderground(gameData, rules, { ...underground, candidates }),
     tower: scoreTower(gameData, rules, { ...tower, candidates }),
-    league: scoreLeague(leagueGameData, rules),
-    tastes,
+    league: scoreLeague(gameData, rules, { candidates }),
   };
 }
 

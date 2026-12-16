@@ -771,7 +771,7 @@
       if (!hasFull) state.full = false;
       const full = Boolean(state.full && fullView);
       activeScores = full ? fullView : scores;
-      modeGrades = full && fullGrades ? fullGrades : baselineGrades;
+      modeGrades = scopedGrades(activeScores, full && fullGrades ? fullGrades : baselineGrades);
     }
 
     const ui = {
@@ -804,10 +804,26 @@
       return MATRIX_MODES.includes(mode) ? (full ? 'full-' : '') + mode : null;
     }
 
+    function regionalMode() {
+      return state.region && (state.tab === 'bosses' || state.tab === 'league') ? state.tab : null;
+    }
+
+    function regionalScoreKeys() {
+      const mode = regionalMode();
+      if (!mode) return [];
+      return state.full && hasFull ? [matrixKey(mode), matrixKey(mode, false)] : [matrixKey(mode, false)];
+    }
+
+    function scopedGrades(view, grades) {
+      const mode = regionalMode();
+      if (!mode) return grades;
+      const opponents = view[mode].filter((entry) => entry.region === state.region);
+      return { ...grades, [mode]: State.meanGrades(opponents) };
+    }
+
     function validateScoreAsset(key, value) {
       if (key === 'full') {
-        return Array.isArray(value?.tastes) && value.tastes.length === scores.pokemon.length
-          && Array.isArray(value.tower?.o) && value.tower.o.length === scores.pokemon.length
+        return Array.isArray(value?.tower?.o) && value.tower.o.length === scores.pokemon.length
           && MATRIX_MODES.every((mode) => Array.isArray(value[mode])
             && value[mode].length === scores[mode].length
             && Array.isArray(value.aggregates?.[mode]?.o));
@@ -832,7 +848,9 @@
 
     function requestViewScores() {
       if (state.full && hasFull) scoreLoader.load('full');
-      scoreLoader.load(matrixKey(state.tab, state.full && hasFull));
+      const keys = regionalScoreKeys();
+      if (keys.length === 0) keys.push(matrixKey(state.tab, state.full && hasFull));
+      for (const key of keys) scoreLoader.load(key);
     }
 
     function refreshScoreViews(key) {
@@ -853,7 +871,7 @@
         }
       }
       if (!initialRenderReady) return;
-      if (key === 'full' && state.full) render();
+      if ((key === 'full' && state.full) || regionalScoreKeys().includes(key)) render();
       else if (key === matrixKey(state.tab) && els.boards && (!state.full || fullView)) {
         els.boards.innerHTML = renderBoards(filterCandidates(scores, State, state, searchNamesForPokemon));
       }
@@ -964,19 +982,9 @@
     }
 
     function activeTaste(index) {
-      if (
-        state.full
-        && scores.full
-        && Array.isArray(scores.full.tastes)
-        && scores.full.tastes[index]
-      ) {
-        return scores.full.tastes[index];
-      }
-      return scores.pokemon[index]?.taste || null;
-    }
-
-    function tasteBoosts(taste) {
-      return Array.isArray(taste.ups) ? taste.ups : (taste.up ? [taste.up] : []);
+      const taste = scores.pokemon[index]?.taste;
+      if (taste?.deltas) return taste;
+      return (state.full ? scores.full?.tastes?.[index] : null) ?? taste ?? null;
     }
 
     function activePokemonHp(index) {
@@ -1050,6 +1058,7 @@
       let sum = 0;
       let count = 0;
       for (const trainer of activeScores.league || []) {
+        if (state.region && trainer.region !== state.region) continue;
         const total = totalCostRatio(trainer, index);
         if (total != null) {
           sum += total;
@@ -1559,8 +1568,11 @@
       if (els.resultsPanel) els.resultsPanel.dataset.mode = state.tab;
       setText(els.title, t(`results.title.${state.tab}`));
       setText(els.sub, subtitleForTab());
-      if (state.full && !fullView) {
-        if (els.top) els.top.innerHTML = scoreStatusHtml(['full']);
+      const rankingKeys = regionalScoreKeys();
+      if (state.full) rankingKeys.unshift('full');
+      const rankingStatus = scoreStatusHtml(rankingKeys);
+      if (rankingStatus) {
+        if (els.top) els.top.innerHTML = rankingStatus;
         if (els.boards) els.boards.innerHTML = '';
         if (els.boardsJump) els.boardsJump.hidden = true;
         setText(els.filterSummary, '');
@@ -1570,7 +1582,7 @@
       const ranked = rankIndices(scores, State, modeGrades, state, searchNamesForPokemon);
       const baselineRanks = state.full && fullView
         ? rankChanges(
-          rankIndices(scores, State, baselineGrades, state, searchNamesForPokemon),
+          rankIndices(scores, State, scopedGrades(scores, baselineGrades), state, searchNamesForPokemon),
           ranked,
         )
         : null;
@@ -1649,7 +1661,7 @@
     function cardTaste(taste) {
       if (!taste) return { html: '', aria: '' };
       const groups = [
-        [tasteBoosts(taste), '▲', 'up', 'card.tasteLikes'],
+        [Object.keys(State.tasteBoosts(taste, scores.constants?.tasteCap)), '▲', 'up', 'card.tasteLikes'],
         [taste.down ? [taste.down] : [], '▼', 'down', 'card.tasteDislikes'],
       ];
       const descriptions = [];
@@ -2838,7 +2850,7 @@
       if (!retry) return false;
       const key = retry.dataset.scoreRetry;
       scoreLoader.load(key, true);
-      if (key === 'full' || key === matrixKey(state.tab)) renderResults();
+      if (key === 'full' || key === matrixKey(state.tab) || regionalScoreKeys().includes(key)) renderResults();
       if (dialogState) {
         for (const section of ['moves', 'formula', 'matchups']) {
           if (detailScoreKeys(section).includes(key)) refreshDetailSection(section);
@@ -2858,9 +2870,9 @@
       return true;
     }
 
-    function detailTasteHtml(taste, full) {
+    function detailTasteHtml(taste) {
       if (!taste) return '';
-      const ups = tasteBoosts(taste);
+      const boosts = Object.entries(State.tasteBoosts(taste, scores.constants?.tasteCap));
       const hasDelta = typeof taste.delta === 'number' && Number.isFinite(taste.delta);
       const change = hasDelta ? Math.round(Math.abs(taste.delta) * 10) / 10 : 0;
       const sign = change === 0 ? '' : taste.delta > 0 ? '+' : '−';
@@ -2873,28 +2885,47 @@
         + `<span>${escapeHtml(t(`stat.${stat}`))}</span><strong>${rate}</strong>`
         + '</div></div>'
       );
-      const cards = ups
-        .map((stat) => card(stat, t('detail.tasteUp'), '+20%'))
+      const cards = boosts
+        .map(([stat, rate]) => card(stat, t('detail.tasteUp'), '+' + formatPercent(rate, 2)))
         .join('')
-        + (taste.down ? card(taste.down, t('detail.tasteDown'), '−20%') : '');
+        + (taste.down
+          ? card(taste.down, t('detail.tasteDown'), '−' + formatPercent(scores.constants?.tasteDislike ?? 0.2, 2))
+          : '');
+      const deltas = State.MODES.flatMap((mode) => {
+        const delta = taste.deltas?.[mode];
+        if (!Number.isFinite(delta)) return [];
+        const magnitude = Math.abs(delta);
+        const rounded = formatNumber(magnitude, 2);
+        const value = rounded === '0' && delta !== 0 ? String(magnitude) : rounded;
+        const sign = delta === 0 ? '' : delta < 0 ? '−' : '+';
+        return [`<div><dt>${escapeHtml(t(`tabs.${mode}`))}</dt>`
+          + `<dd>${escapeHtml(t('detail.tasteDelta', { delta: sign + value }))}</dd></div>`];
+      }).join('');
+      const impact = deltas
+        ? `<p class="note taste-impact-note">${escapeHtml(t('detail.tasteImpact'))}</p>`
+          + `<dl class="taste-deltas">${deltas}</dl>`
+        : '';
       return '<section class="detail-section" aria-labelledby="detail-taste-heading">'
         + '<div class="detail-section-heading">'
-        + `<h3 id="detail-taste-heading">${escapeHtml(t(full ? 'detail.fullTasteTitle' : 'detail.tasteTitle'))}</h3>`
+        + `<h3 id="detail-taste-heading">${escapeHtml(t('detail.tasteTitle'))}</h3>`
         + (hasDelta
           ? `<span class="note">${escapeHtml(t('detail.tasteNet', { delta: sign + formatScore(change) }))}</span>`
           : '')
-        + `</div><div class="taste-pair${full ? ' taste-pair-full' : ''}">`
+        + `</div><div class="taste-pair${boosts.length > 1 ? ' taste-pair-full' : ''}">`
         + cards
-        + '</div></section>';
+        + '</div>' + impact + '</section>';
     }
 
     function detailStatValuesHtml(pokemon) {
       const selection = dialogState.statPreview;
       const taste = activeTaste(dialogState.index);
-      const { values, max } = State.detailStatPreview(pokemon.stats, taste, scores.constants?.rankStat, selection);
+      const { rankStat, tasteCap, tasteDislike } = scores.constants ?? {};
+      const { values, max } = State.detailStatPreview(pokemon.stats, taste, rankStat, {
+        ...selection, tasteCap, tasteDislike,
+      });
       const rank = selection.r5 ? 'R5' : 'R0';
       const tasteLabel = selection.useTaste
-        ? t(state.full ? 'detail.fullTasteToggle' : 'detail.tasteToggle')
+        ? t('detail.tasteToggle')
         : t('detail.tasteNeutral');
       const rows = STAT_KEYS.map((key) => (
         `<div class="stat-row" data-stat="${key}">`
@@ -2921,7 +2952,7 @@
         + '<div class="stat-controls">'
         + toggle('r5', 'R5')
         + (taste
-          ? toggle('useTaste', t(state.full ? 'detail.fullTasteToggle' : 'detail.tasteToggle'))
+          ? toggle('useTaste', t('detail.tasteToggle'))
           : '')
         + '</div></div>'
         + `<div data-detail-stat-values aria-live="polite">${detailStatValuesHtml(pokemon)}</div>`
@@ -2958,7 +2989,7 @@
         + `<strong class="detail-score score-text-${band}">${escapeHtml(currentScore == null ? '—' : formatScore(currentScore))}</strong>`
         + `<span class="muted small">${escapeHtml(t('results.scaleHint'))}</span>`
         + '</div></section>'
-        + detailTasteHtml(activeTaste(index), Boolean(state.full && scores.full))
+        + detailTasteHtml(activeTaste(index))
         + detailStatsHtml(pokemon)
         + '<section class="detail-section">'
         + `<h3 id="detail-moves" tabindex="-1">${escapeHtml(t('detail.movesTitle', { count: moveCount }))}</h3>`

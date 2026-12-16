@@ -4,13 +4,13 @@
 
 ## 简体中文
 
-PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯静态的 PokeCatch 评分站，独立于浏览器扩展。它使用 0–200 相对评分展示五个页签：Overall（总览）、Bosses（Boss 战）、Underground（地下）、Tower（竞技塔）和 League（联盟）。每个页签都提供宝可梦排名与公式拆解，并支持当前语言名称/图鉴编号搜索、18 种属性、4 个稀有度、Mega 形态开关（默认开启）、基准 / 满配（R5 + 口味拉满）榜单切换开关、地区筛选（Bosses/League）、Overall 模式勾选、可分享的 URL hash、深/浅主题和详情弹窗。
+PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯静态的 PokeCatch 评分站，独立于浏览器扩展。它使用 0–200 相对评分展示五个页签：Overall（总览）、Bosses（Boss 战）、Underground（地下）、Tower（竞技塔）和 League（联盟）。每个页签都提供宝可梦排名与公式拆解，并支持当前语言名称/图鉴编号搜索、18 种属性、4 个稀有度、Mega 形态开关（默认开启）、基准 / 满配（R5 + 单味拉满）榜单切换开关、地区筛选（Bosses/League）、Overall 模式勾选、可分享的 URL hash、深/浅主题和详情弹窗。
 
-站点主体是纯静态的：首屏加载 `docs/scores.js` 中的基准汇总分和图鉴，同时请求当前语言的界面词典与名称。满配汇总分、玩法分栏和招式表按需从 `docs/scores/` 加载，对局明细按需从 `docs/matchups/` 加载。站点不需要构建步骤或运行时依赖，由 GitHub Pages 从 `main` 分支的 `/docs` 目录发布。它不读取存档、不登录、不接账号、不依赖后端或游戏 API，也不提供盒子联动或云同步；所有榜单都已预计算，筛选只影响展示。可选接入的 GoatCounter 仅用于统计访问量，详见下方“访问统计”。
+站点主体是纯静态的：首屏加载 `docs/scores.js` 中的基准汇总分和图鉴，同时请求当前语言的界面词典与名称。满配汇总分、玩法分栏和招式表按需从 `docs/scores/` 加载，对局明细按需从 `docs/matchups/` 加载。站点不需要构建步骤或运行时依赖，由 GitHub Pages 从 `main` 分支的 `/docs` 目录发布。它不读取存档、不登录、不接账号、不依赖后端或游戏 API，也不提供盒子联动或云同步；对局分在离线预计算，页面按当前玩法和地区汇总。可选接入的 GoatCounter 仅用于统计访问量，详见下方“访问统计”。
 
 ### 评分与构建元数据
 
-排名卡片在总分下方直接显示喜欢（▲）和讨厌（▼）的口味，括号标注受影响的能力。推荐随基准 / 满配切换；基准分数仍不计入口味加成。
+排名卡片在总分下方显示固定推荐的喜欢口味（▲）和讨厌口味（▼），括号标注受影响的能力。基准榜按中性口味计分，满配榜应用推荐单味。详情显示这组口味在四种玩法各自的预计分差。
 
 首屏绘制后，支持预取的浏览器会在空闲时逐个缓存剩余的评分分包和对局明细，优先缓存满配榜和玩法分栏。开启流量节省或使用 2G 连接时继续按需加载。
 
@@ -94,19 +94,19 @@ dev/local/                  # gitignored 原始输入，永不提交
 ### 限制
 
 - 不读取存档或盒子，不提供“按我的盒子评分”、账号、登录、云同步或扩展联动。
-- 榜单是基于当前客户端常量的期望值模型：基准榜不模拟性格、口味、好友加成或玩家操作；满配榜按 R5 与「2 个喜欢口味 +20% / 1 个讨厌口味 −20%」模拟，仍不模拟性格、好友加成或玩家操作，不保证逐场实战结果。
+- 榜单用当前客户端常量估算战斗表现。满配榜模拟 R5、一个拉满的喜欢口味和一个讨厌口味。性格、好友加成、玩家操作和单场随机结果在模型范围之外。
 - 游戏客户端更新后，属性、招式、Boss、生态、竞技塔层或联盟数据可能改变，分数和排名也会随之变化。请用页头的构建日期、客户端版本和客户端 SHA 对齐比较版本。
 - 榜单只覆盖当前客户端提供的数据；某个地区在某个模式没有对应数据时，该模式不包含该地区。界面与游戏内名称支持简体中文、繁体中文与英文，并按当前语言按需加载。
 
 ## English
 
-PokeCatch Scorer is a public, trilingual (Simplified Chinese, Traditional Chinese, and English), pure-static PokeCatch scoring site, independent of the browser extension. It ranks Pokémon across five tabs — Overall, Bosses, Underground, Tower, and League — with score formula breakdowns on every tab. It supports current-language name and Pokédex number search, 18 types, 4 rarities, an on-by-default Mega form toggle, a baseline / max-build (R5 + max tastes) board switch, region filters (Bosses/League), Overall mode toggles, shareable URL hashes, dark/light themes, and a detail dialog.
+PokeCatch Scorer is a public, trilingual (Simplified Chinese, Traditional Chinese, and English), pure-static PokeCatch scoring site, independent of the browser extension. It ranks Pokémon across five tabs — Overall, Bosses, Underground, Tower, and League — with score formula breakdowns on every tab. It supports current-language name and Pokédex number search, 18 types, 4 rarities, an on-by-default Mega form toggle, a baseline / max-build (R5 + one maxed flavor) board switch, region filters (Bosses/League), Overall mode toggles, shareable URL hashes, dark/light themes, and a detail dialog.
 
-The static site loads baseline mode averages and Pokédex data from `docs/scores.js` in parallel with the active language's UI dictionary and names. Max-build averages, per-opponent grades, and move data load on demand from `docs/scores/`. Matchup details load separately from `docs/matchups/`. GitHub Pages serves `/docs` from `main` with no build step or runtime dependencies. It does not read saves, sign in, connect an account, use a backend or game API, or provide box integration or cloud sync; every ranking is precomputed and filters only narrow the display. Optional GoatCounter analytics only records page views; see Analytics below.
+The static site loads baseline mode averages and Pokédex data from `docs/scores.js` in parallel with the active language's UI dictionary and names. Max-build averages, per-opponent grades, and move data load on demand from `docs/scores/`. Matchup details load separately from `docs/matchups/`. GitHub Pages serves `/docs` from `main` with no build step or runtime dependencies. It does not read saves, sign in, connect an account, use a backend or game API, or provide box integration or cloud sync; matchup grades are precomputed and the page aggregates them for the selected mode and region. Optional GoatCounter analytics only records page views; see Analytics below.
 
 ### Scoring and build metadata
 
-Ranking cards show liked (▲) and disliked (▼) tastes below the total score, with the affected stat in parentheses. Recommendations follow the Baseline / Max Build switch; baseline scores still exclude taste effects.
+Ranking cards show one recommended liked flavor (▲) and one disliked flavor (▼) below the total score, with the affected stat in parentheses. The baseline board uses neutral tastes, and the max-build board applies the recommendation. Details show its estimated score change in each of the four modes.
 
 After the first rankings paint, browsers that support prefetch cache the remaining score and matchup files one at a time, starting with the max-build summary and per-opponent grades. Data Saver and 2G connections keep on-demand loading.
 
@@ -190,6 +190,6 @@ dev/local/                  # Gitignored raw inputs; never commit
 ### Limitations
 
 - It does not read saves or boxes and offers no box-based advice, save integration, account, login, cloud sync, or extension integration.
-- Rankings use an expected-value model based on current client constants: the baseline board does not model natures, tastes, friendship bonuses, or player skill; the max-build board applies R5 and two liked (+20% each) / one disliked (−20%) max tastes but still does not model natures, friendship bonuses, or player skill, and does not promise individual battle outcomes.
+- Rankings estimate battle performance from current client constants. The max-build board uses R5, one maxed liked flavor, and one disliked flavor. Natures, friendship bonuses, player skill, and individual battle rolls are outside the model.
 - Game updates can change types, moves, bosses, biomes, Tower floors, or League data, which changes scores and rankings. Compare builds only after matching the build date, client version, and client SHA shown in the header.
 - Coverage depends on data present in the current client; a region without data for a mode is omitted from that mode. The UI and in-game names support Simplified Chinese, Traditional Chinese, and English, loaded on demand for the active language.

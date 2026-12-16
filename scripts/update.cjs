@@ -238,6 +238,7 @@ function runUpdate(options = {}) {
     if (!INPUT_OPTIONS.has(key)) scoringOptions[key] = value;
   }
   scoringOptions.now = buildDate;
+  scoringOptions.parallelTastes ??= true;
 
   const builder = typeof input.buildScored === 'function'
     ? input.buildScored

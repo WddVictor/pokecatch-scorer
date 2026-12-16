@@ -1943,6 +1943,19 @@ body.dialog-open {
 .taste-effect { text-align: end; }
 .taste-effect strong { font-size: 16px; font-variant-numeric: tabular-nums; }
 
+.taste-impact-note { margin: 12px 0 4px; }
+
+.taste-deltas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.taste-deltas dt { color: var(--muted); }
+.taste-deltas dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
 .stat-toggle {
   display: inline-flex;
   align-items: center;

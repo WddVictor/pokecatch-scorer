@@ -48,15 +48,23 @@ test('detail bars keep their scale across all rank and taste combinations', () =
   assert.ok(results.every((result) => result.max === results[0].max));
   assert.ok(results[0].max >= Math.max(...Object.values(results[3].values)));
   assert.deepEqual(detailStatPreview(base, null, undefined, { useTaste: true }).values, base);
-  const maxTaste = { ups: ['atk', 'spe'], down: 'spa' };
+  const maxTaste = { boosts: { atk: 0.14112, spe: 0.048128 }, down: 'spa' };
   const maxPreview = detailStatPreview(base, maxTaste, 1.15, { r5: true, useTaste: true });
   assert.deepEqual(maxPreview.values, {
     ...results[1].values,
-    atk: Math.floor(base.atk * rankScale * 1.2),
+    atk: Math.floor(base.atk * rankScale * 1.14112),
     spa: Math.floor(base.spa * rankScale * 0.8),
-    spe: Math.floor(base.spe * rankScale * 1.2),
+    spe: Math.floor(base.spe * rankScale * 1.048128),
   });
   assert.ok(maxPreview.max >= Math.max(...Object.values(maxPreview.values)));
+});
+
+test('detail stats apply the original full boosts to archived v0.5.0 taste lists', () => {
+  const stats = { hp: 110, atk: 100, spa: 100, spe: 100 };
+  const taste = { ups: ['spa', 'spe'], down: 'atk', delta: 10.29 };
+  assert.deepEqual(detailStatPreview(stats, taste, 1.15, { useTaste: true }).values, {
+    hp: 110, atk: 80, def: null, spa: 120, spd: null, spe: 120,
+  });
 });
 
 const REGIONS = [

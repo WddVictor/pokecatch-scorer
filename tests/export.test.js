@@ -13,7 +13,12 @@ const { validateLocaleNames, validateScores } = require('../scripts/validate.cjs
 const { runUpdate } = require('../scripts/update.cjs');
 const { runCheck } = require('../scripts/check.cjs');
 const { createScoreAssets, writeScoreAssets, readScoreBundle } = require('../scripts/score-assets.cjs');
-const { TASTE_STATS } = require('../lib/rules.cjs');
+const { TASTE_STATS, createRules } = require('../lib/rules.cjs');
+const { scoreFromGrades } = require('../lib/normalize.cjs');
+const { scoreBosses } = require('../lib/score-bosses.cjs');
+const { scoreTower } = require('../lib/score-tower.cjs');
+const { scoreLeague } = require('../lib/score-league.cjs');
+const { evaluateBiomeScoring } = require('../lib/score-underground.cjs');
 const miniFixture = require('./fixtures/mini-client.cjs');
 const pkg = require('../package.json');
 
@@ -546,6 +551,7 @@ function makeScoringGameData() {
       enemyHpPerAlly: 0.7,
       rankMax: 5,
       rankStat: 1.15,
+      tastes: { CAP: 0.2, DIS0: 0.2, LIN: 0.4, MAX: 25, RAISED: 2 },
       rankCurve: [
         [35, 0],
         [65, 3],
@@ -708,6 +714,8 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
     'paraBlock',
     'confusionSelfHit',
     'rankStat',
+    'tasteCap',
+    'tasteDislike',
   ]);
   assert.equal(scores.constants.gradeK, Math.log2(3));
   assert.equal(scores.constants.statusChance, 0.3);
@@ -720,6 +728,8 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
   assert.equal(scores.constants.fightsPerGuard, 10);
   assert.equal(scores.constants.paraBlock, 0.2);
   assert.equal(scores.constants.confusionSelfHit, 0.33);
+  assert.equal(scores.constants.tasteCap, 0.2);
+  assert.equal(scores.constants.tasteDislike, 0.2);
   assert.deepEqual(scores.types, CANONICAL_TYPES);
   assert.deepEqual(scores.chart, gameData.constants.typeChart);
   assert.deepEqual(scores.regions, [
@@ -1108,7 +1118,6 @@ test('buildScored runs every scorer with deterministic meta and underground over
     'underground',
     'tower',
     'league',
-    'tastes',
   ]);
   assert.deepEqual(first.meta, {
     built: BUILT,
@@ -1128,28 +1137,66 @@ test('buildScored runs every scorer with deterministic meta and underground over
   const { SCORES } = exportScores(gameData, first.scores, first.meta);
   assert.equal(SCORES.constants.rankStat, gameData.constants.rankStat);
   assert.equal(first.scores.tastes.length, gameData.pokemon.length);
-  assert.equal(first.scores.full.tastes.length, gameData.pokemon.length);
-  assert.ok(first.scores.full.tastes.every((taste) => (
-    Array.isArray(taste.ups)
-    && taste.ups.length === 2
-    && new Set(taste.ups).size === 2
-    && taste.ups.every((stat) => TASTE_STATS.includes(stat))
-    && TASTE_STATS.includes(taste.down)
-    && !taste.ups.includes(taste.down)
-    && Number.isFinite(taste.delta)
-  )));
-  assert.ok(SCORES.pokemon.every(({ taste }) => taste.up !== taste.down && Number.isFinite(taste.delta)));
+  for (const { taste } of SCORES.pokemon) {
+    assert.deepEqual(Object.keys(taste), ['up', 'down', 'deltas']);
+    assert.ok(TASTE_STATS.includes(taste.up) && TASTE_STATS.includes(taste.down));
+    assert.notEqual(taste.up, taste.down);
+    assert.deepEqual(Object.keys(taste.deltas), ['bosses', 'biomes', 'tower', 'league']);
+    assert.ok(Object.values(taste.deltas).every(Number.isFinite));
+  }
   assert.ok(SCORES.pokemon.every(({ hp5 }) => Number.isFinite(hp5) && hp5 >= 0));
   assert.ok(SCORES.full);
-  assert.ok(SCORES.full.tastes.every((taste) => (
-    Array.isArray(taste.ups)
-    && taste.ups.length === 2
-    && new Set(taste.ups).size === 2
-    && !taste.ups.includes(taste.down)
-    && Number.isFinite(taste.delta)
-  )));
   assert.deepEqual(validateScores(SCORES), { warnings: [] });
   assert.deepEqual(first, second);
+});
+
+test('the universal taste uses the neutral R5 medians and is applied to every full-build mode', () => {
+  const gameData = makeScoringGameData();
+  const options = { searchRuns: 1, finalRuns: 0, poolTop: 6 };
+  const { scores } = buildScored(gameData, options);
+  const rules = createRules(gameData);
+  const candidates = gameData.pokemon.map((pokemon) => ({ ...pokemon, rank: 5 }));
+  const flavored = candidates.map((pokemon, index) => ({ ...pokemon, taste: scores.tastes[index] }));
+  const biome = gameData.biomes[0];
+
+  const neutral = { candidates, gradesOnly: true };
+  const neutralBoss = scoreBosses(gameData, rules, neutral);
+  const neutralTower = scoreTower(gameData, rules, neutral);
+  const neutralBiome = evaluateBiomeScoring(gameData, rules, biome, neutral).normalized;
+  const neutralLeague = scoreLeague(gameData, rules, neutral);
+  const withTaste = { ...neutral, candidates: flavored };
+  const comparisons = {
+    bosses: [neutralBoss.grades, scoreBosses(gameData, rules, {
+      ...withTaste, referenceMedians: neutralBoss.bosses.map((boss) => boss.med),
+    }).grades],
+    tower: [neutralTower.grades, scoreTower(gameData, rules, { ...withTaste, referenceMedians: neutralTower.med }).grades],
+    biomes: [neutralBiome, evaluateBiomeScoring(gameData, rules, biome, { ...withTaste, referenceMedians: neutralBiome.med }).normalized],
+    league: [neutralLeague.grades, scoreLeague(gameData, rules, {
+      ...withTaste, referenceMedians: neutralLeague.trainers.map((trainer) => trainer.med),
+    }).grades],
+  };
+  scores.tastes.forEach(({ deltas }, index) => {
+    for (const [mode, [before, after]] of Object.entries(comparisons)) {
+      const gain = scoreFromGrades(after, index) - scoreFromGrades(before, index);
+      assert.ok(Math.abs(deltas[mode] - gain) < 1e-10, mode);
+    }
+  });
+  assert.deepEqual(scores.full.bosses, scoreBosses(gameData, rules, { candidates: flavored }));
+  const { o, d } = evaluateBiomeScoring(gameData, rules, biome, { candidates: flavored }).normalized;
+  assert.deepEqual(scores.full.underground.grades, { o, d });
+  assert.deepEqual(scores.full.tower, scoreTower(gameData, rules, { candidates: flavored }));
+  assert.deepEqual(scores.full.league, scoreLeague(gameData, rules, { candidates: flavored }));
+});
+
+test('universal tastes omit the League gain when there are no League trainers', () => {
+  const gameData = makeScoringGameData();
+  gameData.league = [];
+  const { scores, meta } = buildScored(gameData, { searchRuns: 1, finalRuns: 0, poolTop: 6 });
+  const { SCORES } = exportScores(gameData, scores, meta);
+  for (const { taste } of SCORES.pokemon) {
+    assert.deepEqual(Object.keys(taste.deltas), ['bosses', 'biomes', 'tower']);
+  }
+  assert.deepEqual(validateScores(SCORES), { warnings: [] });
 });
 
 test('full-build scores export and split into their own matchup assets', (t) => {
@@ -1171,13 +1218,11 @@ test('full-build scores export and split into their own matchup assets', (t) => 
     'biomes',
     'tower',
     'league',
-    'tastes',
   ]);
   assert.equal(SCORES.full.bosses.length, SCORES.bosses.length);
   assert.equal(SCORES.full.biomes.length, SCORES.biomes.length);
   assert.equal(SCORES.full.league.length, SCORES.league.length);
   assert.equal(SCORES.full.bosses[0].o.length, SCORES.pokemon.length);
-  assert.equal(SCORES.full.tastes.length, SCORES.pokemon.length);
   assert.deepEqual(validateScores(SCORES), { warnings: [] });
 
   const assets = createScoreAssets(SCORES, makeLocaleAssets(SCORES));
@@ -1198,8 +1243,21 @@ test('full-build scores export and split into their own matchup assets', (t) => 
   assert.deepEqual(readScoreBundle(out).scores, SCORES);
 
   const badTaste = structuredClone(SCORES);
-  badTaste.full.tastes[0].ups = [badTaste.full.tastes[0].down];
-  assert.throws(() => validateScores(badTaste), /full\.tastes|taste/i);
+  badTaste.pokemon[0].taste.up = badTaste.pokemon[0].taste.down;
+  assert.throws(() => validateScores(badTaste), /taste.*distinct/i);
+
+  const missingGain = structuredClone(SCORES);
+  delete missingGain.pokemon[0].taste.deltas.league;
+  assert.throws(() => validateScores(missingGain), /taste\.deltas\.league/i);
+
+  const legacy = structuredClone(SCORES);
+  legacy.full.tastes = legacy.pokemon.map(({ taste }) => ({ boosts: { [taste.up]: 0.2 }, down: taste.down, delta: 1 }));
+  legacy.full.tastes[0] = { ups: ['spa', 'spe'], down: 'atk', delta: 10.29 };
+  legacy.pokemon.forEach(({ taste }) => {
+    delete taste.deltas;
+    taste.delta = 1;
+  });
+  assert.deepEqual(validateScores(legacy), { warnings: [] });
 
   const badGrades = structuredClone(SCORES);
   badGrades.full.tower.o.pop();
@@ -1717,7 +1775,8 @@ test('generated scores omit Giant Chasm and expose boolean mega flags', () => {
   assert.equal(scores.meta.version, pkg.version);
   assert.equal(Object.hasOwn(scores, 'chasm'), false);
   assert.ok(scores.full, 'generated scores must include the full-build board');
-  assert.equal(scores.full.tastes.length, scores.pokemon.length);
+  assert.ok(scores.pokemon.every(({ taste }) => Object.keys(taste.deltas).length === 4));
+  assert.equal(Object.hasOwn(scores.full, 'tastes'), false);
   assert.equal(scores.full.bosses.length, scores.bosses.length);
   assert.equal(scores.full.biomes.length, scores.biomes.length);
   assert.equal(scores.full.league.length, scores.league.length);

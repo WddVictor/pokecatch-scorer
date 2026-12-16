@@ -1,4 +1,4 @@
-const { TASTE_STATS, createRules } = require('../lib/rules.cjs');
+const { createRules } = require('../lib/rules.cjs');
 const { CLIENT_PACK_LOCALES, LOCALES } = require('../docs/i18n.js');
 const pkg = require('../package.json');
 
@@ -168,6 +168,8 @@ function buildConstants(gameData) {
     paraBlock: finiteOr(bossStatus.PARA_BLOCK, 0.2),
     confusionSelfHit: finiteOr(constants.confusionSelfHit, 0.33),
     rankStat: positiveOr(constants.rankStat, 1.15),
+    tasteCap: positiveOr(constants.tastes?.CAP, 0.2),
+    tasteDislike: finiteOr(constants.tastes?.DIS0, 0.2),
   };
 }
 
@@ -280,35 +282,6 @@ function exportModeBundle(scored, { biomeById, pokemonCount, prefix = '' }) {
   return { bosses, biomes, tower, league };
 }
 
-function exportFullTastes(scored, pokemonCount) {
-  const entries = requireArray(scored?.tastes, 'full.tastes');
-  if (entries.length !== pokemonCount) {
-    throw new Error('Full-build taste count must match the Pokémon roster');
-  }
-  return entries.map((entry, index) => {
-    const label = `full.tastes[${index}]`;
-    if (!isPlainObject(entry)) throw new Error(`${label} must be an object`);
-    const ups = requireArray(entry.ups, `${label}.ups`);
-    if (ups.length === 0) throw new Error(`${label}.ups must not be empty`);
-    const seen = new Set();
-    for (const stat of ups) {
-      if (!TASTE_STATS.includes(stat)) {
-        throw new Error(`Invalid ${label}.ups stat ${String(stat)}`);
-      }
-      if (seen.has(stat)) throw new Error(`Duplicate ${label}.ups stat ${stat}`);
-      seen.add(stat);
-    }
-    if (!TASTE_STATS.includes(entry.down)) {
-      throw new Error(`Invalid ${label}.down stat ${String(entry.down)}`);
-    }
-    if (seen.has(entry.down)) throw new Error(`${label}.down must differ from ups`);
-    if (typeof entry.delta !== 'number' || !Number.isFinite(entry.delta)) {
-      throw new Error(`Invalid ${label}.delta`);
-    }
-    return { ups: [...ups], down: entry.down, delta: sanitizeDetail(entry.delta) };
-  });
-}
-
 function exportScores(gameData, scored, meta, rules) {
   if (!isPlainObject(gameData)) throw new TypeError('gameData must be an object');
   if (!isPlainObject(scored)) throw new TypeError('scored must be an object');
@@ -408,15 +381,11 @@ function exportScores(gameData, scored, meta, rules) {
   };
   if (scored.full != null) {
     if (!isPlainObject(scored.full)) throw new Error('Scored data full must be an object');
-    const fullModes = exportModeBundle(scored.full, {
+    SCORES.full = exportModeBundle(scored.full, {
       biomeById,
       pokemonCount,
       prefix: 'full.',
     });
-    SCORES.full = {
-      ...fullModes,
-      tastes: exportFullTastes(scored.full, pokemonCount),
-    };
   }
 
   const baselineLeague = readLeague(scored);

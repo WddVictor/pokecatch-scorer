@@ -111,8 +111,10 @@ test('scoring guide documents normalization, provenance, and limitations in both
     assert.match(section, /median|中位数/i, `${label}: missing median`);
   }
 
-  assert.match(zh, /筛选[\s\S]{0,120}(?:不|不会|从不)[\s\S]{0,60}(?:改变|重算|重新计算)/, 'Chinese: filters must not change grades');
-  assert.match(en, /filters?[\s\S]{0,160}(?:never|do not|don't)[\s\S]{0,80}(?:change|recalculate)/i, 'English: filters must not change grades');
+  assert.match(zh, /搜索、属性、稀有度和 Mega 开关决定显示哪些候选/);
+  assert.match(en, /Search, type, rarity, and Mega toggles select which Pokémon appear/i);
+  assert.match(zh, /地区筛选按该地区的已归一化对局分生成榜单/);
+  assert.match(en, /rankings aggregate the normalized matchup grades for the selected region/i);
 
   assert.match(zh, /当前公开游戏客户端/, 'Chinese: missing current-client provenance');
   assert.match(zh, /重新计算|重算/, 'Chinese: missing current-client recomputation');
@@ -143,7 +145,7 @@ test('scoring guide and README document the display-only Mega toggle', () => {
   assert.match(read('README.md'), /Mega/);
 });
 
-test('scoring guide and README document the R5 max-taste board in both languages', () => {
+test('scoring guide and README document the shared R5 single-taste recommendation in both languages', () => {
   const scoring = read('docs/scoring.md');
   const zh = sectionBetween(scoring, '## 简体中文', '## English');
   const en = sectionBetween(scoring, '## English', null);
@@ -153,14 +155,15 @@ test('scoring guide and README document the R5 max-taste board in both languages
     assert.match(section, /满配|max-build|max build/i, `${label}: missing max-build board`);
     assert.match(
       section,
-      /(?:2|two)[^。.\n]{0,40}(?:喜欢|liked)/i,
-      `${label}: missing two-liked-flavor rule`,
+      /(?:1|one)[^。.\n]{0,40}(?:喜欢|liked)/i,
+      `${label}: missing one-liked-flavor rule`,
     );
     assert.match(
       section,
       /(?:1|one)[^。.\n]{0,40}(?:讨厌|disliked)/i,
       `${label}: missing disliked-flavor rule`,
     );
+    assert.match(section, /(?:最差一项|worst mode)/i);
   }
 
   const readme = read('README.md');

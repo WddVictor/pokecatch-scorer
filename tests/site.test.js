@@ -483,10 +483,10 @@ test('locale registry and all three UI dictionaries have complete matching cover
     'detail.tasteUp',
     'detail.tasteDown',
     'detail.tasteNet',
+    'detail.tasteImpact',
+    'detail.tasteDelta',
     'detail.tasteToggle',
     'detail.tasteNeutral',
-    'detail.fullTasteTitle',
-    'detail.fullTasteToggle',
     'view.baseline',
     'view.full',
     'view.announceFull',
@@ -851,13 +851,19 @@ function localSite(hash, language = 'en') {
   const { init } = require('../docs/app.js');
   const scripts = [];
   const events = new Map();
-  const containers = { top: { setAttribute() {} }, boards: { setAttribute() {} } };
+  const containers = {
+    top: { setAttribute() {} },
+    boards: { setAttribute() {} },
+    app: { addEventListener: (name, callback) => events.set('app:' + name, callback) },
+    'dialog-body': { addEventListener() {}, querySelector: () => null },
+  };
   const base = pathToFileURL(path.join(docsDir, 'index.html'));
   const doc = {
     getElementById: (id) => containers[id] || null,
     querySelector: () => null,
     createElement: () => ({ remove() {} }),
     addEventListener() {},
+    body: { classList: { add() {} } },
     head: { appendChild: (script) => scripts.push(script) },
   };
   const win = {
@@ -886,6 +892,15 @@ function localSite(hash, language = 'en') {
     win,
     init: () => init({ window: win, document: doc }),
     complete,
+    openDetail(index) {
+      events.get('app:click')({
+        target: {
+          closest: (selector) => (selector === '[data-pokemon-index]'
+            ? { dataset: { pokemonIndex: String(index) } } : null),
+        },
+      });
+      return containers['dialog-body'].innerHTML;
+    },
     setHash(value) {
       win.location.hash = value;
       events.get('hashchange')();
@@ -908,11 +923,13 @@ test('a local file can open directly on a full-build board when its matrix arriv
   assert.equal(scripts.length, 4);
 });
 
-test('ranking cards show the active taste, in order below the score, with localized stats', async () => {
+test('ranking cards and details show one shared taste across boards and purposes', async () => {
   const site = localSite('#q=445', 'zh-Hans');
   const scores = site.win.SCORES;
   const index = scores.pokemon.findIndex((pokemon) => pokemon.id === 445);
-  scores.pokemon[index].taste = { up: 'atk', down: 'spa' };
+  scores.pokemon[index].taste = {
+    up: 'atk', down: 'spa', deltas: { bosses: -0.004, biomes: 0, tower: 4, league: -2.5 },
+  };
   const starting = site.init();
   site.complete(/^locales\/zh-Hans\.ui\.js$/);
   site.complete(/^locales\/zh-Hans\.names\.js$/);
@@ -928,16 +945,48 @@ test('ranking cards show the active taste, in order below the score, with locali
   assert.match(readAttr(extractTags(card(), 'button')[0], 'aria-label'), /喜欢：辣味（物攻）.*讨厌：涩味（特攻）/);
 
   site.setHash('#q=445&full=1');
-  site.complete(/^scores\/full-[a-f0-9]+\.js$/, () => {
-    site.win.PokeCatchScorerScoreAssets['full-' + scores.assets.full].tastes[index] = {
-      ups: ['def', 'spd'], down: 'spe',
-    };
-  });
-  assert.match(card(), /▲.*酸味（物防）.*苦味（特防）.*▼.*甜味（速度）/s);
-  assert.doesNotMatch(card(), /辣味（物攻）/);
+  site.complete(/^scores\/full-[a-f0-9]+\.js$/);
+  assert.match(card(), /▲.*辣味（物攻）.*▼.*涩味（特攻）/s);
 
-  site.setHash('#q=445');
+  site.setHash('#tab=tower&q=445&full=1');
   assert.match(card(), /辣味（物攻）.*涩味（特攻）/s);
+
+  const detail = site.openDetail(index);
+  assert.match(detail, /相对 R5 中性口味/);
+  assert.match(detail, /−0\.004 分/);
+  assert.match(detail, /<dt>地下<\/dt><dd>0 分<\/dd>/);
+  assert.match(detail, /<dt>竞技塔<\/dt><dd>\+4 分<\/dd>/);
+  assert.match(detail, /<dt>联盟<\/dt><dd>−2.5 分<\/dd>/);
+});
+
+test('regional Bosses and League boards compare ranks within the selected region', async () => {
+  const State = require('../docs/state.js');
+  const { buildModeGrades, rankIndices } = require('../docs/app.js');
+  const { readScoreBundle } = require('../scripts/score-assets.cjs');
+  const { scores } = readScoreBundle(path.join(docsDir, 'scores.js'));
+  for (const mode of ['bosses', 'league']) {
+    const site = localSite('#tab=' + mode + '&region=kanto&full=1');
+    const starting = site.init();
+    site.complete(/^locales\/en\.ui\.js$/);
+    site.complete(/^locales\/en\.names\.js$/);
+    const app = await starting;
+    site.complete(/^scores\/full-[a-f0-9]+\.js$/);
+    site.complete(new RegExp('^scores/full-' + mode + '-'));
+    assert.doesNotMatch(site.containers.top.innerHTML, /class="rank-card/);
+    site.complete(new RegExp('^scores/' + mode + '-'));
+
+    const scoped = (view) => ({
+      ...buildModeGrades(view, State),
+      [mode]: State.meanGrades(view[mode].filter((entry) => entry.region === 'kanto')),
+    });
+    const [leader] = rankIndices(scores, State, scoped(scores.full), app.getState());
+    const baseline = rankIndices(scores, State, scoped(scores), app.getState());
+    const delta = baseline.findIndex(({ index }) => index === leader.index);
+    const html = site.containers.top.innerHTML.split('<li class="rank-item">')[1];
+    assert.match(html, new RegExp('data-pokemon-index="' + leader.index + '"'));
+    const badge = delta > 0 ? '▲' + delta : '—';
+    assert.ok(html.includes('aria-hidden="true">' + badge + '</span>'));
+  }
 });
 
 test('docs/app.js uses local data, escaping, sprite fallbacks, hash state, and no network fetch', () => {

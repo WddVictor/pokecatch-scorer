@@ -175,7 +175,7 @@ function validateBuiltDate(value) {
   }
 }
 
-function validateFullTastes(tastes, pokemonCount) {
+function validateFullTastes(tastes, pokemonCount, { tasteCap = 0.2, tasteMaxLikes = 2 }) {
   requireArray(tastes, 'full.tastes');
   if (tastes.length !== pokemonCount) {
     throw new Error(
@@ -184,23 +184,47 @@ function validateFullTastes(tastes, pokemonCount) {
   }
   tastes.forEach((taste, index) => {
     const label = `full.tastes[${index}]`;
-    requireKeys(taste, ['ups', 'down', 'delta'], label);
-    requireArray(taste.ups, `${label}.ups`);
-    if (taste.ups.length === 0 || taste.ups.length >= TASTE_STATS.length) {
-      throw new Error(`Invalid ${label}.ups length: ${taste.ups.length}`);
+    requireKeys(taste, ['down', 'delta'], label);
+    const hasRates = Object.hasOwn(taste, 'boosts');
+    if (hasRates && !isPlainObject(taste.boosts)) throw new Error('Invalid ' + label + '.boosts');
+    const boosts = hasRates
+      ? Object.entries(taste.boosts)
+      : requireArray(taste.ups, label + '.ups').map((stat) => [stat, tasteCap]);
+    const likes = new Set(boosts.map(([stat]) => stat));
+    if (!likes.size || likes.size > tasteMaxLikes || likes.size !== boosts.length) {
+      throw new Error('Invalid ' + label + ': expected distinct liked flavors');
     }
-    const seen = new Set();
-    for (const stat of taste.ups) {
-      if (!TASTE_STATS.includes(stat) || seen.has(stat)) {
-        throw new Error(`Invalid ${label}.ups stat ${String(stat)}`);
-      }
-      seen.add(stat);
+    if (!TASTE_STATS.includes(taste.down) || likes.has(taste.down)) {
+      throw new Error('Invalid ' + label + '.down');
     }
-    if (!TASTE_STATS.includes(taste.down) || seen.has(taste.down)) {
-      throw new Error(`Invalid ${label}.down stat ${String(taste.down)}`);
+    let total = 0;
+    for (const [stat, boost] of boosts) {
+      if (!TASTE_STATS.includes(stat)) throw new Error('Invalid ' + label + '.boosts stat ' + stat);
+      requireFiniteNumber(boost, label + '.boosts.' + stat);
+      if (boost <= 0) throw new Error('Invalid ' + label + '.boosts.' + stat);
+      total += boost;
     }
+    if (hasRates && total > tasteCap) throw new Error('Invalid ' + label + ': exceeds the shared taste cap');
     requireFiniteNumber(taste.delta, `${label}.delta`, { min: -200, max: 200 });
   });
+}
+
+function validateTaste(taste, label, modes, unified) {
+  requireKeys(taste, ['up', 'down'], label);
+  if (taste.up === taste.down || !TASTE_STATS.includes(taste.up) || !TASTE_STATS.includes(taste.down)) {
+    throw new Error('Invalid ' + label + ': expected two distinct flavor stats');
+  }
+  if (unified || Object.hasOwn(taste, 'deltas')) {
+    requireKeys(taste.deltas, modes, label + '.deltas');
+    if (Object.keys(taste).length !== 3 || Object.keys(taste.deltas).length !== modes.length) {
+      throw new Error('Invalid ' + label + ': expected one flavor pair and gains for the available modes');
+    }
+    for (const mode of modes) {
+      requireFiniteNumber(taste.deltas[mode], label + '.deltas.' + mode, { min: -200, max: 200 });
+    }
+  } else {
+    requireFiniteNumber(taste.delta, label + '.delta', { min: -200, max: 200 });
+  }
 }
 
 function validateModeBundle(scores, bundle, {
@@ -311,6 +335,15 @@ function validateScores(scores, options = {}) {
   if (Object.hasOwn(scores.constants, 'rankStat')) {
     requireFiniteNumber(scores.constants.rankStat, 'constants.rankStat', { min: 1 });
   }
+  if (Object.hasOwn(scores.constants, 'tasteCap')) {
+    requireFiniteNumber(scores.constants.tasteCap, 'constants.tasteCap', { min: Number.MIN_VALUE, max: 1 });
+  }
+  if (Object.hasOwn(scores.constants, 'tasteDislike')) {
+    requireFiniteNumber(scores.constants.tasteDislike, 'constants.tasteDislike', { min: 0, max: 1 });
+  }
+  if (Object.hasOwn(scores.constants, 'tasteMaxLikes') && ![1, 2].includes(scores.constants.tasteMaxLikes)) {
+    throw new Error('Invalid constants.tasteMaxLikes');
+  }
   if (!(scores.constants.gradeK > 0)) {
     throw new Error('Invalid constants.gradeK: expected a positive number');
   }
@@ -399,7 +432,12 @@ function validateScores(scores, options = {}) {
 
   requireArray(scores.pokemon, 'pokemon');
   const pokemonCount = scores.pokemon.length;
-  const hasTastes = scores.pokemon.some((pokemon) => Object.hasOwn(pokemon ?? {}, 'taste'));
+  const legacyFullTastes = scores.full != null && Object.hasOwn(scores.full, 'tastes');
+  const unifiedTastes = scores.full != null && !legacyFullTastes;
+  const hasTastes = unifiedTastes || scores.pokemon.some((pokemon) => Object.hasOwn(pokemon ?? {}, 'taste'));
+  const tasteModes = ['bosses', 'biomes', 'tower', 'league'].filter((mode) => (
+    mode === 'tower' || scores[mode]?.length > 0
+  ));
   if (pokemonCount === 0) warnings.push('Pokemon roster is empty');
   const pokemonIds = new Set();
   scores.pokemon.forEach((pokemon, index) => {
@@ -413,13 +451,7 @@ function validateScores(scores, options = {}) {
     }
     pokemonIds.add(pokemon.id);
     if (hasTastes) {
-      const tasteLabel = label + '.taste';
-      requireKeys(pokemon.taste, ['up', 'down', 'delta'], tasteLabel);
-      const { up, down, delta } = pokemon.taste;
-      if (up === down || !TASTE_STATS.includes(up) || !TASTE_STATS.includes(down)) {
-        throw new Error('Invalid ' + tasteLabel + ': expected two distinct flavor stats');
-      }
-      requireFiniteNumber(delta, tasteLabel + '.delta', { min: -200, max: 200 });
+      validateTaste(pokemon.taste, label + '.taste', tasteModes, unifiedTastes);
     }
     requireFiniteNumber(pokemon.dex, `${label}.dex`, { min: 0 });
     requireArray(pokemon.types, `${label}.types`);
@@ -465,8 +497,8 @@ function validateScores(scores, options = {}) {
   });
   if (scores.full != null) {
     if (!isPlainObject(scores.full)) throw new Error('full must be an object');
-    requireKeys(scores.full, ['bosses', 'biomes', 'tower', 'league', 'tastes'], 'full');
-    validateFullTastes(scores.full.tastes, pokemonCount);
+    requireKeys(scores.full, ['bosses', 'biomes', 'tower', 'league'], 'full');
+    if (legacyFullTastes) validateFullTastes(scores.full.tastes, pokemonCount, scores.constants);
     validateModeBundle(scores, scores.full, {
       pokemonCount,
       regionKeys,

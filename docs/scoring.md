@@ -12,8 +12,8 @@ PokeCatch Scorer 使用 **0–200** 相对评分。对每场对局，先在该�
 
 - 当 `x` 等于中位数时分数为 100，因此 `median = 100`；两倍中位数为 150，一半中位数为 50。
 - `x = 0` 或非正有限值记 0；`x = 无穷大`（例如稳定免疫或无法破防）记 200。
-- 每个 Boss、生态、训练家或竞技塔对手池都在完整候选名单上单独归一化，再按宝可梦汇总。搜索、属性、稀有度、Mega 形态、地区和 Overall 模式勾选都是筛选条件，筛选条件不会改变或重新计算任何评分，只影响哪些宝可梦显示，或 Overall 计入哪些模式；隐藏 Mega 形态同样不会重新计算评分。
-- 模式分汇总：Bosses / Underground / League 先按每个对手归一化，再对全部对局的进攻、防守分量分别求平均并取可用分量的平均；Tower 对归一化进攻、防守、速度三项取等权平均；Overall 对已勾选模式分做等权算术平均。默认勾选 Bosses、Underground、Tower；至少保留一个模式，未勾选或缺失分数的模式不按 0 分计入。
+- 每个 Boss、生态、训练家或竞技塔对手池都在完整候选名单上单独归一化。搜索、属性、稀有度和 Mega 开关决定显示哪些候选。Boss 战和联盟的地区筛选按该地区的已归一化对局分生成榜单，满配名次变化也以同一地区的基准榜为参照。
+- Bosses、Underground 和 League 分别对所选范围的各个对局分量求平均，再取可用分量的平均。Tower 对归一化进攻、防守、速度三项取等权平均。Overall 对已勾选且有数据的模式分做等权算术平均，默认勾选 Bosses、Underground、Tower，至少保留一个模式。
 
 ### 候选假设与公共数值
 
@@ -24,11 +24,10 @@ PokeCatch Scorer 使用 **0–200** 相对评分。对每场对局，先在该�
 - 伤害公式为 `((2L/5 + 2) * power * Atk/Def / 50 + 2) * STAB * 属性克制 * 命中率`；物理/特殊招式按分类取攻防，STAB 为 1.5。命中率使用客户端 `ACC_CURVE` 调整，状态招式使用自身命中率；多段招式的威力按客户端倍率折算期望总威力；被禁用、被覆盖和签名招式的加成以当前客户端配置为准。速度比较中，胜出记 1、同速记 0.5、落后记 0。
 - 跨对手的回合数与承伤采用加权几何平均，让 ×2 与 ×0.5 的克制关系对称抵消。免疫或无法破防按游戏 200 回合上限处理；对手完全打不动候选时，单次承伤按最小值 1 处理。
 
-### 满配榜（R5 + 口味拉满）
+### 满配榜（R5 + 单味拉满）
 
-- 筛选条下方的开关在基准榜和满配榜之间切换；两套榜单都离线预计算，切换只改变卡片排序与显示分数，不在浏览器中重新计算。
-- 满配榜候选统一为 Lv.100、R5。客户端 `TASTES` 最多支持 `RAISED=2` 个喜欢口味，每个拉满为 `+CAP`，并有一个讨厌口味 `−DIS0`（当前 `CAP=0.2`、`DIS0=0.2`）。每只宝可梦在 30 种「2 个喜欢口味 +20% / 1 个讨厌口味 −20%」组合中，按基准条件下默认总览（Boss 战、地下、竞技塔）的模拟得分选出最优组，再叠加 R5 对每个对手重新归一化。
-- 满配榜沿用基准的条件：对手池、对手数值和模式规则不变（Boss 当前数值、Tower 默认第 140 层、Underground 生态池；League 对手为 R5）。Overall 仍是已勾选模式满配分数的等权平均。卡片顶部的小标识和数字显示当前筛选列表内相对基准榜的名次变化。
+- 两套榜单都在离线计算。基准榜采用中性口味。满配榜按 Lv.100、R5 和每个形态的固定推荐计分，使用 1 个拉满的喜欢口味（当前 +20%）和 1 个讨厌口味（当前 −20%）。
+- 满配分按完整满配候选名单归一化。页面按当前玩法和对局范围排序，Overall 按勾选玩法等权汇总。卡片顶部显示当前筛选列表内相对基准榜的名次变化。
 
 ### Overall（总览）
 
@@ -36,9 +35,9 @@ Overall 对当前勾选的模式分数做等权算术平均，不对已归一化
 
 ### 详情能力与推荐口味
 
-- 能力横条默认显示 Lv.100、R0、中性口味。R5 与推荐口味可分别预览。同一形态共用一套刻度，启用的倍率依次应用，最后向下取整。口味对两项不同能力分别应用 ×1.20 和 ×0.80，HP 只随排名变化。
-- 推荐在相同对手池和原榜单中位数下比较 20 种口味组合，选择默认总览（Boss 战、地下、竞技塔）模拟得分最高的一组。预估净收益是两项同时生效后与中性口味的分差。榜单根据上文的候选假设计分。
-- 满配榜详情切换到满配口味：2 个喜欢口味各 +20%、1 个讨厌口味 −20%，并按 R5 口径显示能力与对局拆解；能力预览默认同时启用 R5 与满配口味。
+- 在基准榜，能力横条默认显示 Lv.100、R0、中性口味。R5 与推荐口味可以分别预览。同一形态共用一套刻度，启用的倍率依次应用，最后向下取整。HP 只随排名变化。
+- 每个形态比较 20 种单味组合。Boss 战、地下、竞技塔和联盟各自固定对手池和完整 R5 中性阵容的评分中位数，计算各玩法的预计分差。先选各可用玩法均至少持平、平均收益最高的组合。若每组都有扣分项，先选最差一项扣分最少的，再比平均收益。
+- 所有榜单和玩法共用同一份口味推荐。详情展示喜欢和讨厌口味的能力倍率，以及相对 R5 中性口味的逐玩法预计分差。满配榜的能力预览默认应用 R5 和推荐口味。
 
 ### Bosses（Boss 战）
 
@@ -75,7 +74,7 @@ Overall 对当前勾选的模式分数做等权算术平均，不对已归一化
 ### 限制
 
 - 不读取存档或盒子，不提供按盒子评分、账号、登录、云同步或扩展联动。
-- 这是期望值模型：以当前客户端常量、平均命中/伤害浮动估算表现。基准榜不模拟性格、口味、好友加成、玩家操作或逐场随机波动；满配榜按上述 R5 与 2 喜欢 + 1 讨厌口味规则计算，仍不模拟性格、好友加成、玩家操作或逐场随机波动，不保证实战结果。
+- 这是期望值模型。以当前客户端常量、平均命中和伤害浮动估算表现。基准榜使用中性口味，满配榜使用 R5 和固定单味。性格、好友加成、玩家操作和逐场随机波动均在模型范围之外。
 - 游戏更新可能改变属性、招式、Boss、生态、竞技塔或联盟数据，从而改变分数和排名；不同构建日期的分数不保证可比，请先对齐页头的构建日期、客户端版本与客户端 SHA。
 - 覆盖范围取决于当前客户端：某个地区在某模式没有数据时不会出现在该模式；界面与游戏内名称支持简体中文、繁体中文与英文，并按当前语言按需加载。本项目仅参考公开站点的功能与评分口径，不复用其源码或生成数据。
 
@@ -91,8 +90,8 @@ PokeCatch Scorer uses a relative **0–200** scale. For each matchup, the median
 
 - When `x` equals the median, the grade is 100, so `median = 100`; twice the median maps to 150 and half the median maps to 50.
 - `x = 0` or any non-positive finite value maps to 0; `x = infinity` (for example, stable immunity or an unbreakable matchup) maps to 200.
-- Every boss, biome, trainer, or Tower opponent pool is normalized separately over the full candidate roster, then aggregated per Pokémon. Search, type, rarity, Mega forms, region, and Overall mode toggles are filters: they never change or recalculate any grade; they only narrow which Pokémon are shown or which modes Overall includes. Hiding Mega forms likewise does not recalculate scores.
-- Mode aggregation: Bosses / Underground / League normalize each matchup, average each offense and defense component across all matchups, then average the available components; Tower averages normalized offense, defense, and speed equally; Overall is the equal-weight arithmetic mean of the selected mode scores. Bosses, Underground, and Tower are selected by default; at least one mode remains selected, and unselected or missing modes are never counted as zero.
+- Every boss, biome, trainer, or Tower opponent pool is normalized separately over the full candidate roster. Search, type, rarity, and Mega toggles select which Pokémon appear. Bosses and League rankings aggregate the normalized matchup grades for the selected region. Max-build rank changes use the baseline ranking for that same region.
+- Bosses, Underground, and League average each available component over matchups in scope, then average those components. Tower averages normalized offense, defense, and speed equally. Overall averages the available scores for selected modes equally. Bosses, Underground, and Tower are selected by default, and at least one mode remains selected.
 
 ### Candidate assumptions and shared values
 
@@ -103,11 +102,10 @@ PokeCatch Scorer uses a relative **0–200** scale. For each matchup, the median
 - Damage uses `((2L/5 + 2) * power * Atk/Def / 50 + 2) * STAB * type effectiveness * accuracy`; physical and special moves use their matching attack and defense stats, and STAB is 1.5. Accuracy is adjusted with the client's `ACC_CURVE`, status moves use their own accuracy, multi-hit power is converted to expected total power with client multipliers, and blacklist, power-override, and signature-move bonuses follow current client configuration. Speed comparisons score 1 for a win, 0.5 for a tie, and 0 for a loss.
 - Rounds and incoming damage across opponents use weighted geometric means so ×2 and ×0.5 matchups cancel symmetrically. Immunity or an unbreakable matchup uses the game's 200-round cap; when an opponent cannot damage the candidate at all, the single-hit incoming floor is 1.
 
-### Max-build board (R5 + max tastes)
+### Max-build board (R5 + one maxed flavor)
 
-- The switch below the filter bar toggles between the baseline board and the max-build board. Both boards are precomputed offline; the switch only changes card order and displayed scores and never recalculates in the browser.
-- Max-build candidates are evaluated at Lv.100, R5. Client `TASTES` allows up to `RAISED=2` liked flavors at `+CAP` each and one disliked flavor at `−DIS0` (currently `CAP=0.2`, `DIS0=0.2`). Each Pokémon chooses the best of 30 combinations with two liked flavors (+20% each) and one disliked flavor (−20%) using the baseline default Overall (Bosses, Underground, and Tower) score, then that taste and R5 are re-normalized against the same opponents.
-- Opponents, opponent values, and mode rules stay unchanged from the baseline (current Boss values, Tower floor 140, Underground biome pools, and League opponents at rank 5). Overall is still the equal-weight mean of the selected max-build mode scores. The small badge and number at the top of each card show its rank change versus the baseline within the current filtered list.
+- Both boards are computed offline. The baseline board uses neutral tastes. The max-build board uses Lv.100, R5, and each form's fixed recommendation of one maxed liked flavor (currently +20%) and one disliked flavor (currently −20%).
+- Max-build grades use medians from the full max-build roster. Mode pages rank candidates for the selected mode and opponent scope. Overall averages the selected modes equally. The badge at the top of each card shows its rank change versus baseline within the current filtered list.
 
 ### Overall
 
@@ -115,9 +113,9 @@ Overall is the equal-weight arithmetic mean of the currently selected mode score
 
 ### Detail stats and recommended tastes
 
-- The stat bars default to Lv.100, R0, and neutral tastes. R5 and the recommended tastes can be previewed independently. Each form uses one scale across all four states. The preview applies the selected multipliers before rounding down. Taste applies ×1.20 and ×0.80 to two different stats, and HP scales with rank alone.
-- The recommendation compares 20 taste pairs using the original opponent pools and ranking medians. It shows the highest simulated score under the default Overall modes (Bosses, Underground, and Tower). The estimated net change compares the combined effect of both tastes with neutral tastes. The rankings use the candidate assumptions above.
-- In the max-build view, the detail dialog switches to the max tastes: two liked flavors at +20% each and one disliked flavor at −20%, with stats and matchup breakdowns shown at R5. The stat preview also starts with R5 and max tastes enabled.
+- The baseline stat bars default to Lv.100, R0, and neutral tastes. The preview can apply R5 and the recommended tastes independently. Each form uses one scale across all four states. The preview applies the selected multipliers before rounding down. HP scales with rank alone.
+- Each form compares 20 single-boost taste pairs. Bosses, Underground, Tower, and League use fixed opponent pools and medians from the full neutral-taste R5 roster. Among pairs that at least hold the score in every available mode, the recommendation picks the highest mean gain. If every pair has a loss, it picks the smallest loss in the worst mode, then the highest mean gain.
+- Both boards and all modes share the same recommendation. Details show the liked and disliked stat changes and the estimated score change in each mode versus neutral tastes at R5. The max-build stat preview applies R5 and the recommended tastes by default.
 
 ### Bosses
 
@@ -154,6 +152,6 @@ Overall is the equal-weight arithmetic mean of the currently selected mode score
 ### Limitations
 
 - It does not read saves or boxes and offers no box-based advice, account, login, cloud sync, or extension integration.
-- This is an expected-value model: current client constants and average accuracy/damage rolls estimate performance. The baseline board does not model natures, tastes, friendship bonuses, player skill, or every battle-level random outcome; the max-build board applies the R5 and two-liked / one-disliked max-taste rules above but still does not model natures, friendship bonuses, player skill, or every battle-level random outcome, and it does not guarantee in-game results.
+- This expected-value model estimates performance from current client constants and average accuracy and damage rolls. The baseline board uses neutral tastes, and the max-build board applies R5 and the fixed taste pair. Natures, friendship bonuses, player skill, and individual battle rolls are outside the model.
 - Game updates can change types, moves, bosses, biomes, Tower floors, or League data, which changes grades and rankings. Scores from different build dates are not guaranteed comparable; match the build date, client version, and client SHA shown in the header first.
 - Coverage depends on the current client: a region without data for a mode is omitted from that mode. The UI and in-game names support Simplified Chinese, Traditional Chinese, and English, loaded on demand for the active language. This project references the public site only for feature parity and scoring conventions and does not reuse its source code or generated data.

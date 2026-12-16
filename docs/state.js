@@ -300,9 +300,18 @@
     return count > 0 ? sum / count : undefined;
   }
 
-  function detailStatPreview(stats, taste, rankStat = 1.15, { r5 = false, useTaste = false } = {}) {
+  function tasteBoosts(taste, cap = 0.2) {
+    if (taste?.boosts) return taste.boosts;
+    const likes = Array.isArray(taste?.ups) ? taste.ups : (taste?.up ? [taste.up] : []);
+    return Object.fromEntries(likes.map((stat) => [stat, cap]));
+  }
+
+  function detailStatPreview(stats, taste, rankStat = 1.15, {
+    r5 = false, useTaste = false, tasteCap = 0.2, tasteDislike = 0.2,
+  } = {}) {
     const fullRankScale = rankStat ** 5;
     const rankScale = r5 ? fullRankScale : 1;
+    const boosts = tasteBoosts(taste, tasteCap);
     const values = {};
     let max = 1;
     for (const key of STAT_KEYS) {
@@ -311,14 +320,11 @@
         values[key] = null;
         continue;
       }
-      const tasteUps = Array.isArray(taste?.ups)
-        ? taste.ups
-        : (taste?.up ? [taste.up] : []);
-      const canBoost = key !== 'hp' && tasteUps.includes(key);
-      const canLower = key !== 'hp' && taste?.down === key;
-      const tasteScale = useTaste ? (canBoost ? 1.2 : canLower ? 0.8 : 1) : 1;
+      const boost = key === 'hp' ? 0 : (boosts[key] ?? 0);
+      const penalty = key !== 'hp' && taste?.down === key ? tasteDislike : 0;
+      const tasteScale = useTaste ? 1 + boost - penalty : 1;
       values[key] = Math.floor(base * rankScale * tasteScale);
-      max = Math.max(max, Math.floor(base * Math.max(1, fullRankScale) * (canBoost ? 1.2 : 1)));
+      max = Math.max(max, Math.floor(base * Math.max(1, fullRankScale) * (1 + boost)));
     }
     return { values, max };
   }
@@ -337,6 +343,7 @@
     scoreFromGrades,
     modeScore,
     overallScore,
+    tasteBoosts,
     detailStatPreview,
   };
 });
