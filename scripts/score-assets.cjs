@@ -2,7 +2,7 @@ const { createHash, randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { MODES, meanGrades } = require('../docs/state.js');
+const { MODES, meanGrades, totalCostRatio } = require('../docs/state.js');
 const { LOCALE_CODES } = require('../docs/i18n.js');
 const { validateLocaleNames } = require('./validate.cjs');
 
@@ -41,7 +41,9 @@ function splitModeAssets(core, source, mode, idPrefix, files, assets) {
   core.aggregates[mode] = meanGrades(headers);
   const matrices = headers.map(({ o, d, s, ...header }, index) => {
     headers[index] = header;
-    return { o, ...(d && { d }), ...(s && { s }) };
+    const entity = entities[index];
+    const costs = mode === 'league' ? entity.x.map((_, candidate) => totalCostRatio(entity, candidate)) : null;
+    return { o, ...(d && { d }), ...(s && { s }), ...(costs && { costs }) };
   });
   assets[key] = addAsset(files, 'scores', SCORE_REGISTRY, key, matrices);
 }
@@ -62,9 +64,15 @@ function localeAssetText(locale) {
 
 function createScoreAssets(scores, locales) {
   const { moves, full: fullSource, ...metadata } = scores;
-  const core = { ...metadata, matchups: {}, aggregates: {}, assets: {} };
+  const details = [];
+  const pokemon = scores.pokemon.map(({ stats, mv, ...summary }) => {
+    details.push({ stats, mv });
+    return summary;
+  });
+  const core = { ...metadata, pokemon, matchups: {}, aggregates: {}, assets: {} };
   const files = new Map();
   core.assets.moves = addAsset(files, 'scores', SCORE_REGISTRY, 'moves', moves);
+  core.assets['pokemon-details'] = addAsset(files, 'scores', SCORE_REGISTRY, 'pokemon-details', details);
   for (const mode of MODES) {
     splitModeAssets(core, scores, mode, '', files, core.assets);
   }
@@ -147,7 +155,10 @@ function readScoreBundle(outputPath) {
         if (!Array.isArray(matrices) || matrices.length !== view[mode]?.length) {
           throw new Error('Invalid score matrix for ' + prefix + mode);
         }
-        view[mode].forEach((entity, index) => Object.assign(entity, matrices[index]));
+        view[mode].forEach((entity, index) => {
+          const { costs, ...grades } = matrices[index];
+          Object.assign(entity, grades);
+        });
         if (JSON.stringify(view.aggregates?.[mode]) !== JSON.stringify(meanGrades(view[mode]))) {
           throw new Error('Invalid aggregate scores for ' + prefix + mode);
         }
@@ -155,6 +166,13 @@ function readScoreBundle(outputPath) {
       delete view.aggregates;
     };
     scores.moves = load('moves');
+    if (Object.hasOwn(scores.assets, 'pokemon-details')) {
+      const details = load('pokemon-details');
+      if (!Array.isArray(details) || details.length !== scores.pokemon.length) {
+        throw new Error('Invalid Pokémon details in ' + outputPath);
+      }
+      scores.pokemon.forEach((pokemon, index) => Object.assign(pokemon, details[index]));
+    }
     restoreMatrices(scores, '');
     if (Object.hasOwn(scores.assets, 'full')) {
       scores.full = load('full');

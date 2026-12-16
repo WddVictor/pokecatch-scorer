@@ -306,6 +306,21 @@
     return Object.fromEntries(likes.map((stat) => [stat, cap]));
   }
 
+  function totalCostRatio(entity, index) {
+    if (Array.isArray(entity?.costs)) return entity.costs[index] ?? null;
+    const row = entity?.x?.[index];
+    const costs = Array.isArray(row) && Array.isArray(row[1]) ? row[1] : [];
+    let sum = 0;
+    let count = 0;
+    for (const cost of costs) {
+      if (cost != null && Number.isFinite(Number(cost))) {
+        sum += Number(cost);
+        count += 1;
+      }
+    }
+    return count > 0 ? sum : null;
+  }
+
   function detailStatPreview(stats, taste, rankStat = 1.15, {
     r5 = false, useTaste = false, tasteCap = 0.2, tasteDislike = 0.2,
   } = {}) {
@@ -343,6 +358,7 @@
     scoreFromGrades,
     modeScore,
     overallScore,
+    totalCostRatio,
     tasteBoosts,
     detailStatPreview,
   };

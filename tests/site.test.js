@@ -686,14 +686,15 @@ test('background prefetch waits for paint, prioritizes score packs, and skips ac
   const matrix = '2'.repeat(24);
   const baselineMatchup = '3'.repeat(24);
   const fullMatchup = '4'.repeat(24);
+  const otherMatrix = '5'.repeat(24);
   const scores = {
-    assets: { bosses: matrix, full },
+    assets: { bosses: matrix, biomes: otherMatrix, full, moves: '6'.repeat(24), 'pokemon-details': '7'.repeat(24) },
     matchups: { tower: baselineMatchup },
     fullMatchups: { tower: fullMatchup },
   };
   let bossStatus = 'idle';
   const scoreStatus = (key) => key === 'bosses' ? bossStatus : 'idle';
-  prefetchScoreAssets(doc, win, scores, scoreStatus, () => 'idle');
+  prefetchScoreAssets(doc, win, scores, scoreStatus);
   assert.equal(links.length, 0);
   frames.shift()();
   assert.equal(links.length, 0);
@@ -704,13 +705,10 @@ test('background prefetch waits for paint, prioritizes score packs, and skips ac
   bossStatus = 'loading';
   links[0].onload();
   idle.shift()();
-  assert.equal(links[1].href, 'matchups/tower-' + baselineMatchup + '.js');
+  assert.equal(links[1].href, 'scores/biomes-' + otherMatrix + '.js');
   links[1].onerror();
-  idle.shift()();
-  assert.equal(links[2].href, 'matchups/full-tower-' + fullMatchup + '.js');
-  links[2].onload();
   assert.equal(idle.length, 0);
-  assert.equal(links.length, 3);
+  assert.equal(links.length, 2);
 });
 
 test('background prefetch respects data saving, slow links, and local files', () => {
@@ -851,11 +849,12 @@ function localSite(hash, language = 'en') {
   const { init } = require('../docs/app.js');
   const scripts = [];
   const events = new Map();
+  const detailSections = new Map(['stats', 'moves'].map((name) => ['[data-detail-' + name + ']', {}]));
   const containers = {
     top: { setAttribute() {} },
     boards: { setAttribute() {} },
     app: { addEventListener: (name, callback) => events.set('app:' + name, callback) },
-    'dialog-body': { addEventListener() {}, querySelector: () => null },
+    'dialog-body': { addEventListener() {}, querySelector: (selector) => detailSections.get(selector) || null },
   };
   const base = pathToFileURL(path.join(docsDir, 'index.html'));
   const doc = {
@@ -889,6 +888,7 @@ function localSite(hash, language = 'en') {
   return {
     scripts,
     containers,
+    detailSections,
     win,
     init: () => init({ window: win, document: doc }),
     complete,
@@ -987,6 +987,40 @@ test('regional Bosses and League boards compare ranks within the selected region
     const badge = delta > 0 ? '▲' + delta : '—';
     assert.ok(html.includes('aria-hidden="true">' + badge + '</span>'));
   }
+});
+
+test('League keeps its HP-cost summary without fetching matchup details until a card opens', async () => {
+  const site = localSite('#tab=league');
+  const starting = site.init();
+  site.complete(/^locales\/en\.ui\.js$/);
+  site.complete(/^locales\/en\.names\.js$/);
+  await starting;
+  assert.match(site.containers.top.innerHTML, /class="rank-card/);
+  assert.ok(site.scripts.every(({ src }) => !src.startsWith('matchups/')));
+  site.complete(/^scores\/league-/);
+  assert.match(site.containers.top.innerHTML, /class="metric-chip"[^>]*>[^<]+%/);
+  const index = Number(readAttr(extractTags(site.containers.top.innerHTML, 'button')[0], 'data-pokemon-index'));
+  assert.ok(Number.isInteger(index));
+  site.openDetail(index);
+  assert.equal(site.scripts.filter(({ src }) => src.startsWith('matchups/league-')).length, 1);
+});
+
+test('a ranking card renders before its stats and learnset load on opening the dialog', async () => {
+  const site = localSite('#q=445');
+  const starting = site.init();
+  site.complete(/^locales\/en\.ui\.js$/);
+  site.complete(/^locales\/en\.names\.js$/);
+  await starting;
+  assert.match(site.containers.top.innerHTML, /class="rank-card/);
+  assert.ok(site.scripts.every(({ src }) => !/^scores\/(pokemon-details|moves)-/.test(src)));
+  const index = site.win.SCORES.pokemon.findIndex((pokemon) => pokemon.id === 445);
+  const detail = site.openDetail(index);
+  assert.match(detail, /Loading score data/);
+  assert.doesNotMatch(detail, /class="stat-list"/);
+  site.complete(/^scores\/moves-/);
+  site.complete(/^scores\/pokemon-details-/);
+  assert.match(site.detailSections.get('[data-detail-stats]').innerHTML, /class="stat-list"/);
+  assert.match(site.detailSections.get('[data-detail-moves]').innerHTML, /class="moves-table"/);
 });
 
 test('docs/app.js uses local data, escaping, sprite fallbacks, hash state, and no network fetch', () => {

@@ -6,13 +6,13 @@
 
 PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯静态的 PokeCatch 评分站，独立于浏览器扩展。它使用 0–200 相对评分展示五个页签：Overall（总览）、Bosses（Boss 战）、Underground（地下）、Tower（竞技塔）和 League（联盟）。每个页签都提供宝可梦排名与公式拆解，并支持当前语言名称/图鉴编号搜索、18 种属性、4 个稀有度、Mega 形态开关（默认开启）、基准 / 满配（R5 + 单味拉满）榜单切换开关、地区筛选（Bosses/League）、Overall 模式勾选、可分享的 URL hash、深/浅主题和详情弹窗。
 
-站点主体是纯静态的：首屏加载 `docs/scores.js` 中的基准汇总分和图鉴，同时请求当前语言的界面词典与名称。满配汇总分、玩法分栏和招式表按需从 `docs/scores/` 加载，对局明细按需从 `docs/matchups/` 加载。站点不需要构建步骤或运行时依赖，由 GitHub Pages 从 `main` 分支的 `/docs` 目录发布。它不读取存档、不登录、不接账号、不依赖后端或游戏 API，也不提供盒子联动或云同步；对局分在离线预计算，页面按当前玩法和地区汇总。可选接入的 GoatCounter 仅用于统计访问量，详见下方“访问统计”。
+站点主体是纯静态的：首屏加载 `docs/scores.js` 中的基准汇总分和榜单数据，同时请求当前语言的界面词典与名称。满配汇总分和玩法分栏从 `docs/scores/` 加载；种族值、可用招式和对局明细在打开详情时按需加载。站点不需要构建步骤或运行时依赖，由 GitHub Pages 从 `main` 分支的 `/docs` 目录发布。它不读取存档、不登录、不接账号、不依赖后端或游戏 API，也不提供盒子联动或云同步；对局分在离线预计算，页面按当前玩法和地区汇总。可选接入的 GoatCounter 仅用于统计访问量，详见下方“访问统计”。
 
 ### 评分与构建元数据
 
 排名卡片在总分下方显示固定推荐的喜欢口味（▲）和讨厌口味（▼），括号标注受影响的能力。基准榜按中性口味计分，满配榜应用推荐单味。详情显示这组口味在四种玩法各自的预计分差。
 
-首屏绘制后，支持预取的浏览器会在空闲时逐个缓存剩余的评分分包和对局明细，优先缓存满配榜和玩法分栏。开启流量节省或使用 2G 连接时继续按需加载。
+首屏绘制后，支持预取的浏览器会在空闲时逐个缓存满配汇总分和各玩法评分包，不预取详情。开启流量节省或使用 2G 连接时继续按需加载。
 
 - 所有分数都由当前公开游戏客户端离线计算。脚本从 `https://pokecatch-online.pages.dev/boot.js` 解析当前入口，下载公开客户端 bundle 与 `en`、`zh-Hans`、`zh-Hant` 三个语言包，只解析声明式字面量，不执行游戏客户端代码。
 - 原始客户端与语言包只缓存在被 `.gitignore` 忽略的 `dev/local/`，仓库提交生成的 `docs/scores.js`、`docs/scores/`、`docs/matchups/` 和 `docs/locales/*.names.js`；各语言的界面词典位于 `docs/locales/*.ui.js`。完整评分口径见 [docs/scoring.md](docs/scoring.md)。
@@ -102,13 +102,13 @@ dev/local/                  # gitignored 原始输入，永不提交
 
 PokeCatch Scorer is a public, trilingual (Simplified Chinese, Traditional Chinese, and English), pure-static PokeCatch scoring site, independent of the browser extension. It ranks Pokémon across five tabs — Overall, Bosses, Underground, Tower, and League — with score formula breakdowns on every tab. It supports current-language name and Pokédex number search, 18 types, 4 rarities, an on-by-default Mega form toggle, a baseline / max-build (R5 + one maxed flavor) board switch, region filters (Bosses/League), Overall mode toggles, shareable URL hashes, dark/light themes, and a detail dialog.
 
-The static site loads baseline mode averages and Pokédex data from `docs/scores.js` in parallel with the active language's UI dictionary and names. Max-build averages, per-opponent grades, and move data load on demand from `docs/scores/`. Matchup details load separately from `docs/matchups/`. GitHub Pages serves `/docs` from `main` with no build step or runtime dependencies. It does not read saves, sign in, connect an account, use a backend or game API, or provide box integration or cloud sync; matchup grades are precomputed and the page aggregates them for the selected mode and region. Optional GoatCounter analytics only records page views; see Analytics below.
+The static site loads baseline mode averages and ranking data from `docs/scores.js` in parallel with the active language's UI dictionary and names. Max-build averages and per-opponent grades load from `docs/scores/`. Base stats, available moves, and matchup details load on demand when a detail dialog opens. GitHub Pages serves `/docs` from `main` with no build step or runtime dependencies. It does not read saves, sign in, connect an account, use a backend or game API, or provide box integration or cloud sync; matchup grades are precomputed and the page aggregates them for the selected mode and region. Optional GoatCounter analytics only records page views; see Analytics below.
 
 ### Scoring and build metadata
 
 Ranking cards show one recommended liked flavor (▲) and one disliked flavor (▼) below the total score, with the affected stat in parentheses. The baseline board uses neutral tastes, and the max-build board applies the recommendation. Details show its estimated score change in each of the four modes.
 
-After the first rankings paint, browsers that support prefetch cache the remaining score and matchup files one at a time, starting with the max-build summary and per-opponent grades. Data Saver and 2G connections keep on-demand loading.
+After the first rankings paint, browsers that support prefetch cache the max-build summary and per-opponent grades one at a time. They do not prefetch detail files. Data Saver and 2G connections keep on-demand loading.
 
 - All scores are computed offline from the current public game client. The scripts read the current entry point from `https://pokecatch-online.pages.dev/boot.js`, download the public client bundle and the `en`, `zh-Hans`, and `zh-Hant` language packs, and parse declarative literals only without executing game client code.
 - Raw client and language-pack inputs stay cached in the gitignored `dev/local/` directory. The repository tracks generated data in `docs/scores.js`, `docs/scores/`, `docs/matchups/`, and `docs/locales/*.names.js`. Hand-authored UI dictionaries live in `docs/locales/*.ui.js`. See [docs/scoring.md](docs/scoring.md) for the complete scoring guide.

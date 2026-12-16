@@ -1522,7 +1522,8 @@ test('the split score bundle reconstructs all matchup data and keeps prior versi
   const full = exportScores(gameData, makeSyntheticScored(), META).SCORES;
   const assets = createScoreAssets(full, makeLocaleAssets(full));
   const core = loadScores(assets.jsText).scores;
-  assert.deepEqual(core.pokemon, full.pokemon);
+  assert.deepEqual(core.pokemon, full.pokemon.map(({ stats, mv, ...summary }) => summary));
+  assert.ok(assets.files.has('scores/pokemon-details-' + core.assets['pokemon-details'] + '.js'));
   assert.ok(!Object.hasOwn(core.bosses[0], 'x') && !Object.hasOwn(core.tower, 'x'));
   writeScoreAssets(out, assets);
   assert.deepEqual(readScoreBundle(out).scores, full);

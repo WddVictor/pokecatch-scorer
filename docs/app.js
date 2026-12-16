@@ -181,21 +181,6 @@
     return rows;
   }
 
-  function totalCostRatio(entity, index) {
-    const row = entity && Array.isArray(entity.x) ? entity.x[index] : null;
-    const costs = Array.isArray(row) && Array.isArray(row[1]) ? row[1] : [];
-    let sum = 0;
-    let count = 0;
-    for (const cost of costs) {
-      const number = Number(cost);
-      if (cost != null && Number.isFinite(number)) {
-        sum += number;
-        count += 1;
-      }
-    }
-    return count > 0 ? sum : null;
-  }
-
   function typeEffectiveness(chart, attackType, defendTypes) {
     if (!chart || !Array.isArray(defendTypes)) return 1;
     const row = chart[attackType];
@@ -496,7 +481,7 @@
     return { status, load, get: (key) => values.get(key) };
   }
 
-  function prefetchScoreAssets(doc, win, scores, scoreStatus, matchupStatus) {
+  function prefetchScoreAssets(doc, win, scores, scoreStatus) {
     const connection = win.navigator?.connection;
     if (!scores.assets || !['http:', 'https:'].includes(win.location?.protocol)
       || connection?.saveData || ['slow-2g', '2g'].includes(connection?.effectiveType)
@@ -505,18 +490,12 @@
 
     const queue = [];
 
-    function enqueue(directory, key, revision, status) {
-      if (typeof revision !== 'string' || !ASSET_REVISION.test(revision)) return;
-      queue.push({ url: directory + '/' + key + '-' + revision + '.js', status });
-    }
-
-    const scoreKeys = ['full', ...MATRIX_MODES, ...MATRIX_MODES.map((mode) => 'full-' + mode), 'moves'];
+    const scoreKeys = ['full', ...MATRIX_MODES, ...MATRIX_MODES.map((mode) => 'full-' + mode)];
     for (const key of scoreKeys) {
-      enqueue('scores', key, scores.assets[key], () => scoreStatus(key));
-    }
-    for (const mode of ['tower', 'biomes', 'league', 'bosses']) {
-      enqueue('matchups', mode, scores.matchups?.[mode], () => matchupStatus(mode, false));
-      enqueue('matchups', 'full-' + mode, scores.fullMatchups?.[mode], () => matchupStatus(mode, true));
+      const revision = scores.assets[key];
+      if (typeof revision === 'string' && ASSET_REVISION.test(revision)) {
+        queue.push({ url: 'scores/' + key + '-' + revision + '.js', status: () => scoreStatus(key) });
+      }
     }
 
     function scheduleNext() {
@@ -829,6 +808,10 @@
             && Array.isArray(value.aggregates?.[mode]?.o));
       }
       if (key === 'moves') return Array.isArray(value) && value.length === names?.moves?.length;
+      if (key === 'pokemon-details') return Array.isArray(value) && value.length === scores.pokemon.length
+        && value.every((row) => STAT_KEYS.every((stat) => Number.isFinite(row?.stats?.[stat]))
+          && Array.isArray(row.mv) && row.mv.every((index) => Number.isInteger(index)
+            && index >= 0 && index < names?.moves?.length));
       const mode = key.replace(/^full-/, '');
       if (!MATRIX_MODES.includes(mode) || !Array.isArray(value) || value.length !== scores[mode].length) {
         return false;
@@ -836,7 +819,9 @@
       const fields = mode === 'league' ? ['o'] : ['o', 'd'];
       return value.every((row) => fields.every((field) => (
         Array.isArray(row?.[field]) && row[field].length === scores.pokemon.length
-      )));
+      )) && (row.costs == null || (mode === 'league' && Array.isArray(row.costs)
+        && row.costs.length === scores.pokemon.length
+        && row.costs.every((cost) => cost === null || Number.isFinite(cost)))));
     }
 
     function applyMatrix(key) {
@@ -866,17 +851,20 @@
         } else if (key === 'moves') {
           scores.moves = asset;
           asset.forEach((entry, index) => moveIndexByRef.set(entry, index));
+        } else if (key === 'pokemon-details') {
+          scores.pokemon.forEach((pokemon, index) => Object.assign(pokemon, asset[index]));
         } else {
           applyMatrix(key);
         }
       }
       if (!initialRenderReady) return;
       if ((key === 'full' && state.full) || regionalScoreKeys().includes(key)) render();
+      else if (state.tab === 'league' && key === matrixKey('league') && (!state.full || fullView)) renderResults();
       else if (key === matrixKey(state.tab) && els.boards && (!state.full || fullView)) {
         els.boards.innerHTML = renderBoards(filterCandidates(scores, State, state, searchNamesForPokemon));
       }
       if (!dialogState) return;
-      for (const section of ['moves', 'formula', 'matchups']) {
+      for (const section of ['stats', 'moves', 'formula', 'matchups']) {
         if (detailScoreKeys(section).includes(key)) refreshDetailSection(section);
       }
     }
@@ -1059,7 +1047,7 @@
       let count = 0;
       for (const trainer of activeScores.league || []) {
         if (state.region && trainer.region !== state.region) continue;
-        const total = totalCostRatio(trainer, index);
+        const total = State.totalCostRatio(trainer, index);
         if (total != null) {
           sum += total;
           count += 1;
@@ -1586,10 +1574,6 @@
           ranked,
         )
         : null;
-      const showLeagueCosts = state.tab === 'league'
-        && ranked.length > 0
-        && (activeScores.league || []).length > 0;
-      if (showLeagueCosts) activeMatchupLoader().load('league');
       const total = (scores.pokemon || []).length;
       const summary = ranked.length === total
         ? t('results.population', { count: total })
@@ -1616,8 +1600,7 @@
       }
       setText(els.filterSummary, summary);
       if (els.top) {
-        els.top.innerHTML = (showLeagueCosts ? matchupStatusHtml('league') : '')
-          + renderTop(ranked, candidates.length, baselineRanks);
+        els.top.innerHTML = renderTop(ranked, candidates.length, baselineRanks);
       }
       if (els.boards) els.boards.innerHTML = renderBoards(candidates);
       const statusText = `${t(`tabs.${state.tab}`)} · ${summary}`;
@@ -1626,9 +1609,7 @@
       }
       if (els.top && !prefetchScheduled) {
         prefetchScheduled = true;
-        prefetchScoreAssets(doc, win, scores, scoreLoader.status, (mode, full) => (
-          full ? fullMatchupLoader?.status(mode) ?? 'idle' : baselineMatchupLoader.status(mode)
-        ));
+        prefetchScoreAssets(doc, win, scores, scoreLoader.status);
       }
     }
 
@@ -2004,7 +1985,7 @@
         const rowsHtml = shownRows.length
           ? shownRows.map((row, offset) => {
             const pokemon = scores.pokemon[row.index];
-            const cost = totalCostRatio(trainer, row.index);
+            const cost = State.totalCostRatio(trainer, row.index);
             const title = t('matchup.leagueRow', {
               name: pokemonName(pokemon),
               score: formatScore(row.score),
@@ -2348,7 +2329,7 @@
       const tuple = Array.isArray(trainer.x) && Array.isArray(trainer.x[index]) ? trainer.x[index] : [];
       const actions = tuple[0];
       const costs = Array.isArray(tuple[1]) ? tuple[1] : [];
-      const totalCost = totalCostRatio(trainer, index);
+      const totalCost = State.totalCostRatio(trainer, index);
       const thisScore = State.scoreFromGrades(trainer, index);
       const meanScore = modeGrades.league.o && modeGrades.league.o[index];
       const rows = [
@@ -2541,7 +2522,7 @@
         index,
         (trainer) => localizedTrainerName(trainer),
         (trainer) => {
-          const cost = totalCostRatio(trainer, index);
+          const cost = State.totalCostRatio(trainer, index);
           return `${t('score.hpCost')} ${cost == null ? '—' : formatCostPercent(cost)}`;
         },
       );
@@ -2797,7 +2778,8 @@
     }
 
     function detailScoreKeys(section) {
-      if (section === 'moves') return ['moves'];
+      if (section === 'stats') return ['pokemon-details'];
+      if (section === 'moves') return ['pokemon-details', 'moves'];
       const { tab } = dialogState;
       if (tab === 'overall') return section === 'matchups' ? selectedModes().map((mode) => matrixKey(mode)) : [];
       if (tab === 'bosses' && section === 'formula') return [matrixKey(tab), 'moves'];
@@ -2821,23 +2803,28 @@
     }
 
     function detailMovesContent(pokemon) {
-      return scoreStatusHtml(['moves']) || movesTableHtml(pokemon);
+      const title = Array.isArray(pokemon.mv)
+        ? t('detail.movesTitle', { count: pokemon.mv.length })
+        : t('detail.movesShort');
+      return '<h3 id="detail-moves" tabindex="-1">' + escapeHtml(title) + '</h3>'
+        + (scoreStatusHtml(detailScoreKeys('moves')) || movesTableHtml(pokemon));
     }
 
     function refreshDetailSection(section) {
-      const name = section === 'moves' ? 'data-detail-moves' : 'data-matchup-content="' + section + '"';
+      const name = section === 'stats' || section === 'moves'
+        ? 'data-detail-' + section : 'data-matchup-content="' + section + '"';
       const content = els.dialogBody?.querySelector('[' + name + ']');
       if (content) {
-        content.innerHTML = section === 'moves'
-          ? detailMovesContent(scores.pokemon[dialogState.index])
-          : detailMatchupContent(section);
+        const pokemon = scores.pokemon[dialogState.index];
+        if (section === 'stats') content.innerHTML = detailStatsContent(pokemon);
+        else if (section === 'moves') content.innerHTML = detailMovesContent(pokemon);
+        else content.innerHTML = detailMatchupContent(section);
       }
     }
 
     function refreshMatchupViews(view, mode) {
       const activeView = state.full && fullView ? 'full' : 'baseline';
       if (view !== activeView) return;
-      if (mode === 'league' && state.tab === 'league') renderResults();
       if (!dialogState || !els.dialogBody) return;
       for (const section of ['formula', 'matchups']) {
         if (detailDependency(section) !== mode) continue;
@@ -2852,7 +2839,7 @@
       scoreLoader.load(key, true);
       if (key === 'full' || key === matrixKey(state.tab) || regionalScoreKeys().includes(key)) renderResults();
       if (dialogState) {
-        for (const section of ['moves', 'formula', 'matchups']) {
+        for (const section of ['stats', 'moves', 'formula', 'matchups']) {
           if (detailScoreKeys(section).includes(key)) refreshDetailSection(section);
         }
       }
@@ -2959,6 +2946,10 @@
         + '</section>';
     }
 
+    function detailStatsContent(pokemon) {
+      return scoreStatusHtml(detailScoreKeys('stats')) || detailStatsHtml(pokemon);
+    }
+
     function detailHtml(pokemon) {
       const index = dialogState.index;
       const tab = dialogState.tab;
@@ -2971,7 +2962,6 @@
       }, index);
       const band = scoreBand(currentScore);
       const rarity = pokemon.rarity || 'common';
-      const moveCount = (pokemon.mv || []).length;
 
       return `<section class="detail-hero">`
         + `<div class="detail-sprite-wrap">${spriteHtml(pokemon.id, name, escapeHtml, 'xl', t('sprite.fallback', { name }), pokemon.dex)}</div>`
@@ -2990,11 +2980,8 @@
         + `<span class="muted small">${escapeHtml(t('results.scaleHint'))}</span>`
         + '</div></section>'
         + detailTasteHtml(activeTaste(index))
-        + detailStatsHtml(pokemon)
-        + '<section class="detail-section">'
-        + `<h3 id="detail-moves" tabindex="-1">${escapeHtml(t('detail.movesTitle', { count: moveCount }))}</h3>`
-        + '<div data-detail-moves>' + detailMovesContent(pokemon) + '</div>'
-        + '</section>'
+        + '<div data-detail-stats>' + detailStatsContent(pokemon) + '</div>'
+        + '<section class="detail-section" data-detail-moves>' + detailMovesContent(pokemon) + '</section>'
         + '<section class="detail-section">'
         + `<h3 id="detail-types" tabindex="-1">${escapeHtml(t('detail.typeChartTitle'))}</h3>`
         + typeChartHtml(pokemon)
@@ -3013,7 +3000,7 @@
       if (!dialogState || !els.dialogBody) return;
       const pokemon = scores.pokemon[dialogState.index];
       if (!pokemon) return;
-      for (const section of ['moves', 'formula', 'matchups']) {
+      for (const section of ['stats', 'moves', 'formula', 'matchups']) {
         for (const key of detailScoreKeys(section)) scoreLoader.load(key);
       }
       const loader = activeMatchupLoader();
@@ -3383,7 +3370,6 @@
     rankIndices,
     rankEntity,
     rankChanges,
-    totalCostRatio,
     typeEffectiveness,
     defensiveProfile,
     offensiveProfile,
