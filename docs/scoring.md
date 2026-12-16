@@ -36,10 +36,8 @@ Overall 对当前勾选的模式分数做等权算术平均，不对已归一化
 ### 详情能力与推荐口味
 
 - 在基准榜，能力横条默认显示 Lv.100、R0、中性口味。R5 与推荐口味可以分别预览。同一形态共用一套刻度，启用的倍率依次应用，最后向下取整。HP 只随排名变化。
-- 在 Lv.100、R5、中性口味下，用完整候选池和现有竞技塔对手池比较五项能力。对每个对手，按最高期望伤害的招式类别，把伤害占对手战斗 HP 的比例计入物理或特殊输出，并使用对手权重汇总。物理和特殊耐久分别为 HP × 物防、HP × 特防。先手能力用加权先手率衡量，同速计半个先手。
-- 喜欢项优先从能力名次最高的一项里选。第二项若相差不超过候选总数的 10%，也纳入比较。相同分数共享名次，边界并列一并纳入。加速带来的先手率提升不足 1 个百分点时，速度不参与喜欢项比较。
-- 在喜欢项符合上述长处的配方里，先选各玩法至少持平的方案。若都掉分，优先选最差一项扣分最少的方案。再按 R5 中性口味下名次最好的玩法的最大涨分、可用玩法等权平均涨分和固定口味顺序决胜。每个玩法的分差均用固定对手池和完整 R5 中性阵容的评分中位数计算。
-- 所有榜单和玩法共用同一份口味推荐。详情展示推荐强化的能力及其在完整候选池的名次，并标出相对 R5 中性口味的逐玩法预计涨跌。满配榜的能力预览默认应用 R5 和推荐口味。
+- 已收录的形态沿用原先发布的喜欢和讨厌口味。新增形态沿用原选配规则，在各玩法至少持平的配方中选平均涨分最高的一组。若每组都有掉分，先比较最差一项的损失，再比较平均涨分。
+- 各榜单和玩法共用同一份推荐。详情用当前评分规则和完整 R5 中性阵容的中位数，展示相对 R5 中性口味的逐玩法预计分差。满配榜的能力预览默认应用 R5 和推荐口味。
 
 ### Bosses（Boss 战）
 
@@ -116,10 +114,8 @@ Overall is the equal-weight arithmetic mean of the currently selected mode score
 ### Detail stats and recommended tastes
 
 - The baseline stat bars default to Lv.100, R0, and neutral tastes. The preview can apply R5 and the recommended tastes independently. Each form uses one scale across all four states. The preview applies the selected multipliers before rounding down. HP scales with rank alone.
-- At Lv.100, neutral R5, five strengths are ranked across the full roster using the existing Tower opponent pool. Each opponent’s highest expected damage move contributes its weighted share of the opponent’s battle HP to either physical or special offense. Physical and special durability use HP × their corresponding defense. Initiative is the weighted chance to act first, with speed ties counting for half.
-- A liked flavor must boost the form’s highest-ranked strength or a close second within 10% of the roster size. Equal scores share a rank, and ties at the cutoff qualify together. Speed is eligible only when boosting it adds at least one percentage point of initiative.
-- Among these single-boost pairs, prefer holding every mode. If each eligible pair has a loss, minimize the loss in the worst mode. Next compare the highest gain in the mode or modes where the form ranks best at neutral R5, mean gain, and fixed flavor order. Gains use the same opponent pools and full neutral R5 roster medians.
-- Both boards and all modes share the same recommendation. Details show the strength and its full-roster rank, the liked and disliked stat changes, and the estimated change in each mode versus neutral R5. The max-build stat preview applies R5 and the recommended tastes by default.
+- Existing forms retain their published liked and disliked flavors. For new forms, choose the highest mean gain among pairs that hold every mode. If every pair loses points in at least one mode, minimize the loss in the worst mode, then compare mean gain.
+- Both boards and all modes share the same recommendation. Details estimate the change versus neutral R5 in each mode using the current scoring rules and neutral R5 roster medians. The max-build stat preview applies R5 and the recommended tastes by default.
 
 ### Bosses
 

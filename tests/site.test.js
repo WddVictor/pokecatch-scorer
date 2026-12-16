@@ -928,7 +928,7 @@ test('ranking cards and details show one shared taste across boards and purposes
   const scores = site.win.SCORES;
   const index = scores.pokemon.findIndex((pokemon) => pokemon.id === 445);
   scores.pokemon[index].taste = {
-    up: 'atk', down: 'spa', strengthRank: 18, deltas: { bosses: -0.004, biomes: 0, tower: 4, league: -2.5 },
+    up: 'atk', down: 'spa', deltas: { bosses: -0.004, biomes: 0, tower: 4, league: -2.5 },
   };
   const starting = site.init();
   site.complete(/^locales\/zh-Hans\.ui\.js$/);
@@ -952,7 +952,6 @@ test('ranking cards and details show one shared taste across boards and purposes
   assert.match(card(), /辣味（物攻）.*涩味（特攻）/s);
 
   const detail = site.openDetail(index);
-  assert.match(detail, /物理输出在完整候选中排名第 18/);
   assert.match(detail, /相对 R5 中性口味/);
   assert.match(detail, /−0\.004 分/);
   assert.match(detail, /<dt>地下<\/dt><dd>0 分<\/dd>/);

@@ -1138,12 +1138,11 @@ test('buildScored runs every scorer with deterministic meta and underground over
   assert.equal(SCORES.constants.rankStat, gameData.constants.rankStat);
   assert.equal(first.scores.tastes.length, gameData.pokemon.length);
   for (const { taste } of SCORES.pokemon) {
-    assert.deepEqual(Object.keys(taste), ['up', 'down', 'deltas', 'strengthRank']);
+    assert.deepEqual(Object.keys(taste), ['up', 'down', 'deltas']);
     assert.ok(TASTE_STATS.includes(taste.up) && TASTE_STATS.includes(taste.down));
     assert.notEqual(taste.up, taste.down);
     assert.deepEqual(Object.keys(taste.deltas), ['bosses', 'biomes', 'tower', 'league']);
     assert.ok(Object.values(taste.deltas).every(Number.isFinite));
-    assert.ok(Number.isInteger(taste.strengthRank) && taste.strengthRank >= 1 && taste.strengthRank <= SCORES.pokemon.length);
   }
   assert.ok(SCORES.pokemon.every(({ hp5 }) => Number.isFinite(hp5) && hp5 >= 0));
   assert.ok(SCORES.full);
@@ -1260,7 +1259,6 @@ test('full-build scores export and split into their own matchup assets', (t) => 
   legacy.full.tastes[0] = { ups: ['spa', 'spe'], down: 'atk', delta: 10.29 };
   legacy.pokemon.forEach(({ taste }) => {
     delete taste.deltas;
-    delete taste.strengthRank;
     taste.delta = 1;
   });
   assert.deepEqual(validateScores(legacy), { warnings: [] });

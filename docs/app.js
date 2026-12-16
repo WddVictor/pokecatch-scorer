@@ -2896,11 +2896,6 @@
         ? `<p class="note taste-impact-note">${escapeHtml(t('detail.tasteImpact'))}</p>`
           + `<dl class="taste-deltas">${deltas}</dl>`
         : '';
-      const reason = Number.isInteger(taste.strengthRank)
-        ? `<p class="note taste-impact-note">${escapeHtml(t('detail.tasteReason', {
-          strength: t(`detail.tasteStrength.${taste.up}`), rank: taste.strengthRank,
-        }))}</p>`
-        : '';
       return '<section class="detail-section" aria-labelledby="detail-taste-heading">'
         + '<div class="detail-section-heading">'
         + `<h3 id="detail-taste-heading">${escapeHtml(t('detail.tasteTitle'))}</h3>`
@@ -2909,7 +2904,7 @@
           : '')
         + `</div><div class="taste-pair${boosts.length > 1 ? ' taste-pair-full' : ''}">`
         + cards
-        + '</div>' + reason + impact + '</section>';
+        + '</div>' + impact + '</section>';
     }
 
     function detailStatValuesHtml(pokemon) {
