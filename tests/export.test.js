@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const { createGameData } = require('../lib/game-data.cjs');
 const { CLIENT_PACK_LOCALES, LOCALE_CODES } = require('../docs/i18n.js');
 const { buildScored } = require('../scripts/score.cjs');
-const { exportScores } = require('../scripts/export.cjs');
+const { exportScores, sanitizeDetail } = require('../scripts/export.cjs');
 const { validateLocaleNames, validateScores } = require('../scripts/validate.cjs');
 const { runUpdate } = require('../scripts/update.cjs');
 const { runCheck } = require('../scripts/check.cjs');
@@ -1142,13 +1142,14 @@ test('buildScored runs every scorer with deterministic meta and underground over
   assert.equal(SCORES.constants.rankStat, gameData.constants.rankStat);
   assert.equal(first.scores.tastes.length, gameData.pokemon.length);
   for (const { taste } of SCORES.pokemon) {
-    assert.deepEqual(Object.keys(taste), ['up', 'down', 'deltas', 'gaps', 'overall']);
+    assert.deepEqual(Object.keys(taste), ['up', 'down', 'deltas', 'gaps', 'overall', 'bestByMode']);
     assert.ok(TASTE_STATS.includes(taste.up) && TASTE_STATS.includes(taste.down));
     assert.notEqual(taste.up, taste.down);
     assert.deepEqual(Object.keys(taste.deltas), ['bosses', 'biomes', 'tower', 'league']);
     assert.ok(Object.values(taste.deltas).every(Number.isFinite));
     assert.deepEqual(Object.keys(taste.gaps), Object.keys(taste.deltas));
     assert.ok(Object.values(taste.gaps).every((gap) => Number.isFinite(gap) && gap <= 0));
+    assert.deepEqual(Object.keys(taste.bestByMode), Object.keys(taste.deltas));
     assert.ok(Number.isFinite(taste.overall));
   }
   assert.ok(SCORES.pokemon.every(({ hp5 }) => Number.isFinite(hp5) && hp5 >= 0));
@@ -1184,12 +1185,16 @@ test('the universal taste uses the neutral R5 medians and is applied to every fu
   };
   const context = createTasteContext(gameData, rules, null, {});
   const grid = TASTE_STATS.flatMap((up) => TASTE_STATS.filter((down) => down !== up)
-    .map((down) => evaluateTaste(gameData, rules, context, { up, down })));
-  scores.tastes.forEach(({ deltas, gaps, overall }, index) => {
+    .map((down) => ({ up, down, scores: evaluateTaste(gameData, rules, context, { up, down }) })));
+  scores.tastes.forEach(({ deltas, gaps, overall, bestByMode }, index) => {
     for (const [mode, [before, after]] of Object.entries(comparisons)) {
       const gain = scoreFromGrades(after, index) - scoreFromGrades(before, index);
       assert.ok(Math.abs(deltas[mode] - gain) < 1e-10, mode);
-      const best = Math.max(...grid.map((pair) => pair[mode][index]));
+      const best = Math.max(...grid.map((pair) => pair.scores[mode][index]));
+      const { up, down, delta } = bestByMode[mode];
+      const winner = grid.find((pair) => pair.up === up && pair.down === down);
+      assert.equal(winner.scores[mode][index], best);
+      assert.ok(Math.abs(delta - (best - scoreFromGrades(before, index))) < 1e-10, mode);
       const gap = scoreFromGrades(after, index) - best;
       assert.ok(Math.abs(gaps[mode] - gap) < 1e-10, mode);
     }
@@ -1211,6 +1216,7 @@ test('universal tastes omit the League gain when there are no League trainers', 
   for (const { taste } of SCORES.pokemon) {
     assert.deepEqual(Object.keys(taste.deltas), ['bosses', 'biomes', 'tower']);
     assert.deepEqual(Object.keys(taste.gaps), Object.keys(taste.deltas));
+    assert.deepEqual(Object.keys(taste.bestByMode), Object.keys(taste.deltas));
   }
   for (const { deltas, overall } of scores.tastes) {
     assert.ok(Math.abs(overall - (2 * deltas.bosses + 2 * deltas.biomes + deltas.tower) / 5) < 1e-10);
@@ -1278,6 +1284,13 @@ test('full-build scores export and split into their own matchup assets', (t) => 
     [(taste) => { taste.gaps.tower = 0.01; }, /taste\.gaps\.tower/i],
     [(taste) => { taste.gaps.tower = -Infinity; }, /taste\.gaps\.tower/i],
     [(taste) => { taste.overall = NaN; }, /taste\.overall/i],
+    [(taste) => { delete taste.bestByMode; }, /taste\.bestByMode/i],
+    [(taste) => { delete taste.bestByMode.tower; }, /taste\.bestByMode\.tower/i],
+    [(taste) => { taste.bestByMode.extra = {}; }, /taste\.bestByMode/i],
+    [(taste) => { taste.bestByMode.tower.up = taste.bestByMode.tower.down; }, /tower.*distinct/i],
+    [(taste) => { taste.bestByMode.tower.down = 'hp'; }, /tower.*distinct/i],
+    [(taste) => { taste.bestByMode.tower.delta = NaN; }, /tower\.delta/i],
+    [(taste) => { taste.bestByMode.tower.delta = taste.deltas.tower - 1; }, /tower\.delta/i],
     [(taste) => { taste.strengthRank = 1; }, /taste.*unexpected/i],
   ]) {
     const malformed = structuredClone(SCORES);
@@ -1285,7 +1298,22 @@ test('full-build scores export and split into their own matchup assets', (t) => 
     assert.throws(() => validateScores(malformed), message);
   }
 
+  const comparison = structuredClone(SCORES);
+  const { taste } = comparison.pokemon[0];
+  taste.deltas.tower = 2.322;
+  taste.gaps.tower = -0.7214;
+  taste.bestByMode.tower = { up: taste.down, down: taste.up, delta: 3.043 };
+  assert.doesNotThrow(() => validateScores(comparison));
+  taste.bestByMode.tower.delta = 5;
+  assert.throws(() => validateScores(comparison), /bestByMode\.tower.*inconsistent/i);
+  const gain = -4.9505;
+  const best = 5.0645;
+  [taste.deltas.tower, taste.bestByMode.tower.delta, taste.gaps.tower] = sanitizeDetail([gain, best, gain - best]);
+  assert.doesNotThrow(() => validateScores(comparison));
+
   const legacy = structuredClone(SCORES);
+  legacy.pokemon.forEach(({ taste }) => { delete taste.bestByMode; });
+  assert.doesNotThrow(() => validateScores(legacy));
   legacy.pokemon.forEach(({ taste }) => {
     delete taste.gaps;
     delete taste.overall;

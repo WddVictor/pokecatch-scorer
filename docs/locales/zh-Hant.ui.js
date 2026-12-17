@@ -223,9 +223,8 @@
     'detail.tasteOverall': '綜合收益 {delta} 分',
     'detail.tasteOverallFour': '四項綜合收益 {delta} 分',
     'detail.tasteMode': '模式',
-    'detail.tasteVsNeutral': '相對 R5 中性',
-    'detail.tasteVsBest': '距單項最優',
-    'detail.tasteBest': '最優',
+    'detail.tastePairGain': '該組合口味收益',
+    'detail.tasteBestPair': '最優口味組合',
     'detail.tasteDelta': '{delta} 分',
     'detail.tasteToggle': '推薦口味',
     'detail.tasteNeutral': '中性口味',
@@ -397,5 +396,10 @@
     'card.tasteStat': '{taste}（{stat}）',
     'card.tasteLikes': '喜歡：{tastes}',
     'card.tasteDislikes': '討厭：{tastes}',
+    'card.tasteOverall': '綜合 {delta}',
+    'card.tasteImpact': '相對 R5 中性口味的收益（分）',
+    'card.tastePairGain': '推薦收益',
+    'card.tasteBestPair': '最優組合',
+    'card.tasteAlreadyOptimal': '已最優',
   };
 });

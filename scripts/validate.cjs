@@ -209,27 +209,61 @@ function validateFullTastes(tastes, pokemonCount, { tasteCap = 0.2, tasteMaxLike
   });
 }
 
-function validateTasteModes(values, label, modes, max) {
+function requireTasteModes(values, label, modes) {
   requireKeys(values, modes, label);
   if (Object.keys(values).length !== modes.length) {
     throw new Error('Invalid ' + label + ': expected values for the available modes');
   }
+}
+
+function validateTasteModes(values, label, modes, max) {
+  requireTasteModes(values, label, modes);
   for (const mode of modes) {
     requireFiniteNumber(values[mode], label + '.' + mode, { min: -200, max });
   }
 }
 
-function validateTaste(taste, label, modes, unified, recommendations, pokemonCount) {
+function validateTastePair(taste, label) {
   requireKeys(taste, ['up', 'down'], label);
   if (taste.up === taste.down || !TASTE_STATS.includes(taste.up) || !TASTE_STATS.includes(taste.down)) {
     throw new Error('Invalid ' + label + ': expected two distinct flavor stats');
   }
+}
+
+// sanitizeDetail rounds each gain and the gap independently to four significant digits.
+function detailRoundingError(value) {
+  if (value === 0) return 0;
+  const magnitude = Math.abs(value);
+  const halfStep = 0.5 * 10 ** (Math.floor(Math.log10(magnitude)) - 3);
+  return halfStep + 2 * Number.EPSILON * magnitude;
+}
+
+function validateTaste(taste, label, modes, { unified, recommendations, hasBestPairs, pokemonCount }) {
+  validateTastePair(taste, label);
   if (recommendations) {
     requireKeys(taste, ['deltas', 'gaps', 'overall'], label);
-    if (Object.keys(taste).length !== 5) throw new Error('Invalid ' + label + ': unexpected field');
     validateTasteModes(taste.deltas, label + '.deltas', modes, 200);
     validateTasteModes(taste.gaps, label + '.gaps', modes, 0);
     requireFiniteNumber(taste.overall, label + '.overall');
+    if (hasBestPairs) {
+      requireTasteModes(taste.bestByMode, label + '.bestByMode', modes);
+      for (const mode of modes) {
+        const best = taste.bestByMode[mode];
+        const path = label + '.bestByMode.' + mode;
+        validateTastePair(best, path);
+        const gain = taste.deltas[mode];
+        const gap = taste.gaps[mode];
+        requireFiniteNumber(best.delta, path + '.delta', { min: gain, max: 200 });
+        if (Object.keys(best).length !== 3) throw new Error('Invalid ' + path + ': unexpected field');
+        const samePair = best.up === taste.up && best.down === taste.down;
+        const tolerance = detailRoundingError(gain) + detailRoundingError(best.delta) + detailRoundingError(gap);
+        if (samePair !== (gap === 0) || (samePair && best.delta !== gain)
+          || Math.abs(gain - best.delta - gap) > tolerance) {
+          throw new Error('Invalid ' + path + ': inconsistent with the recommendation');
+        }
+      }
+    }
+    if (Object.keys(taste).length !== (hasBestPairs ? 6 : 5)) throw new Error('Invalid ' + label + ': unexpected field');
   } else if (unified || Object.hasOwn(taste, 'deltas')) {
     validateTasteModes(taste.deltas, label + '.deltas', modes, 200);
     const hasStrengthRank = Object.hasOwn(taste, 'strengthRank');
@@ -455,7 +489,8 @@ function validateScores(scores, options = {}) {
   const legacyFullTastes = scores.full != null && Object.hasOwn(scores.full, 'tastes');
   const unifiedTastes = scores.full != null && !legacyFullTastes;
   const hasTastes = unifiedTastes || scores.pokemon.some((pokemon) => Object.hasOwn(pokemon ?? {}, 'taste'));
-  const hasRecommendations = scores.pokemon.some((pokemon) => {
+  const hasBestPairs = scores.pokemon.some((pokemon) => Object.hasOwn(pokemon?.taste ?? {}, 'bestByMode'));
+  const hasRecommendations = hasBestPairs || scores.pokemon.some((pokemon) => {
     const taste = pokemon?.taste ?? {};
     return Object.hasOwn(taste, 'gaps') || Object.hasOwn(taste, 'overall');
   });
@@ -478,7 +513,9 @@ function validateScores(scores, options = {}) {
     }
     pokemonIds.add(pokemon.id);
     if (hasTastes) {
-      validateTaste(pokemon.taste, label + '.taste', tasteModes, unifiedTastes, hasRecommendations, pokemonCount);
+      validateTaste(pokemon.taste, label + '.taste', tasteModes, {
+        unified: unifiedTastes, recommendations: hasRecommendations, hasBestPairs, pokemonCount,
+      });
     }
     requireFiniteNumber(pokemon.dex, `${label}.dex`, { min: 0 });
     requireArray(pokemon.types, `${label}.types`);

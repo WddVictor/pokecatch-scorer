@@ -1067,13 +1067,14 @@ html[lang="zh-CN"] .results-heading h2 {
 }
 
 .card-taste-pair {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
   overflow-wrap: anywhere;
   font-weight: 700;
 }
-
-.card-taste-popover .taste-overall { margin-top: 6px; }
 
 .score-text-high {
   color: var(--score-high);
@@ -2007,6 +2008,12 @@ body.dialog-open {
   font-variant-numeric: tabular-nums;
 }
 
+.taste-comparison caption {
+  padding-bottom: 4px;
+  color: var(--muted);
+  text-align: start;
+}
+
 .taste-comparison th,
 .taste-comparison td {
   padding: 4px 5px;
@@ -2018,6 +2025,7 @@ body.dialog-open {
 .taste-comparison thead { color: var(--muted); }
 .taste-comparison tbody tr { border-top: 1px solid var(--border); }
 .taste-comparison td { font-weight: 700; }
+.taste-comparison td > span { display: inline-block; }
 
 .card-taste-popover .taste-comparison { font-size: 11px; }
 .card-taste-popover .taste-comparison :is(th, td) { padding: 3px 2px; }

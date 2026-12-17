@@ -40,9 +40,24 @@ test('specialization includes both loss limits and the exact minimum gain', () =
     ...boundary,
     gaps: { bosses: -7, biomes: -0.25, tower: -3.75 },
     overall: 2.15,
+    bestByMode: {
+      bosses: { up: 'spa', down: 'atk', delta: 8 },
+      biomes: { up: 'spe', down: 'spa', delta: 2.5 },
+      tower: { up: 'spa', down: 'atk', delta: 8 },
+    },
   });
   const tooSmall = { ...boundary, deltas: { bosses: 1, biomes: 2.26, tower: 4.24 } };
   assert.equal(recommendTaste([base, tooSmall], 'tower').up, base.up);
+});
+
+test('a tied mode displays the recommended pair even when a different pair ranks first overall', () => {
+  const base = { up: 'atk', down: 'spa', deltas: { bosses: 2, tower: 4 } };
+  const prior = { up: 'def', down: 'spa', deltas: { bosses: 1.75, tower: 4 } };
+  const { bestByMode } = recommendTaste([base, prior], null, prior);
+  assert.deepEqual(bestByMode, {
+    bosses: { up: 'atk', down: 'spa', delta: 2 },
+    tower: { up: 'def', down: 'spa', delta: 4 },
+  });
 });
 
 test('published tastes stay only while eligible and less than 0.25 behind the specialty', () => {
@@ -122,6 +137,10 @@ test('fallback maximizes the worst mode and uses weighted gain before published 
     ...first,
     overall: 1 / 3,
     gaps: { bosses: -9, tower: -3.75 },
+    bestByMode: {
+      bosses: { up: 'spe', down: 'atk', delta: 10 },
+      tower: { up: 'spd', down: 'atk', delta: 2.75 },
+    },
   });
   assert.equal(recommendTaste(choices, 'tower', same).up, same.up);
 });

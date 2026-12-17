@@ -1650,7 +1650,7 @@
         + '</div>';
     }
 
-    function cardTasteGroups(taste) {
+    function cardTasteGroups(taste, compact = false) {
       if (!taste) return [];
       const groups = [
         [Object.keys(State.tasteBoosts(taste, scores.constants?.tasteCap)), '▲', 'up', 'card.tasteLikes'],
@@ -1658,10 +1658,13 @@
       ];
       return groups.flatMap(([stats, arrow, direction, key]) => {
         if (!stats.length) return [];
-        const labels = stats.map((stat) => t('card.tasteStat', {
-          taste: t(`taste.${stat}`),
-          stat: t(stat === 'atk' || stat === 'def' ? `stat.short.${stat}` : `stat.${stat}`),
-        }));
+        const labels = stats.map((stat) => {
+          const name = t(`taste.${stat}`);
+          return compact ? name : t('card.tasteStat', {
+            taste: name,
+            stat: t(stat === 'atk' || stat === 'def' ? `stat.short.${stat}` : `stat.${stat}`),
+          });
+        });
         return [{ labels, arrow, direction, description: t(key, { tastes: labels.join(' / ') }) }];
       });
     }
@@ -1735,10 +1738,11 @@
       panel.className = 'card-taste-popover';
       panel.id = `card-taste-popover-${index}`;
       panel.setAttribute('aria-label', t('detail.tasteTitle'));
-      const pair = cardTasteGroups(taste)
+      const pair = cardTasteGroups(taste, true)
         .map(({ direction, description }) => `<span class="rank-delta-${direction}">${escapeHtml(description)}</span>`)
         .join('');
-      panel.innerHTML = `<p class="card-taste-pair">${pair}</p>` + tasteOverallHtml(taste) + tasteComparisonHtml(taste);
+      panel.innerHTML = `<p class="card-taste-pair">${pair}${tasteOverallHtml(taste, true)}</p>`
+        + tasteComparisonHtml(taste, true);
       if (typeof panel.showPopover === 'function') panel.setAttribute('popover', 'manual');
       trigger.after(panel);
       trigger.setAttribute('aria-controls', panel.id);
@@ -2978,35 +2982,59 @@
       return sign + digits;
     }
 
-    function tasteOverallHtml(taste) {
+    function tasteOverallHtml(taste, compact = false) {
       const isOverall = Number.isFinite(taste.overall);
       const value = isOverall ? taste.overall : taste.delta;
       if (!Number.isFinite(value)) return '';
       const delta = signedTasteScore(value);
       let key = 'detail.tasteNet';
-      if (isOverall) {
+      if (isOverall && compact) {
+        key = 'card.tasteOverall';
+      } else if (isOverall) {
         const allModes = State.MODES.every((mode) => Number.isFinite(taste.deltas?.[mode]));
         key = allModes ? 'detail.tasteOverallFour' : 'detail.tasteOverall';
       }
-      return `<p class="note taste-overall">${escapeHtml(t(key, { delta }))}</p>`;
+      const tag = compact ? 'span' : 'p';
+      return `<${tag} class="note taste-overall">${escapeHtml(t(key, { delta }))}</${tag}>`;
     }
 
-    function tasteComparisonHtml(taste) {
+    function tasteComparisonHtml(taste, compact = false) {
       const modes = State.MODES.filter((mode) => Number.isFinite(taste.deltas?.[mode]));
       if (!modes.length) return '';
-      const hasGaps = modes.some((mode) => Number.isFinite(taste.gaps?.[mode]));
-      const points = (value) => escapeHtml(t('detail.tasteDelta', { delta: signedTasteScore(value) }));
+      const hasBestPair = (pair) => pair?.up && pair.down && Number.isFinite(pair.delta);
+      const hasBest = modes.some((mode) => hasBestPair(taste.bestByMode?.[mode]));
+      const points = (value) => {
+        const delta = signedTasteScore(value);
+        const label = escapeHtml(t('detail.tasteDelta', { delta }));
+        return compact
+          ? `<span class="sr-only">${label}</span><span aria-hidden="true">${escapeHtml(delta)}</span>`
+          : label;
+      };
+      const flavor = (stat, direction, arrow, label) => {
+        const name = t(`taste.${stat}`);
+        const color = compact ? ` class="rank-delta-${direction}"` : '';
+        const prefix = compact ? '' : `${arrow} `;
+        return `<span><span class="sr-only">${escapeHtml(t(label, { tastes: name }))}</span>`
+          + `<span${color} aria-hidden="true">${prefix}${escapeHtml(name)}</span></span>`;
+      };
       const rows = modes.map((mode) => {
-        const gap = taste.gaps?.[mode];
-        const best = gap === 0 ? escapeHtml(t('detail.tasteBest')) : Number.isFinite(gap) ? points(gap) : '—';
+        const best = taste.bestByMode?.[mode];
+        let pair = '—';
+        if (hasBestPair(best)) {
+          const matchesRecommendation = best.up === taste.up && best.down === taste.down;
+          pair = compact && matchesRecommendation
+            ? escapeHtml(t('card.tasteAlreadyOptimal'))
+            : `${flavor(best.up, 'up', '▲', 'card.tasteLikes')} ${flavor(best.down, 'down', '▼', 'card.tasteDislikes')}`
+              + ` <span>· ${points(best.delta)}</span>`;
+        }
         return `<tr><th scope="row">${escapeHtml(t(`tabs.${mode}`))}</th><td>${points(taste.deltas[mode])}</td>`
-          + (hasGaps ? `<td>${best}</td>` : '') + '</tr>';
+          + (hasBest ? `<td>${pair}</td>` : '') + '</tr>';
       }).join('');
       return '<table class="taste-comparison">'
-        + `<caption class="sr-only">${escapeHtml(t('detail.tasteImpact'))}</caption>`
+        + `<caption>${escapeHtml(t(compact ? 'card.tasteImpact' : 'detail.tasteImpact'))}</caption>`
         + `<thead><tr><th scope="col">${escapeHtml(t('detail.tasteMode'))}</th>`
-        + `<th scope="col">${escapeHtml(t('detail.tasteVsNeutral'))}</th>`
-        + (hasGaps ? `<th scope="col">${escapeHtml(t('detail.tasteVsBest'))}</th>` : '')
+        + `<th scope="col">${escapeHtml(t(compact ? 'card.tastePairGain' : 'detail.tastePairGain'))}</th>`
+        + (hasBest ? `<th scope="col">${escapeHtml(t(compact ? 'card.tasteBestPair' : 'detail.tasteBestPair'))}</th>` : '')
         + `</tr></thead><tbody>${rows}</tbody></table>`;
     }
 

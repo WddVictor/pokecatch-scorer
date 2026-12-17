@@ -976,6 +976,7 @@ test('ranking cards and details show one shared taste across boards and purposes
   scores.pokemon[index].taste = {
     up: 'atk', down: 'spa', delta: 0.8,
     deltas: { bosses: -0.004, biomes: 0, tower: 4, league: -2.5 },
+    gaps: { bosses: -1, biomes: 0, tower: 0, league: -2.5 },
   };
   const starting = site.init();
   site.complete(/^locales\/zh-Hans\.ui\.js$/);
@@ -1006,10 +1007,11 @@ test('ranking cards and details show one shared taste across boards and purposes
   assert.match(detail, /默认总览预估净收益 \+0\.8 分/);
   assert.match(detail, /相对 R5 中性口味/);
   assert.match(detail, /−0\.004 分/);
-  assert.match(detail, /<th scope="row">地下<\/th><td>0 分<\/td>/);
+  assert.match(detail, /<th scope="row">地下<\/th><td>0 分<\/td><\/tr>/);
   assert.match(detail, /<th scope="row">竞技塔<\/th><td>\+4 分<\/td>/);
   assert.match(detail, /<th scope="row">联盟<\/th><td>−2.5 分<\/td>/);
-  assert.doesNotMatch(detail, /距单项最优/);
+  assert.match(detail, /<th scope="col">该组合口味收益<\/th>/);
+  assert.doesNotMatch(detail, /最优口味组合|距单项最优/);
 });
 
 async function recommendedTasteSite(createElement, language = 'en', hasTower = false) {
@@ -1018,7 +1020,13 @@ async function recommendedTasteSite(createElement, language = 'en', hasTower = f
   site.win.SCORES.pokemon[index].taste = {
     up: 'atk', down: 'spa', overall: 0.17,
     deltas: { bosses: 1.5, biomes: -0.25, tower: hasTower ? 0.17 : null, league: -1.65 },
-    gaps: { bosses: 0, biomes: -2.5, tower: hasTower ? 0 : null, league: -0.004 },
+    gaps: { bosses: 0, biomes: -2.5, tower: hasTower ? 0 : null, league: -0.4 },
+    bestByMode: {
+      bosses: { up: 'atk', down: 'spa', delta: 1.5 },
+      biomes: { up: 'spd', down: 'atk', delta: 2.25 },
+      tower: hasTower ? { up: 'atk', down: 'spa', delta: 0.17 } : null,
+      league: { up: 'spe', down: 'def', delta: -1.25 },
+    },
   };
   const starting = site.init();
   site.complete(new RegExp('^locales/' + language + '\.ui\.js$'));
@@ -1029,15 +1037,24 @@ async function recommendedTasteSite(createElement, language = 'en', hasTower = f
 
 function assertTasteComparison(html) {
   assert.match(html, /Combined gain \+0\.17 pts/);
-  assert.match(html, /vs R5 neutral/);
-  assert.match(html, /vs best in mode/);
-  assert.match(html, /<th scope="row">Bosses<\/th><td>\+1\.5 pts<\/td><td>Best<\/td>/);
-  assert.match(html, /<th scope="row">Underground<\/th><td>−0\.25 pts<\/td><td>−2\.5 pts<\/td>/);
-  assert.match(html, /<th scope="row">League<\/th><td>−1\.65 pts<\/td><td>−0\.004 pts<\/td>/);
-  assert.doesNotMatch(html, /<th scope="row">Tower<\/th>/);
+  const table = html.match(/<table class="taste-comparison">.*?<\/table>/s)?.[0];
+  assert.ok(table, 'missing the taste comparison table');
+  const visible = table.replace(/<span class="sr-only">[^<]*<\/span>/g, '');
+  const rows = [...visible.matchAll(/<tr><th scope="row">([^<]+)<\/th><td>(.*?)<\/td><td>(.*?)<\/td><\/tr>/gs)]
+    .map(([, mode, gain, best]) => [mode, gain, best.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()]);
+  assert.deepEqual(rows, [
+    ['Bosses', '+1.5 pts', '▲ Spicy ▼ Dry · +1.5 pts'],
+    ['Underground', '−0.25 pts', '▲ Bitter ▼ Spicy · +2.25 pts'],
+    ['League', '−1.65 pts', '▲ Sweet ▼ Sour · −1.25 pts'],
+  ]);
+  assert.match(table, /<caption>Estimated score change from neutral tastes at R5<\/caption>/);
+  assert.match(table, /<th scope="col">Recommended pair gain<\/th>/);
+  assert.match(table, /<th scope="col">Best flavor pair<\/th>/);
+  assert.match(table, /<span class="sr-only">Likes: Spicy<\/span>/);
+  assert.match(table, /<span class="sr-only">Dislikes: Dry<\/span>/);
 }
 
-test('details distinguish the gains from neutral and the gaps to the best taste in each mode', async () => {
+test('details show the best pair for each mode even when it matches the recommended pair', async () => {
   const site = await recommendedTasteSite();
   assertTasteComparison(site.openDetail(site.index));
   site.setHash('#q=445&full=1&fields=bosses');
@@ -1047,19 +1064,21 @@ test('details distinguish the gains from neutral and the gaps to the best taste 
   assert.match(fullDetail, /Boost · Likes.*Spicy.*Penalty · Dislikes.*Dry/s);
 });
 
-test('Chinese taste comparisons name the four-mode gain and the gap to each mode’s best', async () => {
+test('Chinese taste comparisons localize the headers and best flavors', async () => {
   const traditional = await recommendedTasteSite(undefined, 'zh-Hant', true);
   const traditionalDetail = traditional.openDetail(traditional.index);
   assert.match(traditionalDetail, /四項綜合收益 \+0\.17 分/);
-  assert.match(traditionalDetail, /距單項最優/);
+  assert.match(traditionalDetail, /<th scope="col">該組合口味收益<\/th><th scope="col">最優口味組合<\/th>/);
+  assert.match(traditionalDetail, /▼ 澀味/);
 
   const simplified = await recommendedTasteSite(undefined, 'zh-Hans', true);
   const simplifiedDetail = simplified.openDetail(simplified.index);
   assert.match(simplifiedDetail, /四项综合收益 \+0\.17 分/);
-  assert.match(simplifiedDetail, /距单项最优/);
+  assert.match(simplifiedDetail, /<th scope="col">该组合口味收益<\/th><th scope="col">最优口味组合<\/th>/);
+  assert.match(simplifiedDetail, /▼ 涩味/);
 });
 
-test('a card taste button opens its comparison and dismisses it independently of details', async () => {
+async function tastePopoverSite(language = 'en', hasTower = false) {
   let panel;
   const site = await recommendedTasteSite((tag) => {
     if (tag === 'script') return { remove() {} };
@@ -1071,7 +1090,7 @@ test('a card taste button opens its comparison and dismisses it independently of
       remove() { this.removed = true; },
     };
     return panel;
-  });
+  }, language, hasTower);
   const tag = extractTags(site.containers.top.innerHTML, 'button')
     .find((button) => readAttr(button, 'data-card-taste') === String(site.index));
   assert.ok(tag, 'missing the separate card taste button');
@@ -1086,19 +1105,68 @@ test('a card taste button opens its comparison and dismisses it independently of
     matches(selector) { return selector === ':focus-visible'; },
     after() {},
   };
-  const outside = { closest: () => null };
   const send = (name, props = {}) => site.events.get(name)?.({ target: trigger, ...props });
+  return { site, attrs, send, getPanel: () => panel };
+}
+
+function visibleTasteText(html) {
+  return html.replace(/<span class="sr-only">[^<]*<\/span>/g, '')
+    .replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+test('Chinese popovers keep the R5 reference and show each flavor role once', async () => {
+  for (const language of ['zh-Hans', 'zh-Hant']) {
+    const { send, getPanel } = await tastePopoverSite(language, true);
+    send('app:pointerover', { pointerType: 'mouse' });
+    const visible = visibleTasteText(getPanel().innerHTML);
+    assert.doesNotMatch(visible, /▲|▼|物攻|特攻|\d 分/);
+    assert.match(visible, language === 'zh-Hans'
+      ? /喜欢：辣味 讨厌：涩味 综合 \+0\.17 相对 R5 中性口味的收益（分） 模式 推荐收益 最优组合/
+      : /喜歡：辣味 討厭：澀味 綜合 \+0\.17 相對 R5 中性口味的收益（分） 模式 推薦收益 最優組合/);
+    assert.match(visible, /地下 −0\.25 苦味 辣味 · \+2\.25/);
+    const optimal = language === 'zh-Hans' ? '已最优' : '已最優';
+    assert.equal(visible.split(optimal).length - 1, 2);
+    assert.ok(visible.includes(`+0.17 ${optimal}`));
+  }
+});
+
+test('popover compares both flavors even when different pairs display equal gains', async () => {
+  const { site, send, getPanel } = await tastePopoverSite('en', true);
+  const { bestByMode } = site.win.SCORES.pokemon[site.index].taste;
+  bestByMode.bosses = { up: 'atk', down: 'spe', delta: 1.501 };
+  bestByMode.tower = { up: 'def', down: 'spa', delta: 0.171 };
+  send('app:pointerover', { pointerType: 'mouse' });
+  const visible = visibleTasteText(getPanel().innerHTML);
+  assert.doesNotMatch(visible, /Already optimal/);
+  assert.match(visible, /Bosses \+1\.5 Spicy Sweet · \+1\.5/);
+  assert.match(visible, /Tower \+0\.17 Sour Dry · \+0\.17/);
+});
+
+test('a card taste button opens its comparison and dismisses it independently of details', async () => {
+  const { site, attrs, send, getPanel } = await tastePopoverSite();
+  const outside = { closest: () => null };
   const expanded = () => assert.equal(attrs['aria-expanded'], 'true');
   const collapsed = () => {
     assert.equal(attrs['aria-expanded'], 'false');
-    assert.ok(panel.removed);
+    assert.ok(getPanel().removed);
   };
 
   send('app:pointerover', { pointerType: 'mouse' });
+  const panel = getPanel();
   expanded();
   assert.equal(attrs['aria-controls'], panel.id);
-  assertTasteComparison(panel.innerHTML);
-  assert.match(panel.innerHTML, /Likes: Spicy .*Dislikes: Dry /s);
+  const compact = panel.innerHTML;
+  const visible = visibleTasteText(compact);
+  assert.doesNotMatch(visible, /▲|▼|\(Atk\)|\(Sp\. Atk\)|\d pts/);
+  assert.match(visible, /Likes: Spicy Dislikes: Dry Combined \+0\.17/);
+  assert.match(visible, /Gain vs neutral R5 \(pts\) Mode Recommended Best pair/);
+  assert.match(visible, /Bosses \+1\.5 Already optimal Underground/);
+  assert.match(visible, /Underground −0\.25 Bitter Spicy · \+2\.25/);
+  assert.match(visible, /League −1\.65 Sweet Sour · −1\.25/);
+  assert.match(compact, /rank-delta-up[^>]*>[^<]*Bitter/);
+  assert.match(compact, /rank-delta-down[^>]*>[^<]*Spicy/);
+  assert.match(compact, /<span class="sr-only">Likes: Bitter<\/span>/);
+  assert.match(compact, /<span class="sr-only">Dislikes: Spicy<\/span>/);
   assert.ok(Number.parseFloat(panel.style.left) + 300 <= 400, 'panel must fit the right edge');
   assert.ok(Number.parseFloat(panel.style.top) + 180 <= 525, 'panel must flip above the card at the bottom edge');
   send('app:pointerout', { pointerType: 'mouse', relatedTarget: panel });

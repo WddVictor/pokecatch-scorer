@@ -223,9 +223,8 @@
     'detail.tasteOverall': 'Combined gain {delta} pts',
     'detail.tasteOverallFour': 'Combined gain (four modes) {delta} pts',
     'detail.tasteMode': 'Mode',
-    'detail.tasteVsNeutral': 'vs R5 neutral',
-    'detail.tasteVsBest': 'vs best in mode',
-    'detail.tasteBest': 'Best',
+    'detail.tastePairGain': 'Recommended pair gain',
+    'detail.tasteBestPair': 'Best flavor pair',
     'detail.tasteDelta': '{delta} pts',
     'detail.tasteToggle': 'Recommended tastes',
     'detail.tasteNeutral': 'Neutral tastes',
@@ -397,5 +396,10 @@
     'card.tasteStat': '{taste} ({stat})',
     'card.tasteLikes': 'Likes: {tastes}',
     'card.tasteDislikes': 'Dislikes: {tastes}',
+    'card.tasteOverall': 'Combined {delta}',
+    'card.tasteImpact': 'Gain vs neutral R5 (pts)',
+    'card.tastePairGain': 'Recommended',
+    'card.tasteBestPair': 'Best pair',
+    'card.tasteAlreadyOptimal': 'Already optimal',
   };
 });
