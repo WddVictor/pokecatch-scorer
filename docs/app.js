@@ -734,6 +734,13 @@
     ));
     let fullView = buildFullView(scores);
     const hasFull = Boolean(fullView || scores.assets?.full);
+    const boost = formatPercent(scores.constants?.tasteCap ?? 0.2, 2);
+    const penalty = formatPercent(scores.constants?.tasteDislike ?? 0.2, 2);
+    const buildEffects = {
+      up: '+' + boost,
+      down: '−' + penalty,
+      effect: boost === penalty ? '±' + boost : `+${boost} / −${penalty}`,
+    };
     const pokemonIndexByRef = new WeakMap();
     (scores.pokemon || []).forEach((entry, index) => pokemonIndexByRef.set(entry, index));
     const moveIndexByRef = new WeakMap();
@@ -1227,7 +1234,7 @@
       setText(els.helpScale, t('help.scale'));
       setText(els.helpMedian, t('help.median'));
       setText(els.helpFilters, t('help.filters'));
-      setText(els.helpFull, t('help.full'));
+      setText(els.helpFull, t('help.full', buildEffects));
       setText(els.helpOffline, t('help.offline'));
       setText(els.helpRegionNote, t('help.regionNote'));
       setText(els.helpLink, t('help.link'));
@@ -1240,9 +1247,11 @@
       if (els.megaToggle) els.megaToggle.title = t('filters.megaHint');
       setAttr(els.viewBar, 'aria-label', t('view.label'));
       setText(els.baselineToggleLabel, t('view.baseline'));
-      setText(els.fullToggleLabel, t('view.full'));
-      setAttr(els.fullToggleLabel, 'title', t('filters.fullToggle'));
-      setAttr(els.fullToggle, 'aria-label', t('filters.fullToggle'));
+      const fullLabel = t('view.full', buildEffects);
+      const fullHint = t('filters.fullToggle', buildEffects);
+      setText(els.fullToggleLabel, fullLabel);
+      setAttr(els.fullToggleLabel, 'title', fullHint);
+      setAttr(els.fullToggle, 'aria-label', `${fullLabel} · ${fullHint}`);
       setText(els.regionLabel, t('filters.regionLabel'));
       setText(els.fieldsLabel, t('filters.fieldsLabel'));
       setText(els.reset, t('filters.reset'));
@@ -1681,7 +1690,7 @@
       const rows = groups.map(({ labels, direction }) => {
         const entries = labels.map((entry) => `<span>${escapeHtml(entry)}</span>`).join('');
         return `<span class="card-taste-row rank-delta-${direction}" aria-hidden="true">`
-          + `<span class="card-taste-labels">${entries}</span></span>`;
+          + `<span>${direction === 'up' ? '▲' : '▼'}</span><span class="card-taste-labels">${entries}</span></span>`;
       }).join('');
       return `<button type="button" class="card-tastes" data-card-taste="${index}" aria-expanded="false"`
         + ` aria-label="${escapeHtml(label)}">${rows}</button>`;
@@ -3016,12 +3025,11 @@
           ? `<span class="sr-only">${label}</span><span aria-hidden="true">${escapeHtml(delta)}</span>`
           : label;
       };
-      const flavor = (stat, direction, arrow, label) => {
+      const flavor = (stat, direction) => {
         const name = t(`taste.${stat}`);
-        const color = compact ? ` class="rank-delta-${direction}"` : '';
-        const prefix = compact ? '' : `${arrow} `;
+        const label = direction === 'up' ? 'card.tasteLikes' : 'card.tasteDislikes';
         return `<span><span class="sr-only">${escapeHtml(t(label, { tastes: name }))}</span>`
-          + `<span${color} aria-hidden="true">${prefix}${escapeHtml(name)}</span></span>`;
+          + `<span class="rank-delta-${direction}" aria-hidden="true">${escapeHtml(name)}</span></span>`;
       };
       const rows = modes.map((mode) => {
         const best = taste.bestByMode?.[mode];
@@ -3030,7 +3038,7 @@
           const matchesRecommendation = best.up === taste.up && best.down === taste.down;
           pair = matchesRecommendation
             ? escapeHtml(t('card.tasteAlreadyOptimal'))
-            : `${flavor(best.up, 'up', '▲', 'card.tasteLikes')} ${flavor(best.down, 'down', '▼', 'card.tasteDislikes')}`
+            : `${flavor(best.up, 'up')} ${flavor(best.down, 'down')}`
               + ` <span>· ${points(best.delta)}</span>`;
         }
         return `<tr><th scope="row">${escapeHtml(t(`tabs.${mode}`))}</th><td>${points(taste.deltas[mode])}</td>`
@@ -3047,20 +3055,20 @@
     function detailTasteHtml(taste) {
       if (!taste) return '';
       const boosts = Object.entries(State.tasteBoosts(taste, scores.constants?.tasteCap));
-      const card = (stat, label, rate) => (
-        `<div class="taste-card" data-stat="${escapeHtml(stat)}">`
+      const card = (stat, direction, rate) => (
+        `<div class="taste-card rank-delta-${direction}">`
         + '<div>'
-        + `<span class="taste-role">${escapeHtml(label)}</span>`
+        + `<span class="taste-role">${escapeHtml(t(direction === 'up' ? 'detail.tasteUp' : 'detail.tasteDown'))}</span>`
         + `<strong class="taste-name">${escapeHtml(t(`taste.${stat}`))}</strong>`
         + '</div><div class="taste-effect">'
         + `<span>${escapeHtml(t(`stat.${stat}`))}</span><strong>${rate}</strong>`
         + '</div></div>'
       );
       const cards = boosts
-        .map(([stat, rate]) => card(stat, t('detail.tasteUp'), '+' + formatPercent(rate, 2)))
+        .map(([stat, rate]) => card(stat, 'up', '+' + formatPercent(rate, 2)))
         .join('')
         + (taste.down
-          ? card(taste.down, t('detail.tasteDown'), '−' + formatPercent(scores.constants?.tasteDislike ?? 0.2, 2))
+          ? card(taste.down, 'down', buildEffects.down)
           : '');
       return '<section class="detail-section detail-taste" aria-labelledby="detail-taste-heading">'
         + '<div class="detail-section-heading">'
@@ -3424,7 +3432,7 @@
           render();
           if (els.status) {
             els.status.textContent = state.full
-              ? `${t(`tabs.${state.tab}`)} · ${t('view.announceFull')}`
+              ? `${t(`tabs.${state.tab}`)} · ${t('view.announceFull', buildEffects)}`
               : `${t(`tabs.${state.tab}`)} · ${t('view.announceBaseline')}`;
           }
         });

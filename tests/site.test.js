@@ -182,6 +182,7 @@ test('the homepage groups build choices with search and weights with the result 
   }
   const summary = html.slice(html.indexOf('class="ranking-head"'), html.indexOf('id="top"'));
   assert.match(summary, /id="fields-wrap".*id="filter-summary".*id="reset".*id="boards-jump"/s);
+  assert.match(row, /id="full-toggle-label">R5 &amp; ±20%<\/span>/);
   assert.doesNotMatch(html, /id="(?:full-view-state|scale-hint)"|class="results-head"/);
 });
 
@@ -358,6 +359,8 @@ test('docs/styles.css defines dark/light themes, responsive layout, focus, and s
   assert.match(css, /\.rank-badge-wrap\s*\{/);
   assert.match(css, /\.rank-delta\b/);
   assert.match(css, /\.taste-pair-full\s*\{/);
+  assert.doesNotMatch(css, /\.card-taste-row\.rank-delta-(?:up|down)::before/);
+  assert.doesNotMatch(css, /\.taste-card\s*\{[^}]*color:\s*var\(--stat-color\)/);
   assert.match(
     css,
     /\.tabs\s*\{[^}]*grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\)/s,
@@ -904,6 +907,27 @@ function localSite(hash, language = 'en', createElement = () => ({ remove() {} }
   };
 }
 
+test('the R5 choice describes both taste effects in every locale', async () => {
+  for (const [locale, up, down, expected] of [
+    ['zh-Hans', 0.2, 0.2, 'R5 & ±20%'],
+    ['zh-Hant', 0.2, 0.2, 'R5 & ±20%'],
+    ['en', 0.2, 0.2, 'R5 & ±20%'],
+    ['en', 0.25, 0.15, 'R5 & +25% / −15%'],
+  ]) {
+    const site = localSite('', locale);
+    Object.assign(site.win.SCORES.constants, { tasteCap: up, tasteDislike: down });
+    const label = { setAttribute(name, value) { this[name] = value; } };
+    site.containers['full-toggle-label'] = label;
+    const starting = site.init();
+    site.complete(new RegExp('^locales/' + locale + '\\.ui\\.js$'));
+    site.complete(new RegExp('^locales/' + locale + '\\.names\\.js$'));
+    await starting;
+    assert.equal(label.textContent, expected);
+    assert.ok(label.title.includes('+' + up * 100 + '%'));
+    assert.ok(label.title.includes('−' + down * 100 + '%'));
+  }
+});
+
 test('build choices preserve search and stay in sync with shared links', async () => {
   const site = localSite('#q=445');
   const radios = ['baseline', 'full'].map((view) => {
@@ -1148,7 +1172,7 @@ test('ranking cards and details show one shared taste across boards and purposes
     const html = card();
     assert.match(html, /class="score-pill"[^>]*>[^<]+<\/span>.*data-card-taste=/s);
     const button = html.match(/<button[^>]+data-card-taste=[^>]+>.*?<\/button>/s)[0];
-    assert.equal(visibleTasteText(button), '辣味 涩味');
+    assert.equal(visibleTasteText(button), '▲ 辣味 ▼ 涩味');
     assert.match(button, /rank-delta-up.*辣味.*rank-delta-down.*涩味/s);
   };
   checkTastes();
@@ -1206,9 +1230,13 @@ function assertTasteComparison(html) {
     .map(([, mode, gain, best]) => [mode, gain, best.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()]);
   assert.deepEqual(rows, [
     ['Bosses', '+1.5 pts', 'Already optimal'],
-    ['Underground', '−0.25 pts', '▲ Bitter ▼ Spicy · +2.25 pts'],
-    ['League', '−1.65 pts', '▲ Sweet ▼ Sour · −1.25 pts'],
+    ['Underground', '−0.25 pts', 'Bitter Spicy · +2.25 pts'],
+    ['League', '−1.65 pts', 'Sweet Sour · −1.25 pts'],
   ]);
+  assert.match(table, /class="rank-delta-up"[^>]*>Bitter</);
+  assert.match(table, /class="rank-delta-down"[^>]*>Spicy</);
+  assert.match(html, /class="taste-card rank-delta-up"[^>]*>.*?class="taste-name">Spicy</s);
+  assert.match(html, /class="taste-card rank-delta-down"[^>]*>.*?class="taste-name">Dry</s);
   assert.match(table, /<caption>vs neutral R5<\/caption>/);
   assert.match(table, /<th scope="col">Recommended<\/th>/);
   assert.match(table, /<th scope="col">Best pair<\/th>/);

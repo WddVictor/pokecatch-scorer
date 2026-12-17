@@ -58,7 +58,7 @@
           <p id="help-scale">单项分数范围为 0–200。完整候选池的原始值中位数对应 100 分，两倍中位数得 150 分，一半得 50 分。</p>
           <p id="help-median">总览按勾选的玩法加权平均。Boss 战、地下各占 2 份，竞技塔、联盟各占 1 份。</p>
           <p id="help-filters">搜索、属性、稀有度和 Mega 开关筛选展示名单。地区决定计入的对局，玩法勾选决定总览的分数和权重。</p>
-          <p id="help-full">满配榜按 R5 和拉满的推荐单味预先计算。基准榜按中性口味计算。</p>
+          <p id="help-full">基准榜使用中性口味。R5 榜应用推荐口味，喜欢口味对应能力 +20%，讨厌口味对应能力 −20%。</p>
           <p id="help-offline">全部评分由当前公开游戏客户端离线预计算，页面不读取存档、不登录，也不请求游戏接口。</p>
           <p id="help-region-note" class="muted">Boss 战和联盟会按所选地区的对手计算榜单排名和名次变化，并展示对应分栏。</p>
           <a id="help-link" class="text-link" href="scoring.md" target="_blank" rel="noopener">查看完整评分说明（scoring.md）</a>
@@ -112,7 +112,7 @@
                 </label>
                 <label class="view-toggle">
                   <input id="full-toggle" type="radio" name="build-view" value="full">
-                  <span id="full-toggle-label">满配</span>
+                  <span id="full-toggle-label">R5 &amp; ±20%</span>
                 </label>
               </div>
             </div>

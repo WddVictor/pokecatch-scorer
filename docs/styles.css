@@ -497,7 +497,7 @@ p {
 
 .view-bar {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: auto auto;
   flex: 0 0 auto;
   min-height: 42px;
   padding: 3px;
@@ -962,8 +962,14 @@ p {
 
 .card-taste-row {
   display: flex;
-  gap: 4px;
+  align-items: baseline;
+  gap: 3px;
   min-width: 0;
+}
+
+.card-taste-row > span:not(.card-taste-labels) {
+  flex: none;
+  font-size: 0.8em;
 }
 
 .card-taste-labels {
@@ -1970,11 +1976,10 @@ body.dialog-open {
   align-items: end;
   gap: 4px 10px;
   padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--stat-color) 28%, var(--border));
-  border-inline-start: 3px solid var(--stat-color);
+  border: 1px solid color-mix(in srgb, currentColor 28%, var(--border));
+  border-inline-start: 3px solid currentColor;
   border-radius: var(--panel-radius);
-  color: var(--stat-color);
-  background: color-mix(in srgb, var(--stat-color) 8%, var(--card));
+  background: color-mix(in srgb, currentColor 8%, var(--card));
 }
 
 .taste-card > div { display: grid; }
@@ -2699,11 +2704,11 @@ body.dialog-open {
   }
 
   .filter-search {
-    flex-basis: 120px;
+    flex-basis: 112px;
   }
 
   .filter-region {
-    flex: 1 1 112px;
+    flex: 1 1 100px;
   }
 
   .view-toggle span {
@@ -2953,9 +2958,6 @@ body.dialog-open {
   .view-toggle input:checked + span {
     border: 2px solid Highlight;
   }
-
-  .card-taste-row.rank-delta-up::before { content: "+"; }
-  .card-taste-row.rank-delta-down::before { content: "−"; }
 
   .tab[aria-selected="true"] {
     border-color: Highlight;
