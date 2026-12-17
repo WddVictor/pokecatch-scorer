@@ -39,7 +39,7 @@ function summarizePool(rows, weights) {
   }
   // Invert only after pooling. A lone free fight must not yield 200.
   const grades = values => normalize(values.map(c => 1 / c)).map(round);
-  return { cost, coverage, mean: grades(cost), smooth: grades(shifted) };
+  return { cost, shifted, coverage, mean: grades(cost), smooth: grades(shifted) };
 }
 
 function combinePools(pools) {
@@ -154,6 +154,19 @@ function compareTeams(data, rules, candidates, context, current, base) {
     const swaps = substitutions(data, teams.current, teams.mean);
     swaps.forEach((team, i) => { teams['swap' + (i + 1)] = team; });
   }
+  const { bands, routeOptions } = prepareRoutes(data, rules, candidates, context, teams);
+  const results = {};
+  for (const seed of [17, 29, 43]) {
+    const plan = buildRunPlan({ ...routeOptions, seed });
+    for (const [key, team] of Object.entries(teams)) {
+      results[key] ??= { ids: team.map(i => candidates[i].id), cleared: [] };
+      results[key].cleared.push(simulateDepth(team, bands, plan));
+    }
+  }
+  return results;
+}
+
+function prepareRoutes(data, rules, candidates, context, teams) {
   const { underground, guardEvery } = context.settings;
   const startFloor = 100, endFloor = Math.min(500, underground.FLOORS), bandSize = 50;
   const members = [...new Set(Object.values(teams).flat())];
@@ -166,27 +179,24 @@ function compareTeams(data, rules, candidates, context, current, base) {
     const { baseCosts } = evaluateBiomeScoring(data, rules, {}, { candidates: selected }, pool);
     bands.push(Object.fromEntries(members.map((id, i) => [id, baseCosts[i]])));
   }
-  const results = {};
-  for (const seed of [17, 29, 43]) {
-    const plan = buildRunPlan({
-      rules, runs: 2000, seed, startFloor, endFloor, bandSize, guardEvery,
-      wildCount: context.wild.length, guardCount: context.guards.length,
-      camp: underground.CAMP, extraFights: underground.EXTRA_FIGHTS,
-    });
-    for (const [key, team] of Object.entries(teams)) {
-      results[key] ??= { ids: team.map(i => candidates[i].id), cleared: [] };
-      results[key].cleared.push(simulateDepth(team, bands, plan));
-    }
-  }
-  return results;
+  const routeOptions = {
+    rules, runs: 2000, startFloor, endFloor, bandSize, guardEvery,
+    wildCount: context.wild.length, guardCount: context.guards.length,
+    camp: underground.CAMP, extraFights: underground.EXTRA_FIGHTS,
+  };
+  return { bands, routeOptions };
+}
+
+function roster(data, scores, full) {
+  return full
+    ? data.pokemon.map((mon, i) => ({ ...mon, rank: 5, taste: scores.pokemon[i].taste }))
+    : data.pokemon;
 }
 
 function replay(data, scores, full) {
   const rules = createRules(data);
   const view = full ? scores.full : scores;
-  const candidates = full
-    ? data.pokemon.map((mon, i) => ({ ...mon, rank: 5, taste: scores.pokemon[i].taste }))
-    : data.pokemon;
+  const candidates = roster(data, scores, full);
   const grades = App.buildModeGrades(view, State);
   const tower = floor => evaluatePool(data, rules, candidates, towerPool(data, rules, floor),
     floor === 140 ? view.tower : null);
@@ -213,18 +223,31 @@ function replay(data, scores, full) {
   };
 }
 
-function main() {
+function readInputs() {
   const root = path.resolve(__dirname, '../..');
   const read = file => fs.readFileSync(path.join(root, 'dev/local', file), 'utf8');
   const { scores, locales } = readScoreBundle(path.join(root, 'docs/scores.js'));
+  const clientSource = read('bundle-app.js');
   const data = createGameData({
-    clientSource: read('bundle-app.js'),
+    clientSource,
     localeSources: Object.fromEntries(CLIENT_PACK_LOCALES.map(code => [code, read('lang-' + code + '.js')])),
   });
   assert.equal(data.meta.clientSha, scores.meta.clientSha, 'Client and score snapshot differ');
   assert.deepEqual(data.meta.packs, scores.meta.packs);
   assert.deepEqual(data.pokemon.map(p => p.id), scores.pokemon.map(p => p.id));
   const names = Object.fromEntries(scores.pokemon.map((p, i) => [p.id, locales['zh-Hans'].names.pokemon[i]]));
+  return { clientSource, data, scores, names };
+}
+
+function readStudy(file) {
+  const inputs = readInputs();
+  const previous = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual(previous.meta, inputs.scores.meta, 'Rebuild the study with matching inputs');
+  return { ...inputs, previous };
+}
+
+function main() {
+  const { data, scores, names } = readInputs();
   const report = { meta: scores.meta, names, baseline: replay(data, scores, false), full: replay(data, scores, true) };
   process.stdout.write(JSON.stringify(report) + '\n');
 }
@@ -232,4 +255,5 @@ function main() {
 if (require.main === module) main();
 module.exports = {
   summarizePool, combinePools, towerPool, evaluatePool, compare, pickTrio, substitutions, towerDuration,
+  readStudy, roster, prepareRoutes,
 };
