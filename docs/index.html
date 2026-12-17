@@ -157,20 +157,23 @@
   <dialog id="dialog" class="detail-dialog" aria-labelledby="dialog-title">
     <div class="dialog-shell">
       <header class="dialog-header">
+        <div class="detail-sprite-wrap" id="dialog-sprite"></div>
         <div class="dialog-title-wrap">
           <p class="eyebrow" id="dialog-eyebrow"></p>
           <h2 id="dialog-title"></h2>
+          <div class="detail-tags" id="dialog-tags"></div>
         </div>
+        <div class="detail-score-box" id="dialog-score"></div>
         <button id="dialog-close" class="icon-button" type="button" aria-label="关闭详情弹窗" title="关闭详情弹窗">
           <span aria-hidden="true">×</span>
         </button>
       </header>
-      <nav id="detail-nav" class="detail-navigation" aria-label="跳转到详情章节">
-        <button class="button" type="button" data-detail-jump="formula" aria-controls="detail-formula">公式拆解</button>
-        <button class="button" type="button" data-detail-jump="matchups" aria-controls="detail-matchups">对局表现</button>
-        <button class="button" type="button" data-detail-jump="types" aria-controls="detail-types">属性克制</button>
-        <button class="button" type="button" data-detail-jump="moves" aria-controls="detail-moves">招式</button>
-      </nav>
+      <div id="detail-nav" class="detail-navigation" role="tablist" aria-label="宝可梦详情">
+        <button type="button" role="tab" id="detail-tab-overview" data-detail-tab="overview" aria-controls="detail-overview" aria-selected="true">概览</button>
+        <button type="button" role="tab" id="detail-tab-learnset" data-detail-tab="learnset" aria-controls="detail-learnset" aria-selected="false" tabindex="-1">招式与属性</button>
+        <button type="button" role="tab" id="detail-tab-matchups" data-detail-tab="matchups" aria-controls="detail-matchups" aria-selected="false" tabindex="-1">对局表现</button>
+        <button type="button" role="tab" id="detail-tab-formula" data-detail-tab="formula" aria-controls="detail-formula" aria-selected="false" tabindex="-1">评分明细</button>
+      </div>
       <div id="dialog-body" class="dialog-body"></div>
     </div>
   </dialog>

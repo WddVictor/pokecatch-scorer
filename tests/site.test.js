@@ -854,7 +854,7 @@ function localSite(hash, language = 'en', createElement = () => ({ remove() {} }
     top: { setAttribute() {} },
     boards: { setAttribute() {} },
     app: { addEventListener: (name, callback) => events.set('app:' + name, callback) },
-    'dialog-body': { addEventListener() {}, querySelector: (selector) => detailSections.get(selector) || null },
+    'dialog-body': { addEventListener: (name, callback) => events.set('detail:' + name, callback), querySelector: (selector) => detailSections.get(selector) || null },
   };
   const base = pathToFileURL(path.join(docsDir, 'index.html'));
   const doc = {
@@ -939,6 +939,132 @@ test('a missing full-build Tower efficiency array triggers retry instead of reve
   assert.match(site.containers.top.innerHTML, /data-score-retry="full"/);
 });
 
+function installDetailNavigation(site) {
+  const nav = site.containers['detail-nav'] = {
+    addEventListener: (name, fn) => site.events.set('nav:' + name, fn),
+    setAttribute() {},
+    querySelectorAll: () => tabs,
+  };
+  const tabs = extractTags(readFile('docs/index.html'), 'button')
+    .filter((tag) => readAttr(tag, 'data-detail-tab'))
+    .map((tag) => {
+      const key = readAttr(tag, 'data-detail-tab');
+      assert.equal(readAttr(tag, 'role'), 'tab');
+      assert.equal(readAttr(tag, 'aria-controls'), 'detail-' + key);
+      assert.equal(readAttr(tag, 'id'), 'detail-tab-' + key);
+      site.containers['detail-' + key] = {};
+      return {
+        dataset: { detailTab: key },
+        closest() { return this; },
+        focus() { nav.focused = key; },
+        setAttribute(name, value) { this[name] = value; },
+      };
+    });
+  assert.deepEqual(tabs.map(tab => tab.dataset.detailTab), ['overview', 'learnset', 'matchups', 'formula']);
+  return { tabs, nav };
+}
+
+test('detail tabs keep the summary focused and switch panels without touching the board', async () => {
+  const site = localSite('#q=445', 'zh-Hans');
+  const { tabs, nav } = installDetailNavigation(site);
+  for (const name of ['title', 'eyebrow', 'score', 'sprite', 'tags']) site.containers['dialog-' + name] = {};
+  const start = site.init();
+  site.complete(/^locales\/zh-Hans\.ui/);
+  site.complete(/^locales\/zh-Hans\.names/);
+  await start;
+  const index = site.win.SCORES.pokemon.findIndex(p => p.id === 445);
+  const html = site.openDetail(index);
+  assert.match(site.containers['dialog-title'].textContent, /烈咬陆鲨/);
+  assert.match(site.containers['dialog-eyebrow'].textContent, /#445/);
+  assert.match(site.containers['dialog-score'].innerHTML, /总览评分.*detail-score/);
+  assert.match(site.containers['dialog-sprite'].innerHTML, /445\.png/);
+  assert.match(site.containers['dialog-tags'].innerHTML, /type-dragon/);
+  const panels = extractTags(html, 'section').filter(tag => readAttr(tag, 'role') === 'tabpanel');
+  assert.equal(panels.length, 4);
+  panels.forEach((tag, i) => {
+    assert.equal(readAttr(tag, 'aria-labelledby'), 'detail-tab-' + tabs[i].dataset.detailTab);
+    assert.equal(/\shidden\b/.test(tag), i !== 0);
+  });
+  assert.deepEqual(tabs.map(tab => tab.textContent), ['概览', '招式与属性', '对局表现', '评分明细']);
+  const overview = html.slice(0, html.indexOf('id="detail-learnset"'));
+  assert.match(overview, /推荐口味.*data-detail-stats/s);
+  assert.doesNotMatch(overview, /formula-note|moves-table|type-chart-grid|中位数/);
+  assert.match(html, /<details class="formula-notes"><summary>计算说明<\/summary>.*中位数/s);
+  assert.match(html, /<details class="type-chart-popover"><summary>属性克制<\/summary>/);
+  assert.doesNotMatch(html, /悬停查看倍率|class="type-chart-summary"/);
+  assert.match(html, /<h3 class="sr-only">对局表现<\/h3>/);
+  assert.match(html, /<h3 class="sr-only">评分明细<\/h3>/);
+  assert.match(html, /<h3 class="sr-only">属性克制<\/h3>/);
+
+  const assertSelected = (key) => {
+    for (const { dataset, tabIndex, 'aria-selected': selected } of tabs) {
+      const active = dataset.detailTab === key;
+      assert.equal(selected, String(active));
+      assert.equal(tabIndex, active ? 0 : -1);
+      assert.equal(site.containers['detail-' + dataset.detailTab].hidden, !active);
+    }
+  };
+  assertSelected('overview');
+  site.events.get('nav:click')({ target: tabs[1] });
+  assertSelected('learnset');
+  for (const [startIndex, key, expected] of [[1, 'End', 'formula'], [3, 'ArrowRight', 'overview'],
+    [0, 'ArrowLeft', 'formula'], [3, 'Home', 'overview']]) {
+    site.events.get('nav:keydown')({ target: tabs[startIndex], key, preventDefault() {} });
+    assertSelected(expected);
+    assert.equal(nav.focused, expected);
+  }
+  site.events.get('nav:click')({ target: tabs[2] });
+  assertSelected('matchups');
+  site.openDetail(index);
+  assertSelected('overview');
+  assert.equal(site.win.location.hash, '#q=445');
+});
+
+test('matchup selections open the corresponding score breakdown and keep the formula collapsed', async () => {
+  for (const [mode, kind] of [['bosses', 'boss'], ['biomes', 'biome'], ['league', 'trainer'], ['tower', null]]) {
+    const site = localSite('#tab=' + mode + '&q=445');
+    const { tabs } = installDetailNavigation(site);
+    const start = site.init();
+    site.complete(/^locales\/en\.ui/);
+    site.complete(/^locales\/en\.names/);
+    await start;
+    const formula = {
+      set innerHTML(html) {
+        this.html = html;
+        site.detailSections.set('.formula-notes', { open: false });
+      },
+      get innerHTML() { return this.html; },
+    };
+    site.detailSections.set('[data-matchup-content="formula"]', formula);
+    const index = site.win.SCORES.pokemon.findIndex(p => p.id === 445);
+    site.openDetail(index);
+    for (const { src } of site.scripts) {
+      if (/^(scores|matchups)\//.test(src)) site.complete(new RegExp('^' + src + '$'));
+    }
+    assert.match(formula.innerHTML, /<details class="formula-notes"><summary>How scoring works<\/summary>/, mode);
+    if (!kind) continue;
+    site.events.get('nav:click')({ target: tabs[3] });
+    site.detailSections.get('.formula-notes').open = true;
+    site.events.get('nav:click')({ target: tabs[2] });
+    const select = { focus() { this.focused = true; } };
+    site.detailSections.set(`[data-detail-select="${kind}"]`, select);
+    site.events.get('detail:click')({
+      target: { closest: selector => selector === '[data-focus-entity]'
+        ? { dataset: { focusEntity: kind, entityIndex: '1' } } : null },
+    });
+    assert.equal(tabs[3]['aria-selected'], 'true');
+    assert.equal(select.focused, true);
+    assert.equal(site.detailSections.get('.formula-notes').open, true);
+    assert.match(formula.innerHTML, /<option value="1" selected>/);
+    site.events.get('detail:change')({
+      target: { closest: selector => selector === '[data-detail-select]'
+        ? { dataset: { detailSelect: kind }, value: '0' } : null },
+    });
+    assert.match(formula.innerHTML, /<option value="0" selected>/);
+    assert.equal(site.detailSections.get('.formula-notes').open, true);
+  }
+});
+
 test('Overall details show the same weighted calculation as the ranking and skip missing scores', async () => {
   const site = localSite('#q=445', 'zh-Hans');
   const scores = site.win.SCORES;
@@ -1010,8 +1136,8 @@ test('ranking cards and details show one shared taste across boards and purposes
   assert.match(detail, /<th scope="row">地下<\/th><td>0 分<\/td><\/tr>/);
   assert.match(detail, /<th scope="row">竞技塔<\/th><td>\+4 分<\/td>/);
   assert.match(detail, /<th scope="row">联盟<\/th><td>−2.5 分<\/td>/);
-  assert.match(detail, /<th scope="col">该组合口味收益<\/th>/);
-  assert.doesNotMatch(detail, /最优口味组合|距单项最优/);
+  assert.match(detail, /<th scope="col">推荐收益<\/th>/);
+  assert.doesNotMatch(detail, /最优组合|距单项最优/);
 });
 
 async function recommendedTasteSite(createElement, language = 'en', hasTower = false) {
@@ -1043,39 +1169,39 @@ function assertTasteComparison(html) {
   const rows = [...visible.matchAll(/<tr><th scope="row">([^<]+)<\/th><td>(.*?)<\/td><td>(.*?)<\/td><\/tr>/gs)]
     .map(([, mode, gain, best]) => [mode, gain, best.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()]);
   assert.deepEqual(rows, [
-    ['Bosses', '+1.5 pts', '▲ Spicy ▼ Dry · +1.5 pts'],
+    ['Bosses', '+1.5 pts', 'Already optimal'],
     ['Underground', '−0.25 pts', '▲ Bitter ▼ Spicy · +2.25 pts'],
     ['League', '−1.65 pts', '▲ Sweet ▼ Sour · −1.25 pts'],
   ]);
-  assert.match(table, /<caption>Estimated score change from neutral tastes at R5<\/caption>/);
-  assert.match(table, /<th scope="col">Recommended pair gain<\/th>/);
-  assert.match(table, /<th scope="col">Best flavor pair<\/th>/);
-  assert.match(table, /<span class="sr-only">Likes: Spicy<\/span>/);
-  assert.match(table, /<span class="sr-only">Dislikes: Dry<\/span>/);
+  assert.match(table, /<caption>vs neutral R5<\/caption>/);
+  assert.match(table, /<th scope="col">Recommended<\/th>/);
+  assert.match(table, /<th scope="col">Best pair<\/th>/);
+  assert.match(table, /<span class="sr-only">Likes: Bitter<\/span>/);
+  assert.match(table, /<span class="sr-only">Dislikes: Spicy<\/span>/);
 }
 
-test('details show the best pair for each mode even when it matches the recommended pair', async () => {
+test('details show alternatives and mark optimal recommendations without repeating the same flavors', async () => {
   const site = await recommendedTasteSite();
   assertTasteComparison(site.openDetail(site.index));
   site.setHash('#q=445&full=1&fields=bosses');
   site.complete(/^scores\/full-[a-f0-9]+\.js$/);
   const fullDetail = site.openDetail(site.index);
   assertTasteComparison(fullDetail);
-  assert.match(fullDetail, /Boost · Likes.*Spicy.*Penalty · Dislikes.*Dry/s);
+  assert.match(fullDetail, /Likes.*Spicy.*Dislikes.*Dry/s);
 });
 
 test('Chinese taste comparisons localize the headers and best flavors', async () => {
   const traditional = await recommendedTasteSite(undefined, 'zh-Hant', true);
   const traditionalDetail = traditional.openDetail(traditional.index);
   assert.match(traditionalDetail, /四項綜合收益 \+0\.17 分/);
-  assert.match(traditionalDetail, /<th scope="col">該組合口味收益<\/th><th scope="col">最優口味組合<\/th>/);
-  assert.match(traditionalDetail, /▼ 澀味/);
+  assert.match(traditionalDetail, /<th scope="col">推薦收益<\/th><th scope="col">最優組合<\/th>/);
+  assert.match(traditionalDetail, /已最優/);
 
   const simplified = await recommendedTasteSite(undefined, 'zh-Hans', true);
   const simplifiedDetail = simplified.openDetail(simplified.index);
   assert.match(simplifiedDetail, /四项综合收益 \+0\.17 分/);
-  assert.match(simplifiedDetail, /<th scope="col">该组合口味收益<\/th><th scope="col">最优口味组合<\/th>/);
-  assert.match(simplifiedDetail, /▼ 涩味/);
+  assert.match(simplifiedDetail, /<th scope="col">推荐收益<\/th><th scope="col">最优组合<\/th>/);
+  assert.match(simplifiedDetail, /已最优/);
 });
 
 async function tastePopoverSite(language = 'en', hasTower = false) {

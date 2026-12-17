@@ -1758,9 +1758,11 @@ html[lang="zh-CN"] .results-heading h2 {
 }
 
 .detail-dialog {
-  width: min(980px, calc(100vw - 24px));
-  max-width: 980px;
-  max-height: min(92vh, 1040px);
+  width: min(900px, calc(100% - 24px));
+  height: min(560px, calc(100vh - 24px));
+  height: min(560px, calc(100dvh - 24px));
+  max-width: 100%;
+  max-height: 100%;
   margin: auto;
   padding: 0;
   border: 1px solid var(--border-strong);
@@ -1780,19 +1782,28 @@ body.dialog-open {
 }
 
 .dialog-shell {
-  display: flex;
-  flex-direction: column;
-  max-height: min(92vh, 1040px);
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  height: 100%;
 }
 
 .dialog-header {
-  display: flex;
+  display: grid;
+  grid-template-areas: "sprite title score close";
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 9rem) auto;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 14px 18px;
+  padding: 10px 16px;
   border-bottom: 2px solid var(--pixel-edge);
   background: color-mix(in srgb, var(--accent) 13%, var(--bg-elev));
+}
+
+.dialog-title-wrap {
+  grid-area: title;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .eyebrow {
@@ -1806,7 +1817,10 @@ body.dialog-open {
 .dialog-title-wrap h2 {
   font-size: clamp(19px, 2vw, 24px);
   line-height: 1.15;
-  overflow-wrap: anywhere;
+}
+
+.dialog-header > .icon-button {
+  grid-area: close;
 }
 
 .icon-button {
@@ -1831,33 +1845,23 @@ body.dialog-open {
 }
 
 .dialog-body {
+  min-width: 0;
   min-height: 0;
-  padding: 16px 18px 24px;
+  padding: 14px 16px 16px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scroll-padding-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+  scroll-padding-block: 10px;
+  scrollbar-gutter: stable;
   scrollbar-width: thin;
 }
 
-.detail-hero {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(160px, 220px);
-  gap: 16px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--panel-radius);
-  background: var(--card);
-  align-items: center;
-}
-
 .detail-sprite-wrap {
+  grid-area: sprite;
   display: flex;
 }
 
-.detail-sprite-wrap .sprite {
+.detail-sprite-wrap .sprite-xl {
+  --sprite-size: 72px;
   border-radius: var(--panel-radius);
   background:
     radial-gradient(
@@ -1868,27 +1872,43 @@ body.dialog-open {
     var(--sprite-bg);
 }
 
-.detail-identity {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  min-width: 0;
-}
-
 .detail-navigation {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 9px 18px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 6px 16px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-elev);
 }
 
-.detail-navigation .button {
-  min-height: 34px;
-  padding-inline: 9px;
-  box-shadow: none;
+.detail-navigation > button[role="tab"] {
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-block-end-width: 3px;
+  border-radius: var(--panel-radius);
   background: var(--card);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.detail-navigation > button[role="tab"]:hover {
+  background: var(--card-hover);
+  color: var(--text);
+}
+
+.detail-navigation > button[role="tab"][aria-selected="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--card));
+  color: var(--accent-strong);
+}
+
+.detail-navigation > button[role="tab"]:focus-visible {
+  outline-offset: -5px;
 }
 
 .detail-alt {
@@ -1899,35 +1919,57 @@ body.dialog-open {
 .detail-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  gap: 4px 6px;
 }
 
 .detail-score-box {
+  grid-area: score;
+  min-width: 0;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--panel-radius);
-  padding: 10px 12px;
+  padding: 6px 10px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
-  text-align: right;
+  text-align: end;
+  overflow-wrap: anywhere;
 }
 
 .detail-score {
-  font-size: 32px;
+  font-size: 30px;
   font-weight: 750;
   line-height: 1.05;
   letter-spacing: 0.015em;
   font-variant-numeric: tabular-nums;
 }
 
+.detail-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#detail-overview.detail-panel {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+
+#detail-overview > [data-detail-stats]:only-child {
+  grid-column: 1 / -1;
+}
+
 .detail-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 4px;
-  border-top: 1px solid var(--border);
+  min-width: 0;
+  padding-block-start: 6px;
+  border-block-start: 1px solid var(--pixel-edge);
 }
 
 .detail-matchup-content {
@@ -1938,7 +1980,7 @@ body.dialog-open {
 }
 
 .detail-section h3 {
-  font-size: 15px;
+  font-size: 16px;
   letter-spacing: -0.01em;
 }
 
@@ -2027,6 +2069,8 @@ body.dialog-open {
 .taste-comparison td { font-weight: 700; }
 .taste-comparison td > span { display: inline-block; }
 
+.detail-taste .taste-comparison { margin-top: 0; }
+
 .card-taste-popover .taste-comparison { font-size: 11px; }
 .card-taste-popover .taste-comparison :is(th, td) { padding: 3px 2px; }
 
@@ -2070,7 +2114,6 @@ body.dialog-open {
 }
 
 .stat-toggle input:checked::after { background: var(--accent-ink); }
-.stat-context { margin-bottom: 7px; }
 
 .stat-list {
   display: grid;
@@ -2111,8 +2154,12 @@ body.dialog-open {
 .stat-value { text-align: end; font-size: 14px; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 420px) {
-  .taste-pair,
-  .taste-pair-full { grid-template-columns: minmax(0, 1fr); }
+  .detail-taste .taste-pair {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 78px), 1fr));
+    gap: 6px;
+  }
+
+  .detail-taste .taste-card { padding-inline: 6px; }
 }
 
 @media (pointer: coarse) {
@@ -2204,11 +2251,17 @@ body.dialog-open {
   content: "▴";
 }
 
-.summary-hint {
-  font-size: 11px;
-  color: var(--muted);
-  font-weight: 500;
-  margin-left: auto;
+#detail-learnset :is(.table-wrap, .type-chart-popover) {
+  border-radius: var(--panel-radius);
+}
+
+#detail-learnset .type-chart-popover > summary:focus-visible {
+  outline-offset: -3px;
+}
+
+#detail-learnset .chart-type-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .type-chart-body {
@@ -2273,14 +2326,6 @@ body.dialog-open {
   opacity: 0.72;
 }
 
-.type-chart-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
 .type-chart-attacker {
   display: flex;
   flex-direction: column;
@@ -2304,6 +2349,8 @@ body.dialog-open {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
   font-size: 12px;
   font-weight: 650;
   color: var(--muted);
@@ -2311,8 +2358,8 @@ body.dialog-open {
 
 .detail-select-label select {
   height: 34px;
-  max-width: min(360px, 70vw);
-  border-radius: 8px;
+  max-width: min(360px, 100%);
+  border-radius: var(--panel-radius);
   border: 1px solid var(--border);
   background: var(--card);
   padding: 0 8px;
@@ -2349,6 +2396,28 @@ body.dialog-open {
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+.formula-notes {
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  background: var(--card);
+}
+
+.formula-notes > summary {
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.formula-notes[open] > summary {
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.formula-notes > .formula-note {
+  padding: 0 12px 8px;
 }
 
 .formula-note {
@@ -2708,40 +2777,20 @@ body.dialog-open {
 
   .detail-dialog {
     width: calc(100% - 12px);
-    max-height: calc(100dvh - 12px);
-  }
-
-  .dialog-shell {
-    max-height: calc(100dvh - 12px);
+    height: min(560px, calc(100vh - 12px));
+    height: min(560px, calc(100dvh - 12px));
   }
 
   .dialog-body {
-    padding: 12px 12px 20px;
-    gap: 13px;
+    padding: 12px;
   }
 
   .detail-navigation {
     padding-inline: 12px;
   }
 
-  .detail-hero {
-    grid-template-columns: 72px minmax(0, 1fr);
-    gap: 9px;
-    padding: 9px;
-  }
-
-  .detail-hero .sprite-xl {
-    --sprite-size: 72px;
-  }
-
-  .detail-score-box {
-    grid-column: 1 / -1;
-    flex-direction: row;
-    align-items: baseline;
-    justify-content: flex-start;
-    flex-wrap: wrap;
-    text-align: left;
-    gap: 4px 9px;
+  #detail-overview.detail-panel {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .formula-grid,
@@ -2768,6 +2817,36 @@ body.dialog-open {
 }
 
 @media (max-width: 535px) {
+  .dialog-header {
+    grid-template-areas:
+      "sprite title close"
+      "sprite score score";
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px 8px;
+    padding: 8px 12px;
+  }
+
+  .dialog-header > .icon-button {
+    align-self: start;
+  }
+
+  .detail-sprite-wrap .sprite-xl {
+    --sprite-size: 56px;
+  }
+
+  .detail-score-box {
+    flex-flow: row wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 8px;
+    padding-block: 3px;
+    text-align: start;
+  }
+
+  .detail-score {
+    font-size: 22px;
+  }
+
   .tab {
     gap: 4px;
     font-size: 12px;
@@ -2849,6 +2928,10 @@ body.dialog-open {
   }
 
   .tab[aria-selected="true"] {
+    border-color: Highlight;
+  }
+
+  .detail-navigation > button[role="tab"][aria-selected="true"] {
     border-color: Highlight;
   }
 }

@@ -640,6 +640,9 @@
       resultsPanel: byId('results-panel'),
       dialog: byId('dialog'),
       dialogTitle: byId('dialog-title'),
+      dialogSprite: byId('dialog-sprite'),
+      dialogTags: byId('dialog-tags'),
+      dialogScore: byId('dialog-score'),
       dialogEyebrow: byId('dialog-eyebrow'),
       dialogNav: byId('detail-nav'),
       dialogBody: byId('dialog-body'),
@@ -1251,14 +1254,14 @@
       setAttr(els.resultsPanel, 'aria-labelledby', `tab-${state.tab}`);
       if (els.dialogNav) {
         const labels = {
-          formula: t('detail.formulaTitle'),
+          overview: t('detail.overview'),
+          learnset: t('detail.learnset'),
           matchups: t('detail.matchupsShort'),
-          types: t('detail.typeChartTitle'),
-          moves: t('detail.movesShort'),
+          formula: t('detail.breakdown'),
         };
-        setAttr(els.dialogNav, 'aria-label', t('detail.jump'));
-        for (const button of els.dialogNav.querySelectorAll('[data-detail-jump]')) {
-          setText(button, labels[button.dataset.detailJump]);
+        setAttr(els.dialogNav, 'aria-label', t('detail.eyebrow'));
+        for (const button of els.dialogNav.querySelectorAll('[data-detail-tab]')) {
+          setText(button, labels[button.dataset.detailTab]);
         }
       }
       setAttr(els.dialogClose, 'aria-label', t('detail.closeAria'));
@@ -1380,9 +1383,14 @@
     }
 
     function handleTabKeydown(event) {
-      const current = event.target.closest('[data-tab]');
-      if (!current || !els.tabs) return;
-      const tabs = Array.from(els.tabs.querySelectorAll('[data-tab]'));
+      const next = adjacentTab(event, els.tabs, '[data-tab]');
+      if (next) selectTab(next.dataset.tab, { focus: true });
+    }
+
+    function adjacentTab(event, list, selector) {
+      const current = event.target.closest(selector);
+      if (!current || !list) return null;
+      const tabs = Array.from(list.querySelectorAll(selector));
       const index = tabs.indexOf(current);
       let nextIndex = null;
       if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
@@ -1391,7 +1399,7 @@
       else if (event.key === 'End') nextIndex = tabs.length - 1;
       if (nextIndex == null) return;
       event.preventDefault();
-      selectTab(tabs[nextIndex].dataset.tab, { focus: true });
+      return tabs[nextIndex];
     }
 
     function selectTab(tab, options) {
@@ -2198,6 +2206,12 @@
         + `<span class="raw">(${escapeHtml(formatNumber(value, 5))})</span>`;
     }
 
+    function formulaNotes(...lines) {
+      return `<details class="formula-notes"><summary>${escapeHtml(t('detail.calculation'))}</summary>`
+        + lines.map(line => `<p class="formula-note">${escapeHtml(line)}</p>`).join('')
+        + '</details>';
+    }
+
     function formulaGrid(rows) {
       return `<dl class="formula-grid">${rows.map(([label, value]) => (
         `<div class="formula-row"><dt>${escapeHtml(label)}</dt><dd>${value}</dd></div>`
@@ -2258,8 +2272,6 @@
         if (preferred) bossIndex = preferred.i;
       }
       const boss = activeScores.bosses[bossIndex];
-      const bossMon = scores.pokemon[boss.mon] || {};
-      const bossName = pokemonName(bossMon);
       const tuple = Array.isArray(boss.x) && Array.isArray(boss.x[index]) ? boss.x[index] : [];
       const bossTick = scores.constants
         && scores.constants.bossTick != null
@@ -2306,7 +2318,6 @@
       return `<div class="formula-subcard">`
         + `<div class="formula-select"><label class="detail-select-label">${escapeHtml(t('detail.selectBoss'))}`
         + `<select data-detail-select="boss">${options}</select></label></div>`
-        + `<h4>${escapeHtml(bossName)}</h4>`
         + formulaGrid(rows)
         + `<p class="formula-note">${escapeHtml(t('formula.boss.med', {
           o: formatNumber(boss.med && boss.med.o, 4),
@@ -2320,9 +2331,7 @@
           o: formatScore(thisO),
           d: formatScore(thisD),
         }))} · ${escapeHtml(t('score.score'))} ${escapeHtml(formatScore(thisScore))}</p>`
-        + `<p class="formula-note">${escapeHtml(t('formula.boss.formula', { tick: tickText }))}</p>`
-        + `<p class="formula-note">${escapeHtml(t('formula.boss.meanFormula'))}</p>`
-        + `<p class="formula-note">${escapeHtml(t('formula.scale'))}</p>`
+        + formulaNotes(t('formula.boss.formula', { tick: tickText }), t('formula.boss.meanFormula'), t('formula.scale'))
         + '</div>';
     }
 
@@ -2365,7 +2374,6 @@
       return `<div class="formula-subcard">`
         + `<div class="formula-select"><label class="detail-select-label">${escapeHtml(t('detail.selectBiome'))}`
         + `<select data-detail-select="biome">${options}</select></label></div>`
-        + `<h4>${escapeHtml(biomeName)}</h4>`
         + formulaGrid(rows)
         + `<div class="matchup-columns">`
         + `<div class="matchup-column"><h4>${escapeHtml(t('formula.biome.slowest'))}</h4>${biomeMatchupList(slowest, 'rounds')}</div>`
@@ -2383,8 +2391,7 @@
           o: formatScore(biome.o && biome.o[index]),
           d: formatScore(biome.d && biome.d[index]),
         }))} · ${escapeHtml(t('score.score'))} ${escapeHtml(formatScore(thisScore))}</p>`
-        + `<p class="formula-note">${escapeHtml(t('formula.biome.formula'))}</p>`
-        + `<p class="formula-note">${escapeHtml(t('formula.scale'))}</p>`
+        + formulaNotes(t('formula.biome.formula'), t('formula.scale'))
         + '</div>';
     }
 
@@ -2422,8 +2429,6 @@
       const med = tower.med || {};
       return `<div class="formula-subcard">`
         + formulaGrid(rows)
-        + `<p class="formula-note">${escapeHtml(t('formula.tower.formula'))}</p>`
-        + `<p class="formula-note">${escapeHtml(t('formula.scale'))}</p>`
         + `<h4>${escapeHtml(t('formula.tower.diagnostics'))}</h4>`
         + formulaGrid(diagnostics)
         + `<p class="formula-note">${escapeHtml(t('formula.tower.med', {
@@ -2431,6 +2436,7 @@
           d: formatNumber(med.d, 4),
           s: formatNumber(med.s, 4),
         }))}</p>`
+        + formulaNotes(t('formula.tower.formula'), t('formula.scale'))
         + '</div>';
     }
 
@@ -2490,9 +2496,7 @@
         }))}</p>`
         + `<h4>${escapeHtml(t('detail.leaguePerOpponent'))}</h4>`
         + `<div class="opponent-cost-list">${opponentRows}</div>`
-        + `<p class="formula-note">${escapeHtml(t('formula.league.formula'))}</p>`
-        + `<p class="formula-note">${escapeHtml(t('league.note'))}</p>`
-        + `<p class="formula-note">${escapeHtml(t('formula.scale'))}</p>`
+        + formulaNotes(t('formula.league.formula'), t('league.note'), t('formula.scale'))
         + '</div>';
     }
 
@@ -2535,10 +2539,7 @@
       return `<div class="formula-subcard">`
         + `<h4>${escapeHtml(t('formula.overall.components'))}</h4>`
         + `<div class="component-grid">${cards}</div>`
-        + `<p class="formula-note">${escapeHtml(t('formula.overall.formula'))}</p>`
-        + `<p class="formula-note">${escapeHtml(t('formula.overall.missing'))}</p>`
-        + `<p class="formula-note">${escapeHtml(expression)}</p>`
-        + `<p class="formula-note">${escapeHtml(t('detail.gradeExplanation'))}</p>`
+        + formulaNotes(t('formula.overall.formula'), t('formula.overall.missing'), expression, t('detail.gradeExplanation'))
         + '</div>';
     }
 
@@ -2804,17 +2805,18 @@
         ]);
         return `<div class="type-chart-attacker">`
           + `<h4>${escapeHtml(t('detail.typeChartAttacker', { types: typeLabel(attackType) }))}</h4>`
-          + `<div class="type-chart-grid">${grid}</div>`
-          + `<div class="type-chart-summary">${summary}</div>`
+          + `<div class="type-chart-grid" aria-hidden="true">${grid}</div>`
+          + `<div class="sr-only">${summary}</div>`
           + '</div>';
       }).join('');
 
       return `<details class="type-chart-popover">`
-        + `<summary>${escapeHtml(t('detail.typeChartTitle'))}<span class="summary-hint">${escapeHtml(t('detail.typeChartHint'))}</span></summary>`
+        + `<summary>${escapeHtml(t('detail.typeChartTitle'))}</summary>`
         + '<div class="type-chart-body">'
+        + `<h3 class="sr-only">${escapeHtml(t('detail.typeChartTitle'))}</h3>`
         + `<h4>${escapeHtml(t('detail.typeChartDefender', { types: typeList }))}</h4>`
-        + `<div class="type-chart-grid">${defGrid}</div>`
-        + `<div class="type-chart-summary">${defSummary}</div>`
+        + `<div class="type-chart-grid" aria-hidden="true">${defGrid}</div>`
+        + `<div class="sr-only">${defSummary}</div>`
         + atkSections
         + '</div></details>';
     }
@@ -2935,7 +2937,14 @@
         else if (section === 'moves') {
           setText(els.dialogBody.querySelector('#detail-moves'), detailMovesTitle(pokemon));
           content.innerHTML = detailMovesContent(pokemon);
-        } else content.innerHTML = detailMatchupContent(section);
+        } else {
+          const notesOpen = section === 'formula' && els.dialogBody.querySelector('.formula-notes')?.open;
+          content.innerHTML = detailMatchupContent(section);
+          if (notesOpen) {
+            const notes = els.dialogBody.querySelector('.formula-notes');
+            if (notes) notes.open = true;
+          }
+        }
       }
     }
 
@@ -3022,7 +3031,7 @@
         let pair = '—';
         if (hasBestPair(best)) {
           const matchesRecommendation = best.up === taste.up && best.down === taste.down;
-          pair = compact && matchesRecommendation
+          pair = matchesRecommendation
             ? escapeHtml(t('card.tasteAlreadyOptimal'))
             : `${flavor(best.up, 'up', '▲', 'card.tasteLikes')} ${flavor(best.down, 'down', '▼', 'card.tasteDislikes')}`
               + ` <span>· ${points(best.delta)}</span>`;
@@ -3033,8 +3042,8 @@
       return '<table class="taste-comparison">'
         + `<caption>${escapeHtml(t(compact ? 'card.tasteImpact' : 'detail.tasteImpact'))}</caption>`
         + `<thead><tr><th scope="col">${escapeHtml(t('detail.tasteMode'))}</th>`
-        + `<th scope="col">${escapeHtml(t(compact ? 'card.tastePairGain' : 'detail.tastePairGain'))}</th>`
-        + (hasBest ? `<th scope="col">${escapeHtml(t(compact ? 'card.tasteBestPair' : 'detail.tasteBestPair'))}</th>` : '')
+        + `<th scope="col">${escapeHtml(t('card.tastePairGain'))}</th>`
+        + (hasBest ? `<th scope="col">${escapeHtml(t('card.tasteBestPair'))}</th>` : '')
         + `</tr></thead><tbody>${rows}</tbody></table>`;
     }
 
@@ -3056,7 +3065,7 @@
         + (taste.down
           ? card(taste.down, t('detail.tasteDown'), '−' + formatPercent(scores.constants?.tasteDislike ?? 0.2, 2))
           : '');
-      return '<section class="detail-section" aria-labelledby="detail-taste-heading">'
+      return '<section class="detail-section detail-taste" aria-labelledby="detail-taste-heading">'
         + '<div class="detail-section-heading">'
         + `<h3 id="detail-taste-heading">${escapeHtml(t('detail.tasteTitle'))}</h3>`
         + tasteOverallHtml(taste)
@@ -3084,7 +3093,7 @@
         + `<strong class="stat-value">${escapeHtml(formatNumber(values[key], 0))}</strong>`
         + '</dd></div>'
       )).join('');
-      return `<p class="note stat-context">${escapeHtml(t('detail.statContext', { rank, taste: tasteLabel }))}</p>`
+      return `<p class="sr-only">${escapeHtml(t('detail.statContext', { rank, taste: tasteLabel }))}</p>`
         + `<dl class="stat-list">${rows}</dl>`;
     }
 
@@ -3095,7 +3104,7 @@
         + `<input type="checkbox" role="switch" data-detail-stat-toggle="${key}"${dialogState.statPreview[key] ? ' checked' : ''}>`
         + `<span>${escapeHtml(label)}</span></label>`
       );
-      return '<section class="detail-section" aria-labelledby="detail-stats-heading">'
+      return '<section class="detail-section detail-stats" aria-labelledby="detail-stats-heading">'
         + '<div class="detail-section-heading">'
         + `<h3 id="detail-stats-heading">${escapeHtml(t('detail.statsTitle'))}</h3>`
         + '<div class="stat-controls">'
@@ -3112,56 +3121,60 @@
       return scoreStatusHtml(detailScoreKeys('stats')) || detailStatsHtml(pokemon);
     }
 
-    function detailHtml(pokemon) {
-      const index = dialogState.index;
-      const tab = dialogState.tab;
+    function renderDetailHeader(pokemon) {
+      const { index, tab } = dialogState;
       const name = pokemonName(pokemon);
       const otherName = alternateName('pokemon', index, name);
-      const types = Array.isArray(pokemon.types) ? pokemon.types : [];
-      const currentScore = scoreForTab(modeGrades, State, {
-        tab,
-        fields: state.fields,
-      }, index);
-      const band = scoreBand(currentScore);
       const rarity = pokemon.rarity || 'common';
-
-      return `<section class="detail-hero">`
-        + `<div class="detail-sprite-wrap">${spriteHtml(pokemon.id, name, escapeHtml, 'xl', t('sprite.fallback', { name }), pokemon.dex)}</div>`
-        + '<div class="detail-identity">'
-        + (otherName && otherName !== name
-          ? `<p class="detail-alt">${escapeHtml(otherName)}</p>`
-          : '')
-        + `<div class="type-row">${typeBadgesForTypes(types, true)}</div>`
-        + '<div class="detail-tags">'
-        + `<span class="tag rarity-${escapeHtml(rarity)}">${escapeHtml(t(`rarity.${rarity}`))}</span>`
-        + `<span class="tag">${escapeHtml(regionName(pokemon.region))}</span>`
-        + '</div></div>'
-        + '<div class="detail-score-box">'
-        + `<span class="muted small">${escapeHtml(t('score.current', { tab: t(`tabs.${tab}`) }))}</span>`
-        + `<strong class="detail-score score-text-${band}">${escapeHtml(currentScore == null ? '—' : formatScore(currentScore))}</strong>`
-        + `<span class="muted small">${escapeHtml(t('results.scaleHint'))}</span>`
-        + '</div></section>'
-        + detailTasteHtml(activeTaste(index))
-        + '<div data-detail-stats>' + detailStatsContent(pokemon) + '</div>'
-        + '<section class="detail-section">'
-        + `<h3 id="detail-moves" tabindex="-1">${escapeHtml(detailMovesTitle(pokemon))}</h3>`
-        + '<div data-detail-moves>' + detailMovesContent(pokemon) + '</div>'
-        + '</section>'
-        + '<section class="detail-section">'
-        + `<h3 id="detail-types" tabindex="-1">${escapeHtml(t('detail.typeChartTitle'))}</h3>`
-        + typeChartHtml(pokemon)
-        + '</section>'
-        + '<section class="detail-section formula-section">'
-        + `<h3 id="detail-formula" tabindex="-1">${escapeHtml(t('detail.formulaTitle'))} · ${escapeHtml(t(`tabs.${tab}`))}</h3>`
-        + `<div class="detail-matchup-content" data-matchup-content="formula">${detailMatchupContent('formula')}</div>`
-        + '</section>'
-        + '<section class="detail-section">'
-        + `<h3 id="detail-matchups" tabindex="-1">${escapeHtml(t('detail.bestWorstTitle'))}</h3>`
-        + `<div class="detail-matchup-content" data-matchup-content="matchups">${detailMatchupContent('matchups')}</div>`
-        + '</section>';
+      const currentScore = scoreForTab(modeGrades, State, { tab, fields: state.fields }, index);
+      setText(els.dialogTitle, name);
+      setText(els.dialogEyebrow, [t('detail.dex', { dex: pokemon.dex }), regionName(pokemon.region)].join(' · '));
+      if (els.dialogSprite) {
+        els.dialogSprite.innerHTML = spriteHtml(pokemon.id, name, escapeHtml, 'xl', t('sprite.fallback', { name }), pokemon.dex);
+      }
+      if (els.dialogTags) {
+        els.dialogTags.innerHTML = typeBadgesForTypes(pokemon.types, true)
+          + `<span class="tag rarity-${escapeHtml(rarity)}">${escapeHtml(t(`rarity.${rarity}`))}</span>`
+          + (otherName && otherName !== name ? `<span class="detail-alt">${escapeHtml(otherName)}</span>` : '');
+      }
+      if (els.dialogScore) {
+        els.dialogScore.innerHTML = `<span class="muted small">${escapeHtml(t('score.current', { tab: t(`tabs.${tab}`) }))}</span>`
+          + `<strong class="detail-score score-text-${scoreBand(currentScore)}">${escapeHtml(currentScore == null ? '—' : formatScore(currentScore))}</strong>`;
+      }
     }
 
-    function renderDetail(focusSelectKind) {
+    function detailHtml(pokemon) {
+      const panel = (key, content) => (
+        `<section id="detail-${key}" class="detail-panel" role="tabpanel" aria-labelledby="detail-tab-${key}"`
+        + ` tabindex="0"${key === dialogState.panel ? '' : ' hidden'}>${content}</section>`
+      );
+      return panel('overview', detailTasteHtml(activeTaste(dialogState.index))
+        + '<div data-detail-stats>' + detailStatsContent(pokemon) + '</div>')
+        + panel('learnset', typeChartHtml(pokemon)
+          + '<section class="detail-section">'
+          + `<h3 id="detail-moves">${escapeHtml(detailMovesTitle(pokemon))}</h3>`
+          + '<div data-detail-moves>' + detailMovesContent(pokemon) + '</div></section>')
+        + panel('matchups', `<h3 class="sr-only">${escapeHtml(t('detail.matchupsShort'))}</h3>`
+          + `<div class="detail-matchup-content" data-matchup-content="matchups">${detailMatchupContent('matchups')}</div>`)
+        + panel('formula', `<h3 class="sr-only">${escapeHtml(t('detail.breakdown'))}</h3>`
+          + `<div class="detail-matchup-content" data-matchup-content="formula">${detailMatchupContent('formula')}</div>`);
+    }
+
+    function selectDetailPanel(key) {
+      if (!dialogState || !els.dialogNav) return;
+      if (dialogState.panel !== key) els.dialogBody.scrollTop = 0;
+      dialogState.panel = key;
+      for (const button of els.dialogNav.querySelectorAll('[data-detail-tab]')) {
+        const name = button.dataset.detailTab;
+        const selected = key === name;
+        button.setAttribute('aria-selected', String(selected));
+        button.tabIndex = selected ? 0 : -1;
+        const panel = byId(`detail-${name}`);
+        if (panel) panel.hidden = !selected;
+      }
+    }
+
+    function renderDetail() {
       if (!dialogState || !els.dialogBody) return;
       const pokemon = scores.pokemon[dialogState.index];
       if (!pokemon) return;
@@ -3171,21 +3184,11 @@
       const loader = activeMatchupLoader();
       loader.load(detailDependency('formula'));
       loader.load(detailDependency('matchups'));
-      const name = pokemonName(pokemon);
-      setText(els.dialogTitle, name);
-      setText(
-        els.dialogEyebrow,
-        `${t('detail.eyebrow')} · ${t('detail.dex', { dex: pokemon.dex })}`,
-      );
+      renderDetailHeader(pokemon);
       const scrollTop = els.dialogBody.scrollTop;
       els.dialogBody.innerHTML = detailHtml(pokemon);
+      selectDetailPanel(dialogState.panel);
       els.dialogBody.scrollTop = scrollTop;
-      if (focusSelectKind) {
-        const select = els.dialogBody.querySelector(`[data-detail-select="${focusSelectKind}"]`);
-        if (select && typeof select.focus === 'function') {
-          select.focus({ preventScroll: true });
-        }
-      }
     }
 
     function onDialogClosed() {
@@ -3219,6 +3222,7 @@
       dialogState = {
         index,
         tab: state.tab,
+        panel: 'overview',
         focusBoss: Number.isInteger(ctx.bossIndex) ? ctx.bossIndex : null,
         focusBiome: Number.isInteger(ctx.biomeIndex) ? ctx.biomeIndex : null,
         focusTrainer: Number.isInteger(ctx.trainerIndex) ? ctx.trainerIndex : null,
@@ -3256,30 +3260,26 @@
       }
       const select = event.target.closest('[data-detail-select]');
       if (!select) return;
-      const kind = select.dataset.detailSelect;
-      const value = Number(select.value);
-      if (!Number.isFinite(value)) return;
-      if (kind === 'boss') dialogState.focusBoss = value;
-      else if (kind === 'biome') dialogState.focusBiome = value;
-      else if (kind === 'trainer') dialogState.focusTrainer = value;
-      renderDetail(kind);
+      focusDetailEntity(select.dataset.detailSelect, Number(select.value));
     }
 
     function onDetailClick(event) {
       if (!dialogState) return;
       if (retryScoreAssets(event) || retryMatchups(event)) return;
       const button = event.target.closest('[data-focus-entity]');
-      if (!button) return;
-      const kind = button.dataset.focusEntity;
-      const value = Number(button.dataset.entityIndex);
-      if (!Number.isFinite(value)) return;
+      if (button) focusDetailEntity(button.dataset.focusEntity, Number(button.dataset.entityIndex));
+    }
+
+    function focusDetailEntity(kind, value) {
+      if (!Number.isInteger(value)) return;
       if (kind === 'boss') dialogState.focusBoss = value;
       else if (kind === 'biome') dialogState.focusBiome = value;
       else if (kind === 'trainer') dialogState.focusTrainer = value;
-      renderDetail(kind);
+      else return;
+      selectDetailPanel('formula');
+      refreshDetailSection('formula');
       const select = els.dialogBody.querySelector(`[data-detail-select="${kind}"]`);
-      if (select) select.scrollIntoView({ block: 'nearest' });
-      else jumpTo(byId('detail-formula'));
+      (select || byId('detail-formula'))?.focus({ preventScroll: true });
     }
 
     function onAppClick(event) {
@@ -3499,8 +3499,14 @@
       if (els.dialogClose) els.dialogClose.addEventListener('click', closeDetail);
       if (els.dialogNav) {
         els.dialogNav.addEventListener('click', (event) => {
-          const shortcut = event.target.closest('[data-detail-jump]');
-          if (shortcut) jumpTo(byId(`detail-${shortcut.dataset.detailJump}`));
+          const button = event.target.closest('[data-detail-tab]');
+          if (button) selectDetailPanel(button.dataset.detailTab);
+        });
+        els.dialogNav.addEventListener('keydown', (event) => {
+          const next = adjacentTab(event, els.dialogNav, '[data-detail-tab]');
+          if (!next) return;
+          selectDetailPanel(next.dataset.detailTab);
+          next.focus();
         });
       }
       if (els.dialogBody) {

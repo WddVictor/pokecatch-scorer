@@ -42,7 +42,7 @@ Boss 战、地下、竞技塔、联盟分别占 **2、2、1、1 份**。默认�
 - **先选通用配方。** 在各玩法都不低于中性的组合中，选综合收益最高的一组。若每组都有掉分，先把最差一项的损失降到最低，再比综合收益，不再调整强项。综合收益相同优先原配方，再按固定枚举顺序选择。
 - **兼顾强项。** 看各玩法 R5 中性分在未筛选的上榜形态中排第几，同分并列。最佳名次唯一时，取该玩法分数最高的合格配方，同分优先综合收益高者。合格要求各项都不低于中性，且相对通用配方综合少不超过 0.25 分、任一玩法少不超过 1 分。强项至少多得 0.25 分才采用这项调整。并列强项和未上榜形态跳过调整。
 - **减少重复培养。** 历史配方也符合上述条件，且强项比拟选方案落后不足 0.25 分时，优先保留历史配方。没有唯一强项时也保留合格的历史配方。两个损失上限的比较对象是本次通用配方，旧版本的分差可能更大。
-- **读懂浮窗和详情。** 两列收益都以该形态的 R5 中性口味为基准。浮窗中「推荐收益」显示推荐组合在该玩法的预计加减分。推荐组合在 20 组中得分最高或并列最高时，「最优组合」栏只显示「已最优」。其他情况下会列出最优组合及其收益，喜欢在前，讨厌在后，颜色与浮窗顶部对应。详情页始终列出完整组合，用 ▲ 和 ▼ 标注。例如两列分别为 +2.32 和 +3.04，专练该玩法预计能再多得 0.72 分。单项最优可能降低其他玩法的分数，满配榜仍采用综合推荐。
+- **读懂浮窗和详情。** 两列收益都以该形态的 R5 中性口味为基准。浮窗中「推荐收益」显示推荐组合在该玩法的预计加减分。推荐组合在 20 组中得分最高或并列最高时，「最优组合」栏只显示「已最优」。其他情况下会列出最优组合及其收益，喜欢在前，讨厌在后，颜色与浮窗顶部对应。详情页的「概览」也用「已最优」标记相同组合，其他组合用 ▲ 和 ▼ 标注喜欢和讨厌。例如两列分别为 +2.32 和 +3.04，专练该玩法预计能再多得 0.72 分。单项最优可能降低其他玩法的分数，满配榜仍采用综合推荐。
 
 ### Bosses（Boss 战）
 
@@ -127,7 +127,7 @@ Select at least one mode. Only selected modes with a score contribute their shar
 - **Choose a general pair first.** Maximize overall gain among pairs that hold or improve every mode versus neutral. If every pair loses points somewhere, minimize the loss in the worst mode, then maximize overall gain and skip specialization. Break equal overall gains by preferring the historical pair, then fixed enumeration order.
 - **Consider the strongest mode.** Rank each neutral R5 mode score among unfiltered public forms, sharing ranks on ties. For a unique best rank, prefer the highest score in that mode among eligible pairs, breaking ties by overall gain. Eligible pairs hold every mode versus neutral and trail the general pair by at most 0.25 points overall and 1 point in any mode. Specialize only for a gain of at least 0.25 points in the strongest mode. Skip this step for tied best ranks and unranked forms.
 - **Limit retraining.** Keep an eligible historical pair when it trails the proposed pair by less than 0.25 points in the strongest mode or there is no unique strongest mode. The loss limits refer to the current general pair. Differences from a previous release can be larger.
-- **Reading the comparison.** The popover and details compare both pairs against the same form's neutral R5 score. When the recommended pair ranks first or ties for first among all 20 pairs in a mode, the popover shows its gain and “Already optimal”. Otherwise, it also shows the best pair and its gain. The liked flavor comes first and the disliked flavor second. Their colors match the labels at the top of the popover. The details always show both flavors with ▲ and ▼. For example, gains of +2.32 and +3.04 mean specializing could add another 0.72 points in that mode. Other modes may lose points, so the max-build board keeps the overall recommendation.
+- **Reading the comparison.** The popover and details compare both pairs against the same form's neutral R5 score. When the recommended pair ranks first or ties for first among all 20 pairs in a mode, the popover shows its gain and “Already optimal”. Otherwise, it also shows the best pair and its gain. The liked flavor comes first and the disliked flavor second. Their colors match the labels at the top of the popover. Overview also shows “Already optimal” for matching pairs and marks other pairs with ▲ and ▼. For example, gains of +2.32 and +3.04 mean specializing could add another 0.72 points in that mode. Other modes may lose points, so the max-build board keeps the overall recommendation.
 
 ### Bosses
 
