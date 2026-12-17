@@ -10,7 +10,7 @@ PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯�
 
 ### 评分与构建元数据
 
-排名卡片在总分下方显示固定推荐的喜欢口味（▲）和讨厌口味（▼），括号标注受影响的能力。基准榜按中性口味计分，满配榜应用推荐单味。已收录形态沿用原先发布的口味推荐。详情显示按当前规则重算的玩法分差。榜单展示各进化分支的最终形态和 Mega。
+每个上榜形态都有一组喜欢口味（▲）和讨厌口味（▼）。推荐兼顾四种玩法，综合收益接近时会考虑该形态的强项和原有配方。基准榜按中性口味计分，满配榜应用推荐单味。悬停、聚焦或轻触卡片上的口味，可查看相对 R5 中性的收益，以及距离各玩法单独最优配方的分差。详情中也能查看这份对比。榜单展示各进化分支的最终形态和 Mega。
 
 首屏绘制后，支持预取的浏览器会在空闲时逐个缓存满配汇总分和各玩法评分包，不预取详情。开启流量节省或使用 2G 连接时继续按需加载。
 
@@ -108,7 +108,7 @@ The static site loads baseline mode averages and ranking data from `docs/scores.
 
 ### Scoring and build metadata
 
-Ranking cards show one recommended liked flavor (▲) and one disliked flavor (▼) below the total score, with the affected stat in parentheses. The baseline board uses neutral tastes, and the max-build board applies the recommendation. Existing forms retain their published flavor recommendations. Details show the estimated score change in each mode using the current rules. Leaderboards show final evolutions from each branch and Mega forms.
+Each ranked form has one recommended liked flavor (▲) and one disliked flavor (▼). Recommendations balance all four modes and consider the form's strongest mode and its previous pair when gains are close. The baseline board uses neutral tastes, and the max-build board applies the recommendation. Hover over, focus or tap the flavors on a card to compare gains over neutral R5 and gaps to each mode's best pair. The same comparison appears in the details. Leaderboards show final evolutions from each branch and Mega forms.
 
 After the first rankings paint, browsers that support prefetch cache the max-build summary and per-opponent grades one at a time. They do not prefetch detail files. Data Saver and 2G connections keep on-demand loading.
 

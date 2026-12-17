@@ -209,22 +209,35 @@ function validateFullTastes(tastes, pokemonCount, { tasteCap = 0.2, tasteMaxLike
   });
 }
 
-function validateTaste(taste, label, modes, unified, pokemonCount) {
+function validateTasteModes(values, label, modes, max) {
+  requireKeys(values, modes, label);
+  if (Object.keys(values).length !== modes.length) {
+    throw new Error('Invalid ' + label + ': expected values for the available modes');
+  }
+  for (const mode of modes) {
+    requireFiniteNumber(values[mode], label + '.' + mode, { min: -200, max });
+  }
+}
+
+function validateTaste(taste, label, modes, unified, recommendations, pokemonCount) {
   requireKeys(taste, ['up', 'down'], label);
   if (taste.up === taste.down || !TASTE_STATS.includes(taste.up) || !TASTE_STATS.includes(taste.down)) {
     throw new Error('Invalid ' + label + ': expected two distinct flavor stats');
   }
-  if (unified || Object.hasOwn(taste, 'deltas')) {
-    requireKeys(taste.deltas, modes, label + '.deltas');
+  if (recommendations) {
+    requireKeys(taste, ['deltas', 'gaps', 'overall'], label);
+    if (Object.keys(taste).length !== 5) throw new Error('Invalid ' + label + ': unexpected field');
+    validateTasteModes(taste.deltas, label + '.deltas', modes, 200);
+    validateTasteModes(taste.gaps, label + '.gaps', modes, 0);
+    requireFiniteNumber(taste.overall, label + '.overall');
+  } else if (unified || Object.hasOwn(taste, 'deltas')) {
+    validateTasteModes(taste.deltas, label + '.deltas', modes, 200);
     const hasStrengthRank = Object.hasOwn(taste, 'strengthRank');
     if (hasStrengthRank && (!Number.isInteger(taste.strengthRank) || taste.strengthRank < 1 || taste.strengthRank > pokemonCount)) {
       throw new Error('Invalid ' + label + '.strengthRank');
     }
-    if (Object.keys(taste).length !== (hasStrengthRank ? 4 : 3) || Object.keys(taste.deltas).length !== modes.length) {
+    if (Object.keys(taste).length !== (hasStrengthRank ? 4 : 3)) {
       throw new Error('Invalid ' + label + ': expected one flavor pair and gains for the available modes');
-    }
-    for (const mode of modes) {
-      requireFiniteNumber(taste.deltas[mode], label + '.deltas.' + mode, { min: -200, max: 200 });
     }
   } else {
     requireFiniteNumber(taste.delta, label + '.delta', { min: -200, max: 200 });
@@ -442,6 +455,13 @@ function validateScores(scores, options = {}) {
   const legacyFullTastes = scores.full != null && Object.hasOwn(scores.full, 'tastes');
   const unifiedTastes = scores.full != null && !legacyFullTastes;
   const hasTastes = unifiedTastes || scores.pokemon.some((pokemon) => Object.hasOwn(pokemon ?? {}, 'taste'));
+  const hasRecommendations = scores.pokemon.some((pokemon) => {
+    const taste = pokemon?.taste ?? {};
+    return Object.hasOwn(taste, 'gaps') || Object.hasOwn(taste, 'overall');
+  });
+  if (hasRecommendations && legacyFullTastes) {
+    throw new Error('Invalid full.tastes: cannot coexist with per-form taste recommendations');
+  }
   const tasteModes = ['bosses', 'biomes', 'tower', 'league'].filter((mode) => (
     mode === 'tower' || scores[mode]?.length > 0
   ));
@@ -458,7 +478,7 @@ function validateScores(scores, options = {}) {
     }
     pokemonIds.add(pokemon.id);
     if (hasTastes) {
-      validateTaste(pokemon.taste, label + '.taste', tasteModes, unifiedTastes, pokemonCount);
+      validateTaste(pokemon.taste, label + '.taste', tasteModes, unifiedTastes, hasRecommendations, pokemonCount);
     }
     requireFiniteNumber(pokemon.dex, `${label}.dex`, { min: 0 });
     requireArray(pokemon.types, `${label}.types`);

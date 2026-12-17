@@ -845,7 +845,7 @@ test('early locale requests preload only the preferred language at the loader UR
   assert.equal(nodes.length, 4);
 });
 
-function localSite(hash, language = 'en') {
+function localSite(hash, language = 'en', createElement = () => ({ remove() {} })) {
   const { init } = require('../docs/app.js');
   const scripts = [];
   const events = new Map();
@@ -860,13 +860,15 @@ function localSite(hash, language = 'en') {
   const doc = {
     getElementById: (id) => containers[id] || null,
     querySelector: () => null,
-    createElement: () => ({ remove() {} }),
-    addEventListener() {},
+    createElement,
+    addEventListener: (name, callback) => events.set('doc:' + name, callback),
     body: { classList: { add() {} } },
     head: { appendChild: (script) => scripts.push(script) },
   };
   const win = {
     location: { protocol: 'file:', hash },
+    innerWidth: 400,
+    innerHeight: 600,
     navigator: { languages: [language] },
     PokeCatchScorerState: require('../docs/state.js'),
     PokeCatchScorerI18n: require('../docs/i18n.js'),
@@ -889,6 +891,7 @@ function localSite(hash, language = 'en') {
     scripts,
     containers,
     detailSections,
+    events,
     win,
     init: () => init({ window: win, document: doc }),
     complete,
@@ -971,7 +974,8 @@ test('ranking cards and details show one shared taste across boards and purposes
   const scores = site.win.SCORES;
   const index = scores.pokemon.findIndex((pokemon) => pokemon.id === 445);
   scores.pokemon[index].taste = {
-    up: 'atk', down: 'spa', deltas: { bosses: -0.004, biomes: 0, tower: 4, league: -2.5 },
+    up: 'atk', down: 'spa', delta: 0.8,
+    deltas: { bosses: -0.004, biomes: 0, tower: 4, league: -2.5 },
   };
   const starting = site.init();
   site.complete(/^locales\/zh-Hans\.ui\.js$/);
@@ -985,7 +989,11 @@ test('ranking cards and details show one shared taste across boards and purposes
     return html;
   };
   assert.match(card(), /class="score-pill"[^>]*>[^<]+<\/span>.*▲.*辣味（物攻）.*▼.*涩味（特攻）/s);
-  assert.match(readAttr(extractTags(card(), 'button')[0], 'aria-label'), /喜欢：辣味（物攻）.*讨厌：涩味（特攻）/);
+  const [detailsButton, tasteButton] = extractTags(card(), 'button');
+  assert.equal(readAttr(detailsButton, 'data-pokemon-index'), String(index));
+  assert.match(card(), /data-pokemon-index="[^>]+><\/button>/);
+  assert.equal(readAttr(tasteButton || '', 'aria-expanded'), 'false');
+  assert.match(readAttr(tasteButton, 'aria-label'), /喜欢：辣味（物攻）.*讨厌：涩味（特攻）/);
 
   site.setHash('#q=445&full=1');
   site.complete(/^scores\/full-[a-f0-9]+\.js$/);
@@ -995,11 +1003,137 @@ test('ranking cards and details show one shared taste across boards and purposes
   assert.match(card(), /辣味（物攻）.*涩味（特攻）/s);
 
   const detail = site.openDetail(index);
+  assert.match(detail, /默认总览预估净收益 \+0\.8 分/);
   assert.match(detail, /相对 R5 中性口味/);
   assert.match(detail, /−0\.004 分/);
-  assert.match(detail, /<dt>地下<\/dt><dd>0 分<\/dd>/);
-  assert.match(detail, /<dt>竞技塔<\/dt><dd>\+4 分<\/dd>/);
-  assert.match(detail, /<dt>联盟<\/dt><dd>−2.5 分<\/dd>/);
+  assert.match(detail, /<th scope="row">地下<\/th><td>0 分<\/td>/);
+  assert.match(detail, /<th scope="row">竞技塔<\/th><td>\+4 分<\/td>/);
+  assert.match(detail, /<th scope="row">联盟<\/th><td>−2.5 分<\/td>/);
+  assert.doesNotMatch(detail, /距单项最优/);
+});
+
+async function recommendedTasteSite(createElement, language = 'en', hasTower = false) {
+  const site = localSite('#q=445', language, createElement);
+  const index = site.win.SCORES.pokemon.findIndex((pokemon) => pokemon.id === 445);
+  site.win.SCORES.pokemon[index].taste = {
+    up: 'atk', down: 'spa', overall: 0.17,
+    deltas: { bosses: 1.5, biomes: -0.25, tower: hasTower ? 0.17 : null, league: -1.65 },
+    gaps: { bosses: 0, biomes: -2.5, tower: hasTower ? 0 : null, league: -0.004 },
+  };
+  const starting = site.init();
+  site.complete(new RegExp('^locales/' + language + '\.ui\.js$'));
+  site.complete(new RegExp('^locales/' + language + '\.names\.js$'));
+  await starting;
+  return { ...site, index };
+}
+
+function assertTasteComparison(html) {
+  assert.match(html, /Combined gain \+0\.17 pts/);
+  assert.match(html, /vs R5 neutral/);
+  assert.match(html, /vs best in mode/);
+  assert.match(html, /<th scope="row">Bosses<\/th><td>\+1\.5 pts<\/td><td>Best<\/td>/);
+  assert.match(html, /<th scope="row">Underground<\/th><td>−0\.25 pts<\/td><td>−2\.5 pts<\/td>/);
+  assert.match(html, /<th scope="row">League<\/th><td>−1\.65 pts<\/td><td>−0\.004 pts<\/td>/);
+  assert.doesNotMatch(html, /<th scope="row">Tower<\/th>/);
+}
+
+test('details distinguish the gains from neutral and the gaps to the best taste in each mode', async () => {
+  const site = await recommendedTasteSite();
+  assertTasteComparison(site.openDetail(site.index));
+  site.setHash('#q=445&full=1&fields=bosses');
+  site.complete(/^scores\/full-[a-f0-9]+\.js$/);
+  const fullDetail = site.openDetail(site.index);
+  assertTasteComparison(fullDetail);
+  assert.match(fullDetail, /Boost · Likes.*Spicy.*Penalty · Dislikes.*Dry/s);
+});
+
+test('Chinese taste comparisons name the four-mode gain and the gap to each mode’s best', async () => {
+  const traditional = await recommendedTasteSite(undefined, 'zh-Hant', true);
+  const traditionalDetail = traditional.openDetail(traditional.index);
+  assert.match(traditionalDetail, /四項綜合收益 \+0\.17 分/);
+  assert.match(traditionalDetail, /距單項最優/);
+
+  const simplified = await recommendedTasteSite(undefined, 'zh-Hans', true);
+  const simplifiedDetail = simplified.openDetail(simplified.index);
+  assert.match(simplifiedDetail, /四项综合收益 \+0\.17 分/);
+  assert.match(simplifiedDetail, /距单项最优/);
+});
+
+test('a card taste button opens its comparison and dismisses it independently of details', async () => {
+  let panel;
+  const site = await recommendedTasteSite((tag) => {
+    if (tag === 'script') return { remove() {} };
+    panel = {
+      style: {},
+      setAttribute() {},
+      contains(node) { return node === this; },
+      getBoundingClientRect: () => ({ width: 300, height: 180 }),
+      remove() { this.removed = true; },
+    };
+    return panel;
+  });
+  const tag = extractTags(site.containers.top.innerHTML, 'button')
+    .find((button) => readAttr(button, 'data-card-taste') === String(site.index));
+  assert.ok(tag, 'missing the separate card taste button');
+  const attrs = { 'aria-expanded': readAttr(tag, 'aria-expanded') };
+  const trigger = {
+    dataset: { cardTaste: readAttr(tag, 'data-card-taste') },
+    closest(selector) { return selector === '[data-card-taste]' ? this : null; },
+    contains(node) { return node === this; },
+    setAttribute(name, value) { attrs[name] = value; },
+    removeAttribute(name) { delete attrs[name]; },
+    getBoundingClientRect: () => ({ left: 340, right: 395, top: 525, bottom: 555 }),
+    matches(selector) { return selector === ':focus-visible'; },
+    after() {},
+  };
+  const outside = { closest: () => null };
+  const send = (name, props = {}) => site.events.get(name)?.({ target: trigger, ...props });
+  const expanded = () => assert.equal(attrs['aria-expanded'], 'true');
+  const collapsed = () => {
+    assert.equal(attrs['aria-expanded'], 'false');
+    assert.ok(panel.removed);
+  };
+
+  send('app:pointerover', { pointerType: 'mouse' });
+  expanded();
+  assert.equal(attrs['aria-controls'], panel.id);
+  assertTasteComparison(panel.innerHTML);
+  assert.match(panel.innerHTML, /Likes: Spicy .*Dislikes: Dry /s);
+  assert.ok(Number.parseFloat(panel.style.left) + 300 <= 400, 'panel must fit the right edge');
+  assert.ok(Number.parseFloat(panel.style.top) + 180 <= 525, 'panel must flip above the card at the bottom edge');
+  send('app:pointerout', { pointerType: 'mouse', relatedTarget: panel });
+  expanded();
+  send('app:pointerout', { target: panel, pointerType: 'mouse', relatedTarget: outside });
+  collapsed();
+
+  send('app:focusin');
+  expanded();
+  send('doc:keydown', { key: 'Escape' });
+  collapsed();
+  send('app:click', { detail: 0 });
+  expanded();
+  send('app:click', { detail: 0 });
+  collapsed();
+  send('app:click', { detail: 0 });
+  expanded();
+  send('app:focusout', { relatedTarget: outside });
+  collapsed();
+
+  send('app:click', { pointerType: 'touch', detail: 1 });
+  send('doc:click');
+  expanded();
+  send('app:click', { pointerType: 'touch', detail: 1 });
+  collapsed();
+  send('app:click', { pointerType: 'touch', detail: 1 });
+  send('doc:click', { target: outside });
+  collapsed();
+  assert.equal(site.containers['dialog-body'].innerHTML, undefined);
+  assert.ok(site.scripts.every(({ src }) => !src.startsWith('matchups/')));
+
+  send('app:pointerover', { pointerType: 'mouse' });
+  expanded();
+  site.setHash('#q=445&tab=tower');
+  collapsed();
 });
 
 test('regional Bosses and League boards compare ranks within the selected region', async () => {

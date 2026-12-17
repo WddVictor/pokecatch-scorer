@@ -38,8 +38,11 @@ Boss 战、地下、竞技塔、联盟分别占 **2、2、1、1 份**。默认�
 ### 详情能力与推荐口味
 
 - 在基准榜，能力横条默认显示 Lv.100、R0、中性口味。R5 与推荐口味可以分别预览。同一形态共用一套刻度，启用的倍率依次应用，最后向下取整。HP 只随排名变化。
-- 已收录的形态沿用原先发布的喜欢和讨厌口味。新增形态沿用原选配规则，在各玩法至少持平的配方中选平均涨分最高的一组。若每组都有掉分，先比较最差一项的损失，再比较平均涨分。
-- 各榜单和玩法共用同一份推荐。详情用当前评分规则和完整 R5 中性阵容的中位数，展示相对 R5 中性口味的逐玩法预计分差。满配榜的能力预览默认应用 R5 和推荐口味。
+- **一只形态，一套配方。** 离线枚举 20 组不同的喜欢项与讨厌项。每组沿用完整 R5 中性阵容的对局中位数，逐玩法减去同一形态的 R5 中性分。口味综合收益固定按 Boss 战、地下、竞技塔、联盟 2∶2∶1∶1 计算，只计有数据的玩法。切换榜单、地区和筛选条件都不会改变推荐。满配榜的能力预览默认应用 R5 和推荐口味。
+- **先选通用配方。** 在各玩法都不低于中性的组合中，选综合收益最高的一组。若每组都有掉分，先把最差一项的损失降到最低，再比综合收益，不再调整强项。综合收益相同优先原配方，再按固定枚举顺序选择。
+- **兼顾强项。** 看各玩法 R5 中性分在未筛选的上榜形态中排第几，同分并列。最佳名次唯一时，取该玩法分数最高的合格配方，同分优先综合收益高者。合格要求各项都不低于中性，且相对通用配方综合少不超过 0.25 分、任一玩法少不超过 1 分。强项至少多得 0.25 分才采用这项调整。并列强项和未上榜形态跳过调整。
+- **减少重复培养。** 历史配方也符合上述条件，且强项比拟选方案落后不足 0.25 分时，优先保留历史配方。没有唯一强项时也保留合格的历史配方。两个损失上限的比较对象是本次通用配方，旧版本的分差可能更大。
+- **读懂浮窗和详情。** 相对中性的分差表示养成后的预计收益。距单项最优的分差等于推荐分减去该形态全部 20 组中该项最高分。比如 +2.32 和 −0.72 表示比中性多 2.32 分，专练该玩法还能多得 0.72 分。各项最优可能需要不同配方。分差与满配榜的名次变化采用不同参照，不能直接换算。
 
 ### Bosses（Boss 战）
 
@@ -120,8 +123,11 @@ Select at least one mode. Only selected modes with a score contribute their shar
 ### Detail stats and recommended tastes
 
 - The baseline stat bars default to Lv.100, R0, and neutral tastes. The preview can apply R5 and the recommended tastes independently. Each form uses one scale across all four states. The preview applies the selected multipliers before rounding down. HP scales with rank alone.
-- Existing forms retain their published liked and disliked flavors. For new forms, choose the highest mean gain among pairs that hold every mode. If every pair loses points in at least one mode, minimize the loss in the worst mode, then compare mean gain.
-- Both boards and all modes share the same recommendation. Details estimate the change versus neutral R5 in each mode using the current scoring rules and neutral R5 roster medians. The max-build stat preview applies R5 and the recommended tastes by default.
+- **One pair per form.** Evaluate all 20 distinct liked and disliked pairs offline using the full neutral R5 roster's matchup medians. Subtract the same form's neutral R5 grade in each mode. Overall taste gain always weights Bosses, Underground, Tower and League by 2, 2, 1 and 1, using all available modes. Changing boards, regions or filters leaves the pair unchanged. The max-build preview applies R5 and the recommendation by default.
+- **Choose a general pair first.** Maximize overall gain among pairs that hold or improve every mode versus neutral. If every pair loses points somewhere, minimize the loss in the worst mode, then maximize overall gain and skip specialization. Break equal overall gains by preferring the historical pair, then fixed enumeration order.
+- **Consider the strongest mode.** Rank each neutral R5 mode score among unfiltered public forms, sharing ranks on ties. For a unique best rank, prefer the highest score in that mode among eligible pairs, breaking ties by overall gain. Eligible pairs hold every mode versus neutral and trail the general pair by at most 0.25 points overall and 1 point in any mode. Specialize only for a gain of at least 0.25 points in the strongest mode. Skip this step for tied best ranks and unranked forms.
+- **Limit retraining.** Keep an eligible historical pair when it trails the proposed pair by less than 0.25 points in the strongest mode or there is no unique strongest mode. The loss limits refer to the current general pair. Differences from a previous release can be larger.
+- **Reading the comparison.** Both the popover and details show the gain over neutral and the recommended grade minus the best grade for that mode across all 20 pairs. For example, +2.32 and −0.72 mean 2.32 points above neutral with another 0.72 available from specializing. Different modes may need different pairs. Max-build rank changes use a separate reference.
 
 ### Bosses
 

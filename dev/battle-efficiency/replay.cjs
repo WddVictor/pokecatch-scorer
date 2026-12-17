@@ -269,6 +269,6 @@ function main() {
 if (require.main === module) main();
 module.exports = {
   summarizePool, combinePools, towerPool, evaluatePool, compare, pickTrio, substitutions, towerDuration,
-  readStudy, roster, prepareRoutes,
+  readInputs, readStudy, roster, prepareRoutes,
   controlState, controlGrades,
 };

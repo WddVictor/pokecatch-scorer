@@ -762,6 +762,7 @@
       },
     };
     let dialogState = null;
+    let tastePopover = null;
     const baselineMatchupLoader = createMatchupLoader(
       doc,
       win,
@@ -1562,6 +1563,7 @@
     }
 
     function renderResults() {
+      closeTastePopover();
       if (els.resultsPanel) els.resultsPanel.dataset.mode = state.tab;
       setText(els.title, t(`results.title.${state.tab}`));
       setText(els.sub, subtitleForTab());
@@ -1648,29 +1650,128 @@
         + '</div>';
     }
 
-    function cardTaste(taste) {
-      if (!taste) return { html: '', aria: '' };
+    function cardTasteGroups(taste) {
+      if (!taste) return [];
       const groups = [
         [Object.keys(State.tasteBoosts(taste, scores.constants?.tasteCap)), '▲', 'up', 'card.tasteLikes'],
         [taste.down ? [taste.down] : [], '▼', 'down', 'card.tasteDislikes'],
       ];
-      const descriptions = [];
-      const rows = [];
-      for (const [stats, arrow, direction, key] of groups) {
-        if (stats.length === 0) continue;
+      return groups.flatMap(([stats, arrow, direction, key]) => {
+        if (!stats.length) return [];
         const labels = stats.map((stat) => t('card.tasteStat', {
           taste: t(`taste.${stat}`),
           stat: t(stat === 'atk' || stat === 'def' ? `stat.short.${stat}` : `stat.${stat}`),
         }));
-        const entries = labels.map((label) => `<span>${escapeHtml(label)}</span>`).join('');
-        descriptions.push(t(key, { tastes: labels.join(' / ') }));
-        rows.push(`<span class="card-taste-row rank-delta-${direction}"><span>${arrow}</span>`
-          + `<span class="card-taste-labels">${entries}</span></span>`);
+        return [{ labels, arrow, direction, description: t(key, { tastes: labels.join(' / ') }) }];
+      });
+    }
+
+    function cardTasteButton(taste, index, name) {
+      const groups = cardTasteGroups(taste);
+      if (!groups.length) return '';
+      const label = [name, t('detail.tasteTitle'), ...groups.map(({ description }) => description)].join(' · ');
+      const rows = groups.map(({ labels, arrow, direction }) => {
+        const entries = labels.map((entry) => `<span>${escapeHtml(entry)}</span>`).join('');
+        return `<span class="card-taste-row rank-delta-${direction}" aria-hidden="true"><span>${arrow}</span>`
+          + `<span class="card-taste-labels">${entries}</span></span>`;
+      }).join('');
+      return `<button type="button" class="card-tastes" data-card-taste="${index}" aria-expanded="false"`
+        + ` aria-label="${escapeHtml(label)}">${rows}</button>`;
+    }
+
+    function closeTastePopover() {
+      if (!tastePopover) return;
+      const { trigger, panel } = tastePopover;
+      tastePopover = null;
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.removeAttribute('aria-controls');
+      panel.remove();
+    }
+
+    function tastePopoverContains(node) {
+      return tastePopover && (tastePopover.trigger.contains(node) || tastePopover.panel.contains(node));
+    }
+
+    function positionTastePopover() {
+      if (!tastePopover) return;
+      const { trigger, panel } = tastePopover;
+      const viewport = win.visualViewport;
+      const left = viewport?.offsetLeft ?? 0;
+      const top = viewport?.offsetTop ?? 0;
+      const width = viewport?.width ?? win.innerWidth;
+      const right = left + width;
+      const bottom = top + (viewport?.height ?? win.innerHeight);
+      const anchor = trigger.getBoundingClientRect();
+      if (anchor.bottom <= top || anchor.top >= bottom || anchor.right <= left || anchor.left >= right) {
+        closeTastePopover();
+        return;
       }
-      return {
-        html: rows.length ? `<span class="card-tastes" aria-hidden="true">${rows.join('')}</span>` : '',
-        aria: descriptions.join(' · '),
-      };
+      const edge = 8;
+      panel.style.maxWidth = `${Math.max(0, width - 2 * edge)}px`;
+      panel.style.maxHeight = '';
+      const size = panel.getBoundingClientRect();
+      const upper = Math.min(anchor.top, bottom - edge);
+      const lower = Math.max(anchor.bottom, top + edge);
+      const above = Math.max(0, upper - top - edge);
+      const below = Math.max(0, bottom - edge - lower);
+      const flip = size.height > below && above > below;
+      const space = flip ? above : below;
+      panel.style.maxHeight = `${space}px`;
+      panel.style.left = `${Math.max(left + edge, Math.min(anchor.right, right - edge) - size.width)}px`;
+      panel.style.top = `${flip ? upper - Math.min(size.height, space) : lower}px`;
+      panel.tabIndex = size.height > space ? 0 : -1;
+    }
+
+    function openTastePopover(trigger, reason) {
+      if (tastePopover?.trigger === trigger) {
+        if (reason) tastePopover[reason] = true;
+        return;
+      }
+      closeTastePopover();
+      const index = Number(trigger.dataset.cardTaste);
+      const taste = activeTaste(index);
+      if (!taste) return;
+      const panel = doc.createElement('section');
+      panel.className = 'card-taste-popover';
+      panel.id = `card-taste-popover-${index}`;
+      panel.setAttribute('aria-label', t('detail.tasteTitle'));
+      const pair = cardTasteGroups(taste)
+        .map(({ direction, description }) => `<span class="rank-delta-${direction}">${escapeHtml(description)}</span>`)
+        .join('');
+      panel.innerHTML = `<p class="card-taste-pair">${pair}</p>` + tasteOverallHtml(taste) + tasteComparisonHtml(taste);
+      if (typeof panel.showPopover === 'function') panel.setAttribute('popover', 'manual');
+      trigger.after(panel);
+      trigger.setAttribute('aria-controls', panel.id);
+      trigger.setAttribute('aria-expanded', 'true');
+      tastePopover = { trigger, panel, focused: reason === 'focused', pinned: reason === 'pinned' };
+      panel.showPopover?.();
+      positionTastePopover();
+    }
+
+    function bindTastePopoverEvents() {
+      if (!els.app) return;
+      els.app.addEventListener('pointerover', (event) => {
+        if (event.pointerType !== 'mouse') return;
+        const trigger = event.target.closest('[data-card-taste]');
+        if (trigger && !trigger.contains(event.relatedTarget)) openTastePopover(trigger);
+      });
+      els.app.addEventListener('pointerout', (event) => {
+        if (event.pointerType !== 'mouse' || !tastePopoverContains(event.target)
+          || tastePopoverContains(event.relatedTarget)) return;
+        if (!tastePopover.focused && !tastePopover.pinned) closeTastePopover();
+      });
+      els.app.addEventListener('focusin', (event) => {
+        const trigger = event.target.closest('[data-card-taste]');
+        if (trigger?.matches(':focus-visible')) openTastePopover(trigger, 'focused');
+        else if (tastePopover?.panel === event.target) tastePopover.focused = true;
+      });
+      els.app.addEventListener('focusout', (event) => {
+        if (tastePopoverContains(event.target) && !tastePopoverContains(event.relatedTarget)) closeTastePopover();
+      });
+      win.addEventListener('resize', positionTastePopover);
+      win.addEventListener('scroll', positionTastePopover, { passive: true });
+      win.visualViewport?.addEventListener('resize', positionTastePopover);
+      win.visualViewport?.addEventListener('scroll', positionTastePopover);
     }
 
     function renderCard(row, rank, baselineRanks) {
@@ -1736,20 +1837,21 @@
         tab: t(`tabs.${state.tab}`),
         score: formatScore(row.score),
       });
-      const taste = cardTaste(activeTaste(row.index));
-      const aria = [baseAria, deltaAria, taste.aria].filter(Boolean).join(' · ');
+      const taste = cardTasteButton(activeTaste(row.index), row.index, name);
+      const aria = [baseAria, deltaAria].filter(Boolean).join(' · ');
       return `<li class="rank-item">`
-        + `<button type="button" class="rank-card score-${band}" data-pokemon-index="${row.index}" aria-label="${escapeHtml(aria)}">`
+        + `<div class="rank-card score-${band}">`
+        + `<button type="button" class="rank-card-detail" data-pokemon-index="${row.index}" aria-haspopup="dialog" aria-label="${escapeHtml(aria)}"></button>`
+        + '<div class="rank-card-content" aria-hidden="true">'
         + `<span class="rank-badge-wrap">${deltaBadge}<span class="rank-badge${rankClass}">#${String(rank).padStart(2, '0')}</span></span>`
         + `<span class="card-sprite">${spriteHtml(pokemon.id, name, escapeHtml, 'md', t('sprite.fallback', { name }), pokemon.dex)}</span>`
         + `<span class="card-identity"><span class="card-name">${escapeHtml(name)}</span>`
         + `<span class="card-sub">${escapeHtml(sub)}</span>`
         + `<span class="type-row">${typeBadgesForTypes(pokemon.types, true)}</span></span>`
         + `<span class="score-pill">${escapeHtml(formatScore(row.score))}</span>`
-        + taste.html
         + (gauges ? `<span class="card-gauges">${gauges}</span>` : '')
         + (metrics ? `<span class="card-metrics">${metrics}</span>` : '')
-        + '</button></li>';
+        + '</div>' + taste + '</div></li>';
     }
 
     function renderTop(ranked, candidateCount, baselineRanks) {
@@ -2868,12 +2970,49 @@
       return true;
     }
 
+    function signedTasteScore(value) {
+      const magnitude = Math.abs(value);
+      const rounded = formatNumber(magnitude, 2);
+      const digits = rounded === '0' && value !== 0 ? String(magnitude) : rounded;
+      const sign = value === 0 ? '' : value < 0 ? '−' : '+';
+      return sign + digits;
+    }
+
+    function tasteOverallHtml(taste) {
+      const isOverall = Number.isFinite(taste.overall);
+      const value = isOverall ? taste.overall : taste.delta;
+      if (!Number.isFinite(value)) return '';
+      const delta = signedTasteScore(value);
+      let key = 'detail.tasteNet';
+      if (isOverall) {
+        const allModes = State.MODES.every((mode) => Number.isFinite(taste.deltas?.[mode]));
+        key = allModes ? 'detail.tasteOverallFour' : 'detail.tasteOverall';
+      }
+      return `<p class="note taste-overall">${escapeHtml(t(key, { delta }))}</p>`;
+    }
+
+    function tasteComparisonHtml(taste) {
+      const modes = State.MODES.filter((mode) => Number.isFinite(taste.deltas?.[mode]));
+      if (!modes.length) return '';
+      const hasGaps = modes.some((mode) => Number.isFinite(taste.gaps?.[mode]));
+      const points = (value) => escapeHtml(t('detail.tasteDelta', { delta: signedTasteScore(value) }));
+      const rows = modes.map((mode) => {
+        const gap = taste.gaps?.[mode];
+        const best = gap === 0 ? escapeHtml(t('detail.tasteBest')) : Number.isFinite(gap) ? points(gap) : '—';
+        return `<tr><th scope="row">${escapeHtml(t(`tabs.${mode}`))}</th><td>${points(taste.deltas[mode])}</td>`
+          + (hasGaps ? `<td>${best}</td>` : '') + '</tr>';
+      }).join('');
+      return '<table class="taste-comparison">'
+        + `<caption class="sr-only">${escapeHtml(t('detail.tasteImpact'))}</caption>`
+        + `<thead><tr><th scope="col">${escapeHtml(t('detail.tasteMode'))}</th>`
+        + `<th scope="col">${escapeHtml(t('detail.tasteVsNeutral'))}</th>`
+        + (hasGaps ? `<th scope="col">${escapeHtml(t('detail.tasteVsBest'))}</th>` : '')
+        + `</tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
     function detailTasteHtml(taste) {
       if (!taste) return '';
       const boosts = Object.entries(State.tasteBoosts(taste, scores.constants?.tasteCap));
-      const hasDelta = typeof taste.delta === 'number' && Number.isFinite(taste.delta);
-      const change = hasDelta ? Math.round(Math.abs(taste.delta) * 10) / 10 : 0;
-      const sign = change === 0 ? '' : taste.delta > 0 ? '+' : '−';
       const card = (stat, label, rate) => (
         `<div class="taste-card" data-stat="${escapeHtml(stat)}">`
         + '<div>'
@@ -2889,29 +3028,13 @@
         + (taste.down
           ? card(taste.down, t('detail.tasteDown'), '−' + formatPercent(scores.constants?.tasteDislike ?? 0.2, 2))
           : '');
-      const deltas = State.MODES.flatMap((mode) => {
-        const delta = taste.deltas?.[mode];
-        if (!Number.isFinite(delta)) return [];
-        const magnitude = Math.abs(delta);
-        const rounded = formatNumber(magnitude, 2);
-        const value = rounded === '0' && delta !== 0 ? String(magnitude) : rounded;
-        const sign = delta === 0 ? '' : delta < 0 ? '−' : '+';
-        return [`<div><dt>${escapeHtml(t(`tabs.${mode}`))}</dt>`
-          + `<dd>${escapeHtml(t('detail.tasteDelta', { delta: sign + value }))}</dd></div>`];
-      }).join('');
-      const impact = deltas
-        ? `<p class="note taste-impact-note">${escapeHtml(t('detail.tasteImpact'))}</p>`
-          + `<dl class="taste-deltas">${deltas}</dl>`
-        : '';
       return '<section class="detail-section" aria-labelledby="detail-taste-heading">'
         + '<div class="detail-section-heading">'
         + `<h3 id="detail-taste-heading">${escapeHtml(t('detail.tasteTitle'))}</h3>`
-        + (hasDelta
-          ? `<span class="note">${escapeHtml(t('detail.tasteNet', { delta: sign + formatScore(change) }))}</span>`
-          : '')
+        + tasteOverallHtml(taste)
         + `</div><div class="taste-pair${boosts.length > 1 ? ' taste-pair-full' : ''}">`
         + cards
-        + '</div>' + impact + '</section>';
+        + '</div>' + tasteComparisonHtml(taste) + '</section>';
     }
 
     function detailStatValuesHtml(pokemon) {
@@ -3062,6 +3185,7 @@
 
     function openDetail(index, context) {
       if (!Number.isInteger(index) || index < 0 || index >= (scores.pokemon || []).length) return;
+      closeTastePopover();
       const ctx = context || {};
       const taste = activeTaste(index);
       dialogState = {
@@ -3131,6 +3255,16 @@
     }
 
     function onAppClick(event) {
+      const tasteTrigger = event.target.closest('[data-card-taste]');
+      if (tasteTrigger) {
+        if (tastePopover?.trigger === tasteTrigger
+          && (tastePopover.pinned || event.detail === 0)) {
+          closeTastePopover();
+        } else {
+          openTastePopover(tasteTrigger, 'pinned');
+        }
+        return;
+      }
       if (retryScoreAssets(event) || retryMatchups(event)) return;
       const actionEl = event.target.closest('[data-action]');
       if (actionEl) {
@@ -3207,6 +3341,7 @@
 
     function bindEvents() {
       if (els.app) els.app.addEventListener('click', onAppClick);
+      bindTastePopoverEvents();
       if (els.skipLink) {
         els.skipLink.addEventListener('click', (event) => {
           if (!els.main) return;
@@ -3224,7 +3359,7 @@
           renderResults();
         });
         els.search.addEventListener('keydown', (event) => {
-          if (event.key === 'Escape' && (els.search.value || state.q)) {
+          if (event.key === 'Escape' && !tastePopover && (els.search.value || state.q)) {
             clearSearch(false);
           }
         });
@@ -3295,12 +3430,20 @@
       }
       if (els.help) els.help.addEventListener('click', toggleHelp);
       doc.addEventListener('click', (event) => {
+        if (!tastePopoverContains(event.target)) closeTastePopover();
         if (!els.helpPanel || els.helpPanel.hidden) return;
         if (event.target.closest('#help-panel') || event.target.closest('#help')) return;
         closeHelp();
       });
       doc.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
+        if (tastePopover) {
+          const { trigger, panel } = tastePopover;
+          if (panel.contains(doc.activeElement)) trigger.focus({ preventScroll: true });
+          closeTastePopover();
+          event.preventDefault?.();
+          return;
+        }
         if (els.helpPanel && !els.helpPanel.hidden) {
           closeHelp();
           els.help?.focus();

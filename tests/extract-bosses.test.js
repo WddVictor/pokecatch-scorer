@@ -148,8 +148,9 @@ test(
         en: fs.readFileSync(enPath, 'utf8'),
       },
     });
-    if (!['0.6.25', '0.6.251'].includes(real.meta.clientVersion)) {
-      return context.skip('Mewtwo reference is for clients 0.6.25 and 0.6.251');
+    const verifiedVersions = ['0.6.25', '0.6.251', '0.6.252'];
+    if (!verifiedVersions.includes(real.meta.clientVersion)) {
+      return context.skip('Mewtwo reference is for clients ' + verifiedVersions.join(', '));
     }
     const { bosses } = real;
     const mewtwo = bosses.find((boss) => boss.id === 150);
