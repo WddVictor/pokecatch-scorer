@@ -367,6 +367,16 @@ test('docs/styles.css defines dark/light themes, responsive layout, focus, and s
   );
 });
 
+test('ranking-card taste labels use a solid hyperlink underline', () => {
+  const css = readFile('docs/styles.css');
+  const block = css.match(/\.card-taste-labels\s*\{([^}]*)\}/s);
+  assert.ok(block, 'missing .card-taste-labels rule');
+  assert.match(block[1], /text-decoration-line:\s*underline/);
+  assert.match(block[1], /text-decoration-style:\s*solid/);
+  assert.match(block[1], /text-decoration-thickness:\s*1px/);
+  assert.match(block[1], /text-underline-offset:\s*2px/);
+});
+
 test('locale registry and all three UI dictionaries have complete matching coverage', () => {
   readFile('docs/i18n.js');
   const I18n = require('../docs/i18n.js');

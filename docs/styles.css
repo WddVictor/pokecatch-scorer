@@ -977,12 +977,14 @@ p {
   gap: 1px;
   min-width: 0;
   overflow-wrap: anywhere;
-  text-decoration: underline dotted;
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-thickness: 1px;
   text-underline-offset: 2px;
 }
 
 .card-tastes:is(:hover, :focus-visible, [aria-expanded="true"]) .card-taste-labels {
-  text-decoration-style: solid;
+  text-decoration-thickness: 2px;
 }
 
 .card-taste-popover {
