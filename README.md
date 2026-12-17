@@ -18,6 +18,8 @@ PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯�
 - 原始客户端与语言包只缓存在被 `.gitignore` 忽略的 `dev/local/`，仓库提交生成的 `docs/scores.js`、`docs/scores/`、`docs/matchups/` 和 `docs/locales/*.names.js`；各语言的界面词典位于 `docs/locales/*.ui.js`。完整评分口径见 [docs/scoring.md](docs/scoring.md)。
 - `docs/scores.js` 的 `window.SCORES.meta` 是构建元数据的来源，记录站点版本、构建日期、客户端版本、客户端 bundle 的完整 SHA-256，以及 `packs` 中全部语言包的 SHA-256。页头显示站点版本、构建日期、客户端版本和客户端 SHA 的前 8 位，悬停可查看完整 SHA。实际数值以页头和 `window.SCORES.meta` 为准，本文不复制会随更新变化的日期、版本或哈希；数据规模同样以 `docs/scores.js` 的生成内容和页面副标题为准。
 
+开发研究见 [评分公式与战斗效率试算](dev/battle-efficiency/README.md)。文档比较竞技塔和地下的几种评分方法，并提供离线复算步骤。网站仍使用上面的评分说明。
+
 ### 本地预览、更新与检查
 
 需要 Node.js 22+。项目没有第三方依赖，无需 `npm install`。以下命令均在仓库根目录执行：
@@ -113,6 +115,8 @@ After the first rankings paint, browsers that support prefetch cache the max-bui
 - All scores are computed offline from the current public game client. The scripts read the current entry point from `https://pokecatch-online.pages.dev/boot.js`, download the public client bundle and the `en`, `zh-Hans`, and `zh-Hant` language packs, and parse declarative literals only without executing game client code.
 - Raw client and language-pack inputs stay cached in the gitignored `dev/local/` directory. The repository tracks generated data in `docs/scores.js`, `docs/scores/`, `docs/matchups/`, and `docs/locales/*.names.js`. Hand-authored UI dictionaries live in `docs/locales/*.ui.js`. See [docs/scoring.md](docs/scoring.md) for the complete scoring guide.
 - `window.SCORES.meta` in `docs/scores.js` is the source of build metadata: site version, build date, client version, full client bundle SHA-256, and the `packs` map of language-pack SHA-256 values. The header displays the site version, build date, client version, and the first 8 characters of the client SHA (hover for the full value). Read the page header and `window.SCORES.meta` for current values; these docs intentionally avoid copying update-sensitive dates, versions, or hashes. Dataset counts likewise come from the generated `docs/scores.js` payload and the page subtitles.
+
+The [battle efficiency study](dev/battle-efficiency/README.md) (in Chinese) compares experimental Tower and Underground rankings and includes offline replay instructions. The published rankings still follow the scoring guide above.
 
 ### Local preview, updates, and checks
 
