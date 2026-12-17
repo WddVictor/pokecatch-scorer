@@ -100,6 +100,13 @@ test('derives rarity, shiny eligibility, and mode eligibility', () => {
   assert.equal(mega.region, 'kalos');
 });
 
+test('derives non-baby rarity from client habitat spawn weights', () => {
+  assert.equal(byId(504).rarity, 'common');
+  assert.equal(byId(506).rarity, 'rare');
+  assert.equal(byId(501).rarity, 'common');
+  assert.equal(byId(503).rarity, 'uncommon');
+});
+
 test('marks Mega forms with a boolean mega flag', () => {
   assert.equal(byId(701).mega, true);
   assert.equal(byId(2).mega, false);

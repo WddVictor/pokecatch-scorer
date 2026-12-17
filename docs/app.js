@@ -1595,10 +1595,17 @@
       }
       const candidates = filterCandidates(scores, State, state, searchNamesForPokemon);
       const ranked = rankIndices(scores, State, modeGrades, state, searchNamesForPokemon);
+      const rankingState = state.q ? { ...state, q: '' } : state;
+      const rankingRows = rankingState === state
+        ? ranked
+        : rankIndices(scores, State, modeGrades, rankingState, searchNamesForPokemon);
+      const rankingRanks = new Map(
+        rankingRows.map((row, index) => [row.index, index + 1]),
+      );
       const baselineRanks = state.full && fullView
         ? rankChanges(
-          rankIndices(scores, State, scopedGrades(scores, baselineGrades), state, searchNamesForPokemon),
-          ranked,
+          rankIndices(scores, State, scopedGrades(scores, baselineGrades), rankingState, searchNamesForPokemon),
+          rankingRows,
         )
         : null;
       const total = (scores.pokemon || []).filter((pokemon) => pokemon.ranked !== false).length;
@@ -1627,7 +1634,7 @@
       }
       setText(els.filterSummary, summary);
       if (els.top) {
-        els.top.innerHTML = renderTop(ranked, candidates.length, baselineRanks);
+        els.top.innerHTML = renderTop(ranked, candidates.length, baselineRanks, rankingRanks);
       }
       if (els.boards) els.boards.innerHTML = renderBoards(candidates);
       const statusText = `${t(`tabs.${state.tab}`)} · ${summary}`;
@@ -1872,7 +1879,7 @@
         + '</div>' + taste + '</div></li>';
     }
 
-    function renderTop(ranked, candidateCount, baselineRanks) {
+    function renderTop(ranked, candidateCount, baselineRanks, rankingRanks) {
       if (ranked.length === 0) return renderEmptyState(candidateCount);
       const tab = state.tab;
       const initial = INITIAL_TOP[tab] || 50;
@@ -1880,7 +1887,7 @@
       const limit = Math.min(ranked.length, requested);
       ui.topLimits[tab] = requested;
       const cards = ranked.slice(0, limit)
-        .map((row, index) => renderCard(row, index + 1, baselineRanks))
+        .map((row, index) => renderCard(row, rankingRanks?.get(row.index) ?? index + 1, baselineRanks))
         .join('');
       let html = `<ol class="top-grid" aria-label="${escapeHtml(t('results.topAria'))}">${cards}</ol>`;
       if (ranked.length > limit) {

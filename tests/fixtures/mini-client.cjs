@@ -203,6 +203,11 @@ const clientSource = [
     'for(const j of H){j.evo&&(a.EVOLUTIONS[j.id]=j.evo)}' +
     'return{LIST:H,ids:H.map(j=>j.id),isForm:j=>j===202,baseOf:j=>j===202?2:j,single:j=>j===202?2:null}' +
     '}();',
+  'a.HABITATS={' +
+    '"Direct Route|test:direct":{base:{1:10,2:90}},' +
+    '"Override Route|test:override":{base:{504:1,505:98,506:1},night:{504:20},lv:{506:1000},"quest:test":{506:1000}},' +
+    '"Family Route|test:family":{base:{501:20}}' +
+    '};',
   'a.KALOS={forms:[],megas:[{base:2,slug:"mini-two-mega",types:["fire","dragon"],stats:{hp:100,atk:120,def:100,spa:130,spd:100,spe:120},id:701,tag:"M",form:"Méga"}]};',
   'a.STORY={' +
     'REGIONS:[' +

@@ -964,6 +964,55 @@ test('build choices preserve search and stay in sync with shared links', async (
   check(false);
 });
 
+test('search results keep their position in the current ranking', async () => {
+  const site = localSite('#tab=bosses&q=1');
+  const scores = site.win.SCORES;
+  scores.pokemon = [1, 2, 3].map((dex) => ({
+    id: dex,
+    dex,
+    names: { en: ['Alpha', 'Beta', 'Gamma'][dex - 1] },
+    types: ['normal'],
+    rarity: 'common',
+    mega: false,
+    ranked: true,
+    region: 'kanto',
+  }));
+  scores.bosses = [];
+  scores.biomes = [];
+  scores.league = [];
+  scores.moves = [];
+  scores.tower = { opponents: 0, o: [], d: [], s: [] };
+  scores.aggregates = {
+    bosses: { o: [100, 300, 200], d: [100, 300, 200] },
+  };
+
+  const starting = site.init();
+  const uiScript = site.scripts.find((entry) => /^locales\/en\.ui\.js$/.test(entry.src));
+  const namesScript = site.scripts.find((entry) => /^locales\/en\.names\.js$/.test(entry.src));
+  const enNames = require('../docs/locales/en.names.js');
+  site.win.PokeCatchScorerLocaleUi = { en: require('../docs/locales/en.ui.js') };
+  site.win.PokeCatchScorerLocaleNames = {
+    en: {
+      ...enNames,
+      names: {
+        ...enNames.names,
+        pokemon: ['Alpha', 'Beta', 'Gamma'],
+        moves: [],
+        trainers: [],
+      },
+    },
+  };
+  uiScript.onload();
+  namesScript.onload();
+  await starting;
+
+  const cards = site.containers.top.innerHTML.split('<li class="rank-item">').slice(1);
+  assert.equal(cards.length, 1);
+  const badge = cards[0].match(/<span class="rank-badge[^"]*">([^<]+)<\/span>/);
+  assert.ok(badge, 'missing rank badge');
+  assert.equal(badge[1], '#03');
+});
+
 test('a local file can open directly on a full-build board when its matrix arrives first', async () => {
   const { scripts, containers, init, complete } = localSite('#tab=bosses&full=1');
   const initializing = init();
