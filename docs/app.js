@@ -627,12 +627,12 @@
       build: byId('build'),
       title: byId('overall-title'),
       sub: byId('overall-sub'),
-      scaleHint: byId('scale-hint'),
       filterSummary: byId('filter-summary'),
       viewBar: byId('view-bar'),
       fullToggle: byId('full-toggle'),
       fullToggleLabel: byId('full-toggle-label'),
-      fullViewState: byId('full-view-state'),
+      baselineToggle: byId('baseline-toggle'),
+      baselineToggleLabel: byId('baseline-toggle-label'),
       top: byId('top'),
       boardsJump: byId('boards-jump'),
       boards: byId('boards'),
@@ -1238,7 +1238,11 @@
       setText(els.megaToggle, t('filters.mega'));
       setAttr(els.megaToggle, 'aria-label', t('filters.megaLabel'));
       if (els.megaToggle) els.megaToggle.title = t('filters.megaHint');
-      setText(els.fullToggleLabel, t('filters.fullToggle'));
+      setAttr(els.viewBar, 'aria-label', t('view.label'));
+      setText(els.baselineToggleLabel, t('view.baseline'));
+      setText(els.fullToggleLabel, t('view.full'));
+      setAttr(els.fullToggleLabel, 'title', t('filters.fullToggle'));
+      setAttr(els.fullToggle, 'aria-label', t('filters.fullToggle'));
       setText(els.regionLabel, t('filters.regionLabel'));
       setText(els.fieldsLabel, t('filters.fieldsLabel'));
       setText(els.reset, t('filters.reset'));
@@ -1248,7 +1252,6 @@
       setAttr(els.region, 'aria-label', t('filters.regionLabel'));
       setAttr(els.searchClear, 'aria-label', t('filters.searchClear'));
       if (els.searchClear) els.searchClear.title = t('filters.searchClear');
-      setText(els.scaleHint, t('results.scaleHint'));
       setAttr(els.top, 'aria-label', t('results.ranking'));
       setAttr(els.boards, 'aria-label', t('results.boardsAria'));
       setAttr(els.resultsPanel, 'aria-labelledby', `tab-${state.tab}`);
@@ -1325,16 +1328,13 @@
         els.megaToggle.setAttribute('aria-pressed', state.mega ? 'true' : 'false');
       }
       if (els.viewBar) els.viewBar.hidden = !hasFull;
+      if (els.baselineToggle) {
+        els.baselineToggle.disabled = !hasFull;
+        els.baselineToggle.checked = !state.full;
+      }
       if (els.fullToggle) {
         els.fullToggle.disabled = !hasFull;
         els.fullToggle.checked = state.full;
-      }
-      setText(
-        els.fullViewState,
-        state.full ? t('view.full') : t('view.baseline'),
-      );
-      if (els.fullViewState) {
-        els.fullViewState.dataset.active = state.full ? 'true' : 'false';
       }
       if (els.fields) {
         const onlyOne = state.fields.length <= 1;
@@ -1416,8 +1416,8 @@
       resetUiLimits();
       persistHash();
       render();
-      if (els.title && els.title.getBoundingClientRect().bottom < 0) {
-        els.title.closest('.results-head').scrollIntoView({ block: 'start' });
+      if (els.tabs && els.tabs.getBoundingClientRect().bottom < 0) {
+        els.tabs.scrollIntoView({ block: 'start' });
       }
       if (options && options.focus) {
         const button = byId(`tab-${tab}`);
@@ -1539,12 +1539,8 @@
 
     function subtitleForTab() {
       const tab = state.tab;
+      if (tab === 'overall') return '';
       const counts = modeEntityCounts(activeScores, state);
-      if (tab === 'overall') {
-        return t('results.sub.overall', {
-          modes: selectedModes().length,
-        });
-      }
       if (tab === 'bosses') {
         return t('results.sub.bosses', {
           bosses: counts.bosses,
@@ -1574,7 +1570,10 @@
       closeTastePopover();
       if (els.resultsPanel) els.resultsPanel.dataset.mode = state.tab;
       setText(els.title, t(`results.title.${state.tab}`));
-      setText(els.sub, subtitleForTab());
+      if (els.sub) {
+        els.sub.textContent = subtitleForTab();
+        els.sub.hidden = !els.sub.textContent;
+      }
       const rankingKeys = regionalScoreKeys();
       if (state.full) rankingKeys.unshift('full');
       const rankingStatus = scoreStatusHtml(rankingKeys);
@@ -1658,22 +1657,20 @@
         + '</div>';
     }
 
-    function cardTasteGroups(taste, compact = false) {
+    function cardTasteGroups(taste) {
       if (!taste) return [];
       const groups = [
-        [Object.keys(State.tasteBoosts(taste, scores.constants?.tasteCap)), '▲', 'up', 'card.tasteLikes'],
-        [taste.down ? [taste.down] : [], '▼', 'down', 'card.tasteDislikes'],
+        [Object.keys(State.tasteBoosts(taste, scores.constants?.tasteCap)), 'up', 'card.tasteLikes'],
+        [taste.down ? [taste.down] : [], 'down', 'card.tasteDislikes'],
       ];
-      return groups.flatMap(([stats, arrow, direction, key]) => {
+      return groups.flatMap(([stats, direction, key]) => {
         if (!stats.length) return [];
-        const labels = stats.map((stat) => {
-          const name = t(`taste.${stat}`);
-          return compact ? name : t('card.tasteStat', {
-            taste: name,
-            stat: t(stat === 'atk' || stat === 'def' ? `stat.short.${stat}` : `stat.${stat}`),
-          });
-        });
-        return [{ labels, arrow, direction, description: t(key, { tastes: labels.join(' / ') }) }];
+        const labels = stats.map((stat) => t(`taste.${stat}`));
+        const detailed = stats.map((stat, i) => t('card.tasteStat', {
+          taste: labels[i],
+          stat: t(stat === 'atk' || stat === 'def' ? `stat.short.${stat}` : `stat.${stat}`),
+        }));
+        return [{ labels, direction, description: t(key, { tastes: detailed.join(' / ') }) }];
       });
     }
 
@@ -1681,9 +1678,9 @@
       const groups = cardTasteGroups(taste);
       if (!groups.length) return '';
       const label = [name, t('detail.tasteTitle'), ...groups.map(({ description }) => description)].join(' · ');
-      const rows = groups.map(({ labels, arrow, direction }) => {
+      const rows = groups.map(({ labels, direction }) => {
         const entries = labels.map((entry) => `<span>${escapeHtml(entry)}</span>`).join('');
-        return `<span class="card-taste-row rank-delta-${direction}" aria-hidden="true"><span>${arrow}</span>`
+        return `<span class="card-taste-row rank-delta-${direction}" aria-hidden="true">`
           + `<span class="card-taste-labels">${entries}</span></span>`;
       }).join('');
       return `<button type="button" class="card-tastes" data-card-taste="${index}" aria-expanded="false"`
@@ -1746,7 +1743,7 @@
       panel.className = 'card-taste-popover';
       panel.id = `card-taste-popover-${index}`;
       panel.setAttribute('aria-label', t('detail.tasteTitle'));
-      const pair = cardTasteGroups(taste, true)
+      const pair = cardTasteGroups(taste)
         .map(({ direction, description }) => `<span class="rank-delta-${direction}">${escapeHtml(description)}</span>`)
         .join('');
       panel.innerHTML = `<p class="card-taste-pair">${pair}${tasteOverallHtml(taste, true)}</p>`
@@ -3418,13 +3415,11 @@
           render();
         });
       }
-      if (els.fullToggle) {
-        els.fullToggle.addEventListener('change', () => {
-          if (!hasFull) {
-            els.fullToggle.checked = false;
-            return;
-          }
-          state.full = els.fullToggle.checked;
+      for (const toggle of [els.baselineToggle, els.fullToggle]) {
+        if (!toggle) continue;
+        toggle.addEventListener('change', () => {
+          if (!hasFull || !toggle.checked) return;
+          state.full = toggle === els.fullToggle;
           persistHash();
           render();
           if (els.status) {

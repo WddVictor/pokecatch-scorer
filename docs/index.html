@@ -66,18 +66,11 @@
       </section>
     </header>
 
-    <section class="results-head" aria-labelledby="overall-title">
-      <div class="results-heading">
-        <h2 id="overall-title">综合排行榜</h2>
-        <p id="overall-sub" class="muted"></p>
-      </div>
-      <p id="scale-hint" class="scale-hint">中位数 100 · 0–200</p>
-    </section>
-
     <div class="site-layout">
       <nav id="tabs" class="tabs" role="tablist" aria-label="玩法" aria-orientation="horizontal"></nav>
       <main id="main" class="app-shell" tabindex="-1">
         <div id="results-panel" class="results-panel" role="tabpanel" aria-labelledby="tab-overall" tabindex="-1">
+          <h2 id="overall-title" class="sr-only">综合排行榜</h2>
           <section class="filters" aria-label="筛选条件">
             <div class="filter-row">
               <div class="filter-field filter-search">
@@ -112,6 +105,16 @@
                 <label for="region" id="region-label" class="sr-only">地区</label>
                 <select id="region" class="select-input" aria-label="地区"></select>
               </div>
+              <div class="view-bar" id="view-bar" role="group" aria-label="榜单配置">
+                <label class="view-toggle">
+                  <input id="baseline-toggle" type="radio" name="build-view" value="baseline" checked>
+                  <span id="baseline-toggle-label">基准</span>
+                </label>
+                <label class="view-toggle">
+                  <input id="full-toggle" type="radio" name="build-view" value="full">
+                  <span id="full-toggle-label">满配</span>
+                </label>
+              </div>
             </div>
             <div class="filter-options" id="filter-options" hidden>
               <div class="filter-group">
@@ -123,27 +126,19 @@
                 <div id="rarity" class="chip-row" role="group" aria-labelledby="rarity-label"></div>
               </div>
             </div>
-            <div class="filter-group mode-filters" id="fields-wrap">
-              <div class="filter-label" id="fields-label">计入总览的玩法</div>
-              <div id="fields" class="chip-row" role="group" aria-labelledby="fields-label"></div>
+            <div class="ranking-head">
+              <div class="filter-group mode-filters" id="fields-wrap">
+                <div class="filter-label" id="fields-label">总览权重</div>
+                <div id="fields" class="chip-row" role="group" aria-labelledby="fields-label"></div>
+              </div>
+              <p id="overall-sub" class="muted" hidden></p>
+              <div class="ranking-actions">
+                <p id="filter-summary" class="filter-summary"></p>
+                <button id="reset" class="button ghost" type="button" hidden>重置筛选</button>
+                <button id="boards-jump" class="button boards-jump" type="button" aria-controls="boards" hidden></button>
+              </div>
             </div>
           </section>
-
-          <div class="view-bar" id="view-bar">
-            <label class="view-toggle">
-              <input id="full-toggle" type="checkbox" role="switch">
-              <span id="full-toggle-label" class="view-toggle-label">满配榜：R5 + 单味拉满</span>
-            </label>
-            <span class="view-state" id="full-view-state" aria-live="polite">基准</span>
-          </div>
-
-          <div class="ranking-head">
-            <p id="filter-summary" class="filter-summary"></p>
-            <div class="ranking-actions">
-              <button id="reset" class="button ghost" type="button" hidden>重置筛选</button>
-              <button id="boards-jump" class="button boards-jump" type="button" aria-controls="boards" hidden></button>
-            </div>
-          </div>
           <section id="top" class="top" aria-label="宝可梦排名">
             <div id="score-loading" class="data-status" role="status">正在加载评分数据… <span lang="en">Loading scores…</span></div>
           </section>

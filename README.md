@@ -4,13 +4,13 @@
 
 ## 简体中文
 
-PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯静态的 PokeCatch 评分站，独立于浏览器扩展。它使用 0–200 相对评分展示五个页签：Overall（总览）、Bosses（Boss 战）、Underground（地下）、Tower（竞技塔）和 League（联盟）。每个页签都提供宝可梦排名与公式拆解，并支持当前语言名称/图鉴编号搜索、18 种属性、4 个稀有度、Mega 形态开关（默认开启）、基准 / 满配（R5 + 单味拉满）榜单切换开关、地区筛选（Bosses/League）、Overall 模式勾选、可分享的 URL hash、深/浅主题和详情弹窗。
+PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯静态的 PokeCatch 评分站，独立于浏览器扩展。它使用 0–200 相对评分展示五个页签：Overall（总览）、Bosses（Boss 战）、Underground（地下）、Tower（竞技塔）和 League（联盟）。每个页签都提供宝可梦排名与公式拆解，并支持当前语言名称/图鉴编号搜索、18 种属性、4 个稀有度、Mega 形态开关（默认开启）、基准 / 满配（R5 + 单味拉满）榜单切换、地区筛选（Bosses/League）、Overall 模式勾选、可分享的 URL hash、深/浅主题和详情弹窗。
 
 站点主体是纯静态的：首屏加载 `docs/scores.js` 中的基准汇总分和榜单数据，同时请求当前语言的界面词典与名称。满配汇总分和玩法分栏从 `docs/scores/` 加载；种族值、可用招式和对局明细在打开详情时按需加载。站点不需要构建步骤或运行时依赖，由 GitHub Pages 从 `main` 分支的 `/docs` 目录发布。它不读取存档、不登录、不接账号、不依赖后端或游戏 API，也不提供盒子联动或云同步；对局分在离线预计算，页面按当前玩法和地区汇总。可选接入的 GoatCounter 仅用于统计访问量，详见下方“访问统计”。
 
 ### 评分与构建元数据
 
-每个上榜形态都有一组喜欢口味（▲）和讨厌口味（▼）。推荐兼顾四种玩法，综合收益接近时会考虑该形态的强项和原有配方。基准榜按中性口味计分，满配榜应用推荐单味。悬停、聚焦或轻触卡片上的口味，可查看各玩法的最优口味组合，并对比它和推荐组合相对 R5 中性口味的收益。榜单展示各进化分支的最终形态和 Mega。
+每张排名卡片按顺序显示推荐的喜欢口味和讨厌口味。推荐兼顾四种玩法，综合收益接近时会考虑该形态的强项和原有配方。基准榜按中性口味计分，满配榜应用推荐单味。悬停、聚焦或轻触卡片上的口味，可查看对应的能力和各玩法的最优口味组合，并对比它和推荐组合相对 R5 中性口味的收益。榜单展示各进化分支的最终形态和 Mega。
 
 打开详情，先在「概览」比较口味收益和能力值。「招式与属性」提供招式表和可展开的属性克制表。在「对局表现」中点选 Boss、生态或训练家，可直接查看对应的「评分明细」。展开「计算说明」可查看公式。
 
@@ -104,13 +104,13 @@ dev/local/                  # gitignored 原始输入，永不提交
 
 ## English
 
-PokeCatch Scorer is a public, trilingual (Simplified Chinese, Traditional Chinese, and English), pure-static PokeCatch scoring site, independent of the browser extension. It ranks Pokémon across five tabs — Overall, Bosses, Underground, Tower, and League — with score formula breakdowns on every tab. It supports current-language name and Pokédex number search, 18 types, 4 rarities, an on-by-default Mega form toggle, a baseline / max-build (R5 + one maxed flavor) board switch, region filters (Bosses/League), Overall mode toggles, shareable URL hashes, dark/light themes, and a detail dialog.
+PokeCatch Scorer is a public, trilingual (Simplified Chinese, Traditional Chinese, and English), pure-static PokeCatch scoring site, independent of the browser extension. It ranks Pokémon across five tabs — Overall, Bosses, Underground, Tower, and League — with score formula breakdowns on every tab. It supports current-language name and Pokédex number search, 18 types, 4 rarities, an on-by-default Mega form toggle, a baseline / max-build (R5 + one maxed flavor) selector, region filters (Bosses/League), Overall mode toggles, shareable URL hashes, dark/light themes, and a detail dialog.
 
 The static site loads baseline mode averages and ranking data from `docs/scores.js` in parallel with the active language's UI dictionary and names. Max-build averages and per-opponent grades load from `docs/scores/`. Base stats, available moves, and matchup details load on demand when a detail dialog opens. GitHub Pages serves `/docs` from `main` with no build step or runtime dependencies. It does not read saves, sign in, connect an account, use a backend or game API, or provide box integration or cloud sync; matchup grades are precomputed and the page aggregates them for the selected mode and region. Optional GoatCounter analytics only records page views; see Analytics below.
 
 ### Scoring and build metadata
 
-Each ranked form has one recommended liked flavor (▲) and one disliked flavor (▼). Recommendations balance all four modes and consider the form's strongest mode and its previous pair when gains are close. The baseline board uses neutral tastes, and the max-build board applies the recommendation. Hover over, focus or tap the flavors on a card to see each mode's best pair and compare its gain with the recommended pair's gain. Both use neutral R5 as the baseline. Leaderboards show final evolutions from each branch and Mega forms.
+Each ranking card shows the recommended liked flavor first and the disliked flavor second. Recommendations balance all four modes and consider the form's strongest mode and its previous pair when gains are close. The baseline board uses neutral tastes, and the max-build board applies the recommendation. Hover over, focus or tap the flavors on a card to see the affected stats and each mode's best pair and compare its gain with the recommended pair's gain. Both use neutral R5 as the baseline. Leaderboards show final evolutions from each branch and Mega forms.
 
 Details open on Overview with taste gains and stat previews. Moves & types contains the learnset and an expandable type chart. Select a boss, biome or trainer under Matchups to open its breakdown under Scores. Expand “How scoring works” to see the formulas.
 

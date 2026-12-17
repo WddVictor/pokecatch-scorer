@@ -29,7 +29,7 @@ const REQUIRED_IDS = [
   'mega-toggle',
   'view-bar',
   'full-toggle',
-  'full-view-state',
+  'baseline-toggle',
   'help-full',
   'region',
   'fields',
@@ -167,29 +167,22 @@ test('docs/index.html loads local scripts in the required order', () => {
   assert.match(html, /<meta\s+name=["']viewport["']/i);
 });
 
-test('docs/index.html places the full-build switch directly below the filters', () => {
+test('the homepage groups build choices with search and weights with the result count', () => {
   const html = readFile('docs/index.html');
-  const filtersStart = html.indexOf('class="filters"');
-  const filtersEnd = html.indexOf('</section>', filtersStart);
-  const viewBar = html.indexOf('id="view-bar"');
-  const toggle = html.indexOf('id="full-toggle"');
-  const rankingHead = html.indexOf('class="ranking-head"');
-
-  assert.ok(filtersStart >= 0 && filtersEnd > filtersStart, 'missing filters section');
-  assert.ok(viewBar > filtersEnd, 'view bar must follow the filters section');
-  assert.ok(toggle > viewBar, 'full-build switch must be inside the view bar');
-  assert.ok(rankingHead > toggle, 'full-build switch must precede the ranking list');
-
-  const toggleTag = extractTags(html, 'input')
-    .find((tag) => readAttr(tag, 'id') === 'full-toggle');
-  assert.ok(toggleTag, 'missing full-build switch input');
-  assert.equal(readAttr(toggleTag, 'type'), 'checkbox');
-  assert.equal(readAttr(toggleTag, 'role'), 'switch');
-  assert.match(
-    html,
-    /<label[^>]*class=["'][^"']*view-toggle[^"']*["'][^>]*>[\s\S]*?id=["']full-toggle["']/i,
-    'the switch must use a visible label wrapper',
-  );
+  const row = html.slice(html.indexOf('class="filter-row"'), html.indexOf('id="filter-options"'));
+  assert.match(row, /id="search".*id="view-bar".*role="group"/s);
+  for (const view of ['baseline', 'full']) {
+    const input = extractTags(row, 'input').find((tag) => readAttr(tag, 'id') === view + '-toggle');
+    assert.ok(input);
+    assert.equal(readAttr(input, 'type'), 'radio');
+    assert.equal(readAttr(input, 'name'), 'build-view');
+    const label = row.match(/<label class="view-toggle">.*?<\/label>/gs)
+      .find((entry) => entry.includes(input));
+    assert.ok(label?.includes('id="' + view + '-toggle-label"'), 'missing visible label for ' + view);
+  }
+  const summary = html.slice(html.indexOf('class="ranking-head"'), html.indexOf('id="top"'));
+  assert.match(summary, /id="fields-wrap".*id="filter-summary".*id="reset".*id="boards-jump"/s);
+  assert.doesNotMatch(html, /id="(?:full-view-state|scale-hint)"|class="results-head"/);
 });
 
 test('docs/index.html configures the optional GoatCounter site code via metadata', () => {
@@ -911,6 +904,42 @@ function localSite(hash, language = 'en', createElement = () => ({ remove() {} }
   };
 }
 
+test('build choices preserve search and stay in sync with shared links', async () => {
+  const site = localSite('#q=445');
+  const radios = ['baseline', 'full'].map((view) => {
+    const radio = {
+      setAttribute() {},
+      addEventListener(type, callback) { this[type] = callback; },
+    };
+    site.containers[view + '-toggle'] = radio;
+    return radio;
+  });
+  const [baseline, full] = radios;
+  const starting = site.init();
+  site.complete(/^locales\/en\.ui\.js$/);
+  site.complete(/^locales\/en\.names\.js$/);
+  const app = await starting;
+  const check = (max) => {
+    assert.equal(app.getState().full, max);
+    assert.equal(baseline.checked, !max);
+    assert.equal(full.checked, max);
+    assert.match(site.win.location.hash, /q=445/);
+    assert.equal(site.win.location.hash.includes('full=1'), max);
+  };
+  check(false);
+  full.checked = true;
+  full.change();
+  check(true);
+  site.complete(/^scores\/full-[a-f0-9]+\.js$/);
+  baseline.checked = true;
+  baseline.change();
+  check(false);
+  site.setHash('#q=445&full=1');
+  check(true);
+  site.setHash('#q=445');
+  check(false);
+});
+
 test('a local file can open directly on a full-build board when its matrix arrives first', async () => {
   const { scripts, containers, init, complete } = localSite('#tab=bosses&full=1');
   const initializing = init();
@@ -1115,7 +1144,14 @@ test('ranking cards and details show one shared taste across boards and purposes
     assert.ok(html, 'the selected Pokémon must have a ranking card');
     return html;
   };
-  assert.match(card(), /class="score-pill"[^>]*>[^<]+<\/span>.*▲.*辣味（物攻）.*▼.*涩味（特攻）/s);
+  const checkTastes = () => {
+    const html = card();
+    assert.match(html, /class="score-pill"[^>]*>[^<]+<\/span>.*data-card-taste=/s);
+    const button = html.match(/<button[^>]+data-card-taste=[^>]+>.*?<\/button>/s)[0];
+    assert.equal(visibleTasteText(button), '辣味 涩味');
+    assert.match(button, /rank-delta-up.*辣味.*rank-delta-down.*涩味/s);
+  };
+  checkTastes();
   const [detailsButton, tasteButton] = extractTags(card(), 'button');
   assert.equal(readAttr(detailsButton, 'data-pokemon-index'), String(index));
   assert.match(card(), /data-pokemon-index="[^>]+><\/button>/);
@@ -1124,10 +1160,10 @@ test('ranking cards and details show one shared taste across boards and purposes
 
   site.setHash('#q=445&full=1');
   site.complete(/^scores\/full-[a-f0-9]+\.js$/);
-  assert.match(card(), /▲.*辣味（物攻）.*▼.*涩味（特攻）/s);
+  checkTastes();
 
   site.setHash('#tab=tower&q=445&full=1');
-  assert.match(card(), /辣味（物攻）.*涩味（特攻）/s);
+  checkTastes();
 
   const detail = site.openDetail(index);
   assert.match(detail, /默认总览预估净收益 \+0\.8 分/);
@@ -1245,10 +1281,10 @@ test('Chinese popovers keep the R5 reference and show each flavor role once', as
     const { send, getPanel } = await tastePopoverSite(language, true);
     send('app:pointerover', { pointerType: 'mouse' });
     const visible = visibleTasteText(getPanel().innerHTML);
-    assert.doesNotMatch(visible, /▲|▼|物攻|特攻|\d 分/);
+    assert.doesNotMatch(visible, /▲|▼|\d 分/);
     assert.match(visible, language === 'zh-Hans'
-      ? /喜欢：辣味 讨厌：涩味 综合 \+0\.17 相对 R5 中性口味的收益（分） 模式 推荐收益 最优组合/
-      : /喜歡：辣味 討厭：澀味 綜合 \+0\.17 相對 R5 中性口味的收益（分） 模式 推薦收益 最優組合/);
+      ? /喜欢：辣味（物攻） 讨厌：涩味（特攻） 综合 \+0\.17 相对 R5 中性口味的收益（分） 模式 推荐收益 最优组合/
+      : /喜歡：辣味（物攻） 討厭：澀味（特攻） 綜合 \+0\.17 相對 R5 中性口味的收益（分） 模式 推薦收益 最優組合/);
     assert.match(visible, /地下 −0\.25 苦味 辣味 · \+2\.25/);
     const optimal = language === 'zh-Hans' ? '已最优' : '已最優';
     assert.equal(visible.split(optimal).length - 1, 2);
@@ -1283,8 +1319,8 @@ test('a card taste button opens its comparison and dismisses it independently of
   assert.equal(attrs['aria-controls'], panel.id);
   const compact = panel.innerHTML;
   const visible = visibleTasteText(compact);
-  assert.doesNotMatch(visible, /▲|▼|\(Atk\)|\(Sp\. Atk\)|\d pts/);
-  assert.match(visible, /Likes: Spicy Dislikes: Dry Combined \+0\.17/);
+  assert.doesNotMatch(visible, /▲|▼|\d pts/);
+  assert.match(visible, /Likes: Spicy \(Atk\) Dislikes: Dry \(Sp\. Atk\) Combined \+0\.17/);
   assert.match(visible, /Gain vs neutral R5 \(pts\) Mode Recommended Best pair/);
   assert.match(visible, /Bosses \+1\.5 Already optimal Underground/);
   assert.match(visible, /Underground −0\.25 Bitter Spicy · \+2\.25/);
