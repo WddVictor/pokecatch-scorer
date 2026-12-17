@@ -5,6 +5,7 @@ const path = require('node:path');
 const App = require('../../docs/app.js');
 const State = require('../../docs/state.js');
 const { readScoreBundle } = require('../../scripts/score-assets.cjs');
+const { controlGrades, controlState } = require('./replay.cjs');
 
 const sum = xs => xs.reduce((s, x) => s + x, 0);
 const mean = xs => sum(xs) / xs.length;
@@ -98,7 +99,7 @@ function compare(rows, weights, limit = 20) {
 }
 
 function measure(scores, previous, board, formula, indices) {
-  const grades = App.buildModeGrades(board === 'full' ? scores.full : scores, State);
+  const grades = controlGrades(board === 'full' ? scores.full : scores);
   const frozen = new Map(previous[board].tower.rows.map(r => [r.id, r]));
   const rows = indices.map(i => {
     const snapshot = frozen.get(scores.pokemon[i].id);
@@ -124,7 +125,7 @@ function measure(scores, previous, board, formula, indices) {
       const w = weights.slice(0, n);
       const { equalRanks, ...result } = compare(rows, w);
       if (key === 'equal' && formula === 'current') {
-        const order = App.rankIndices(scores, State, grades, { tab: 'overall', fields: State.MODES.slice(0, n) });
+        const order = App.rankIndices(scores, controlState, grades, { tab: 'overall', fields: State.MODES.slice(0, n) });
         indices.forEach((index, i) => assert.equal(order[equalRanks[i] - 1].index, index));
       }
       result.shares = Object.fromEntries(Object.entries(matrices).map(([k, m]) => [k, shares(m, w)]));

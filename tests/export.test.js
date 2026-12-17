@@ -276,8 +276,9 @@ function makeSyntheticScored() {
     },
     tower: {
       opponents: 3,
-      grades: { o: [...offense], d: [...defense], s: [...speed] },
-      med: { o: 7, d: 8, s: 0.5 },
+      grades: { o: [...offense], d: [...defense], s: [...speed], efficiency: [200, 100, 50] },
+      costs: [0, 1, 2],
+      med: { o: 7, d: 8, s: 0.5, efficiency: 1 },
       x: [
         [1, 2, 0.5],
         [2, 3, 0.6],
@@ -491,8 +492,9 @@ function makeStrictScored(gameData, options = {}) {
       },
       tower: {
         opponents: 201,
-        grades: { o: grade(), d: grade(), s: grade() },
-        med: { o: 1, d: 1, s: 0.5 },
+        grades: { o: grade(), d: grade(), s: grade(), efficiency: grade() },
+        costs: grade().map(() => 1),
+        med: { o: 1, d: 1, s: 0.5, efficiency: 1 },
         x: details(),
       },
       league: {
@@ -833,7 +835,8 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
     [0, 1],
   ]);
 
-  assert.deepEqual(Object.keys(scores.tower), ['opponents', 'o', 'd', 's', 'med', 'x']);
+  assert.deepEqual(scores.tower.efficiency, [200, 100, 50]);
+  assert.deepEqual(scores.tower.costs, [0, 1, 2]);
   assert.equal(scores.tower.opponents, 3);
   assert.deepEqual(scores.tower.s, [75, 125, 175]);
 
@@ -965,7 +968,7 @@ test('exportScores rounds score details to four significant digits and keeps exa
     [6],
   ];
   scored.tower.opponents = 23456;
-  scored.tower.med = { o: 5.678912, d: 6.789123, s: 0.1234567 };
+  scored.tower.med = { o: 5.678912, d: 6.789123, s: 0.1234567, efficiency: 1.23456 };
   scored.tower.x = [
     [7.891234, NaN],
     [],
@@ -1034,7 +1037,7 @@ test('exportScores rounds score details to four significant digits and keeps exa
   assert.deepEqual(scores.biomes[0].x[0], [4.568, null]);
 
   assert.equal(scores.tower.opponents, 23456);
-  assert.deepEqual(scores.tower.med, { o: 5.679, d: 6.789, s: 0.1235 });
+  assert.deepEqual(scores.tower.med, { o: 5.679, d: 6.789, s: 0.1235, efficiency: 1.235 });
   assert.deepEqual(scores.tower.x[0], [7.891, null]);
 
   assert.deepEqual(scores.league[0].team, [2, 0]);
@@ -1285,6 +1288,8 @@ test('validateScores accepts a complete fixture and warns only for an empty rost
   empty.tower.o = [];
   empty.tower.d = [];
   empty.tower.s = [];
+  empty.tower.efficiency = [];
+  empty.tower.costs = [];
   empty.tower.x = [];
   empty.league = [];
   assert.deepEqual(validateScores(empty), { warnings: ['Pokemon roster is empty'] });
@@ -1403,6 +1408,8 @@ test('validateScores rejects wrong grade/detail lengths and invalid grade values
     (value) => { value.bosses[0].o = [100, 100]; },
     (value) => { value.biomes[0].d = [100, 100]; },
     (value) => { value.tower.s = [100, 100]; },
+    (value) => { value.tower.efficiency = [100, 100]; },
+    (value) => { value.tower.costs = [0, 1]; },
     (value) => { value.league[0].o = [100, 100]; },
     (value) => { value.bosses[0].x = []; },
     (value) => { value.biomes[0].x = []; },
@@ -1418,6 +1425,9 @@ test('validateScores rejects wrong grade/detail lengths and invalid grade values
     );
   }
 
+  const invalidCost = structuredClone(scores);
+  invalidCost.tower.costs[1] = -1;
+  assert.throws(() => validateScores(invalidCost), /tower\.costs/);
   for (const invalid of [Number.NaN, Infinity, -1, 201]) {
     const broken = structuredClone(scores);
     broken.tower.o[1] = invalid;

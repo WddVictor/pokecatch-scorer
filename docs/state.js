@@ -9,6 +9,7 @@
 
   const MODES = ['bosses', 'biomes', 'tower', 'league'];
   const DEFAULT_FIELDS = ['bosses', 'biomes', 'tower'];
+  const MODE_WEIGHTS = Object.freeze({ bosses: 2, biomes: 2, tower: 1, league: 1 });
   const TABS = ['overall', ...MODES];
   const RARITIES = ['common', 'uncommon', 'rare', 'legendary'];
   const STAT_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
@@ -265,6 +266,10 @@
 
   function scoreFromGrades(grades, index) {
     if (!grades || typeof grades !== 'object' || index == null) return undefined;
+    if (Array.isArray(grades.efficiency)) {
+      const score = grades.efficiency[index];
+      return Number.isFinite(score) ? score : undefined;
+    }
 
     let sum = 0;
     let count = 0;
@@ -285,20 +290,24 @@
     return scoreFromGrades(mode, index);
   }
 
-  function overallScore(modes, fields, index) {
-    if (!modes || typeof modes !== 'object') return undefined;
-
+  function overallBreakdown(modes, fields, index) {
     const selected = normalizeList(fields, MODES, { canonicalOrder: true });
+    const parts = [];
     let sum = 0;
-    let count = 0;
+    let totalWeight = 0;
     for (const field of selected) {
-      const score = modeScore(modes[field], index);
+      const score = modeScore(modes?.[field], index);
       if (score === undefined) continue;
-      sum += score;
-      count += 1;
+      const weight = MODE_WEIGHTS[field];
+      parts.push({ field, weight, score });
+      sum += score * weight;
+      totalWeight += weight;
     }
+    return { parts, totalWeight, score: totalWeight ? sum / totalWeight : undefined };
+  }
 
-    return count > 0 ? sum / count : undefined;
+  function overallScore(modes, fields, index) {
+    return overallBreakdown(modes, fields, index).score;
   }
 
   function tasteBoosts(taste, cap = 0.2) {
@@ -348,6 +357,7 @@
   return {
     MODES,
     DEFAULT_FIELDS,
+    MODE_WEIGHTS,
     TABS,
     RARITIES,
     TYPES,
@@ -358,6 +368,7 @@
     meanGrades,
     scoreFromGrades,
     modeScore,
+    overallBreakdown,
     overallScore,
     totalCostRatio,
     tasteBoosts,

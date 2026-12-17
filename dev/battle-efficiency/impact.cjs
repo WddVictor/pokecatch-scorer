@@ -4,7 +4,7 @@ const App = require('../../docs/app.js');
 const State = require('../../docs/state.js');
 const { rosterMedian } = require('../../lib/normalize.cjs');
 const { createRules } = require('../../lib/rules.cjs');
-const { readStudy, roster, evaluatePool, towerPool } = require('./replay.cjs');
+const { readStudy, roster, evaluatePool, towerPool, controlGrades, controlState } = require('./replay.cjs');
 
 function gentle(costs) {
   const median = rosterMedian(costs.map(c => 1 / c));
@@ -22,7 +22,7 @@ function overall(scores, grades, variants) {
   })) {
     const stats = summary[key] = {};
     for (const [tab, state] of Object.entries(tabs)) {
-      const ranked = App.rankIndices(scores, State, { ...grades, tower }, state);
+      const ranked = App.rankIndices(scores, controlState, { ...grades, tower }, state);
       const shifts = ranked.map(({ index, score }, i) => {
         const entry = rows[index];
         entry[key] ??= {};
@@ -47,7 +47,7 @@ function measure({ data, scores, previous }, board) {
   const view = full ? scores.full : scores;
   const rules = createRules(data);
   const pool = evaluatePool(data, rules, roster(data, scores, full), towerPool(data, rules, 140), view.tower);
-  const result = overall(scores, App.buildModeGrades(view, State), {
+  const result = overall(scores, controlGrades(view), {
     smooth: pool.smooth, gentle: gentle(pool.shifted),
   });
   const frozen = new Map(previous[board].tower.rows.map(row => [row.id, row]));

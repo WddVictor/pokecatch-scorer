@@ -258,6 +258,8 @@ function exportModeBundle(scored, { biomeById, pokemonCount, prefix = '' }) {
   const towerInput = readTower(scored);
   const tower = {
     opponents: sanitizeRaw(towerInput.opponents),
+    efficiency: gradeArray(towerInput.grades?.efficiency, pokemonCount, `${prefix}tower.efficiency`),
+    costs: sanitizeDetail(towerInput.costs),
     o: gradeArray(towerInput.grades?.o, pokemonCount, `${prefix}tower.o`),
     d: gradeArray(towerInput.grades?.d, pokemonCount, `${prefix}tower.d`),
     s: gradeArray(towerInput.grades?.s, pokemonCount, `${prefix}tower.s`),
@@ -265,6 +267,7 @@ function exportModeBundle(scored, { biomeById, pokemonCount, prefix = '' }) {
       o: towerInput.med?.o,
       d: towerInput.med?.d,
       s: towerInput.med?.s,
+      efficiency: towerInput.med?.efficiency,
     }),
     x: sanitizeDetail(towerInput.x),
   };

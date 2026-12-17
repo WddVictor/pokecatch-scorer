@@ -923,6 +923,49 @@ test('a local file can open directly on a full-build board when its matrix arriv
   assert.equal(scripts.length, 4);
 });
 
+test('a missing full-build Tower efficiency array triggers retry instead of reverting to diagnostic grades', async () => {
+  const site = localSite('#tab=tower&full=1');
+  const starting = site.init();
+  site.complete(/^locales\/en\.ui\.js$/);
+  site.complete(/^locales\/en\.names\.js$/);
+  await starting;
+  site.complete(/^scores\/full-[a-f0-9]+\.js$/, () => {
+    const id = 'full-' + site.win.SCORES.assets.full;
+    delete site.win.PokeCatchScorerScoreAssets[id].tower.efficiency;
+  });
+  assert.match(site.containers.top.innerHTML, /data-score-retry="full"/);
+});
+
+test('Overall details show the same weighted calculation as the ranking and skip missing scores', async () => {
+  const site = localSite('#q=445', 'zh-Hans');
+  const scores = site.win.SCORES;
+  const index = scores.pokemon.findIndex(p => p.id === 445);
+  scores.aggregates.bosses = { o: scores.pokemon.map(() => 120) };
+  scores.aggregates.biomes = { o: scores.pokemon.map(() => 110) };
+  scores.tower.efficiency = scores.pokemon.map(() => 160);
+  const starting = site.init();
+  site.complete(/^locales\/zh-Hans\.ui\.js$/);
+  site.complete(/^locales\/zh-Hans\.names\.js$/);
+  await starting;
+  assert.match(site.containers.top.innerHTML, /class="score-pill">124<\/span>/);
+  assert.match(site.containers.boards.innerHTML, /40%.*40%.*20%/);
+  assert.match(site.openDetail(index), /120 × 2 \+ 110 × 2 \+ 160 × 1\) ÷ 5 ≈ 124/);
+  scores.tower.efficiency[index] = null;
+  assert.match(site.openDetail(index), /120 × 2 \+ 110 × 2\) ÷ 4 ≈ 115/);
+});
+
+test('Tower shows smoothed HP cost before loading opponent details', async () => {
+  const site = localSite('#tab=tower&q=445', 'zh-Hans');
+  const scores = site.win.SCORES;
+  scores.tower.costs = scores.pokemon.map(() => 1.25);
+  const starting = site.init();
+  site.complete(/^locales\/zh-Hans\.ui\.js$/);
+  site.complete(/^locales\/zh-Hans\.names\.js$/);
+  await starting;
+  assert.match(site.containers.top.innerHTML, /平滑耗血 125%/);
+  assert.ok(site.scripts.every(({ src }) => !src.startsWith('matchups/')));
+});
+
 test('ranking cards and details show one shared taste across boards and purposes', async () => {
   const site = localSite('#q=445', 'zh-Hans');
   const scores = site.win.SCORES;
@@ -1199,9 +1242,9 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
 
   const overallRows = app.rankIndices(scores, State, modeGrades, overallState);
   assert.deepEqual(overallRows.map((row) => row.index), [1, 2, 0]);
-  assert.ok(Math.abs(overallRows[0].score - 133.33333333333334) < 1e-9);
+  assert.ok(Math.abs(overallRows[0].score - 138.88888888888889) < 1e-9);
   assert.ok(Math.abs(overallRows[1].score - 100) < 1e-9);
-  assert.ok(Math.abs(overallRows[2].score - 91.66666666666667) < 1e-9);
+  assert.ok(Math.abs(overallRows[2].score - 94.44444444444444) < 1e-9);
 
   const filteredState = {
     ...overallState,

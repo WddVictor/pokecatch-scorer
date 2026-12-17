@@ -802,7 +802,9 @@
 
     function validateScoreAsset(key, value) {
       if (key === 'full') {
-        return Array.isArray(value?.tower?.o) && value.tower.o.length === scores.pokemon.length
+        const towerFields = Array.isArray(scores.tower?.efficiency) ? ['o', 'efficiency', 'costs'] : ['o'];
+        return towerFields.every(field => Array.isArray(value?.tower?.[field])
+          && value.tower[field].length === scores.pokemon.length)
           && MATRIX_MODES.every((mode) => Array.isArray(value[mode])
             && value[mode].length === scores[mode].length
             && Array.isArray(value.aggregates?.[mode]?.o));
@@ -1028,6 +1030,12 @@
     function selectedModes() {
       const selected = new Set(Array.isArray(state.fields) ? state.fields : []);
       return State.MODES.filter((mode) => selected.has(mode));
+    }
+
+    function selectedWeights() {
+      const modes = selectedModes();
+      const total = modes.reduce((sum, mode) => sum + State.MODE_WEIGHTS[mode], 0);
+      return modes.map(mode => ({ mode, share: formatPercent(State.MODE_WEIGHTS[mode] / total) }));
     }
 
     function bossPool() {
@@ -1326,10 +1334,11 @@
       }
       if (els.fields) {
         const onlyOne = state.fields.length <= 1;
+        const weights = new Map(selectedWeights().map(({ mode, share }) => [mode, share]));
         for (const button of els.fields.querySelectorAll('[data-field]')) {
           const mode = button.dataset.field;
           const pressed = state.fields.includes(mode);
-          button.textContent = modeLabel(mode);
+          button.textContent = pressed ? modeLabel(mode) + ' ' + weights.get(mode) : modeLabel(mode);
           button.setAttribute('aria-pressed', pressed ? 'true' : 'false');
           const locked = pressed && onlyOne;
           if (locked) button.setAttribute('aria-disabled', 'true');
@@ -1709,9 +1718,10 @@
           + gaugeHtml(t('score.defense'), modeGrades.biomes.d && modeGrades.biomes.d[row.index], 'metric-defense');
       } else if (state.tab === 'tower') {
         const tower = activeScores.tower || {};
-        gauges = gaugeHtml(t('score.offense'), tower.o && tower.o[row.index], 'metric-offense')
-          + gaugeHtml(t('score.defense'), tower.d && tower.d[row.index], 'metric-defense')
-          + gaugeHtml(t('score.speed'), tower.s && tower.s[row.index], 'metric-speed');
+        const cost = tower.costs?.[row.index];
+        if (Number.isFinite(cost)) {
+          metrics = `<span class="metric-chip">${escapeHtml(t('score.towerCost'))} ${escapeHtml(formatCostPercent(cost))}</span>`;
+        }
       } else if (state.tab === 'league') {
         gauges = gaugeHtml(t('score.solo'), row.score, 'mode-league');
         const avgCost = leagueAvgCost(row.index);
@@ -2029,24 +2039,19 @@
         + `<div><h3>${escapeHtml(t('tower.infoTitle'))}</h3>`
         + `<p>${escapeHtml(t('tower.infoBody', { count }))}</p></div>`
         + `<div class="info-pills"><span class="pill">${escapeHtml(t('tower.median', {
-          o: formatNumber(med.o, 4),
-          d: formatNumber(med.d, 4),
-          s: formatNumber(med.s, 4),
+          efficiency: formatNumber(med.efficiency, 4),
         }))}</span></div>`
         + '</div>';
     }
 
     function renderOverallInfo() {
-      const modes = selectedModes();
-      const modeNames = modes.map((mode) => modeLabel(mode)).join(' · ');
-      const pills = modes.map((mode) => (
-        `<span class="pill">${escapeHtml(modeLabel(mode))}</span>`
+      const pills = selectedWeights().map(({ mode, share }) => (
+        `<span class="pill">${escapeHtml(modeLabel(mode))} ${share}</span>`
       )).join('');
       return `<div class="info-banner">`
         + `<div><h3>${escapeHtml(t('overall.infoTitle'))}</h3>`
         + `<p>${escapeHtml(t('formula.overall.formula'))}</p>`
         + `<p>${escapeHtml(t('formula.overall.missing'))}</p>`
-        + `<p>${escapeHtml(t('overall.selectedModes', { modes: modeNames }))}</p>`
         + `<p class="note">${escapeHtml(t('detail.gradeExplanation'))}</p></div>`
         + `<div class="info-pills">${pills}</div>`
         + '</div>';
@@ -2124,9 +2129,9 @@
         const value = Array.isArray(entry) ? entry[1] : null;
         const mon = scores.pokemon[monIndex];
         const name = mon ? pokemonName(mon) : `#${monIndex}`;
-        const metricText = kind === 'rounds'
-          ? t('unit.roundsValue', { value: formatNumber(value, 2) })
-          : t('unit.incomingValue', { value: formatNumber(value, 2) });
+        const metricText = kind === 'cost'
+          ? formatCostPercent(value)
+          : t('unit.roundsValue', { value: formatNumber(value, 2) });
         return `<li><span class="inline-pokemon">`
           + `${mon ? spriteHtml(mon.id, name, escapeHtml, 'xs', t('sprite.fallback', { name }), mon.dex) : ''}`
           + `<span class="name">${escapeHtml(name)}</span></span>`
@@ -2284,12 +2289,20 @@
       const rounds = tuple[0];
       const incoming = tuple[1];
       const speed = tuple[4];
+      const cost = tower.costs?.[index];
+      const efficiency = cost === 0 ? '∞' : num(cost > 0 ? 1 / cost : null, 4);
       const hp = activePokemonHp(index);
       const offenseRaw = Number.isFinite(Number(rounds)) && Number(rounds) > 0 ? 1 / Number(rounds) : null;
       const defenseRaw = Number.isFinite(Number(incoming)) && Number(incoming) > 0 && Number.isFinite(hp)
         ? hp / Number(incoming)
         : null;
       const rows = [
+        [t('score.towerCost'), formatCostPercent(cost)],
+        [t('formula.tower.efficiency'), efficiency],
+        [t('tower.medianLabel'), num(tower.med?.efficiency, 4)],
+        [t('mode.tower'), formatScore(tower.efficiency?.[index])],
+      ];
+      const diagnostics = [
         [t('formula.tower.rounds'), num(rounds, 2)],
         [t('formula.tower.incoming'), num(incoming, 2)],
         [t('formula.effectiveHp'), num(hp, 0)],
@@ -2303,13 +2316,15 @@
       const med = tower.med || {};
       return `<div class="formula-subcard">`
         + formulaGrid(rows)
+        + `<p class="formula-note">${escapeHtml(t('formula.tower.formula'))}</p>`
+        + `<p class="formula-note">${escapeHtml(t('formula.scale'))}</p>`
+        + `<h4>${escapeHtml(t('formula.tower.diagnostics'))}</h4>`
+        + formulaGrid(diagnostics)
         + `<p class="formula-note">${escapeHtml(t('formula.tower.med', {
           o: formatNumber(med.o, 4),
           d: formatNumber(med.d, 4),
           s: formatNumber(med.s, 4),
         }))}</p>`
-        + `<p class="formula-note">${escapeHtml(t('formula.tower.formula'))}</p>`
-        + `<p class="formula-note">${escapeHtml(t('formula.scale'))}</p>`
         + '</div>';
     }
 
@@ -2377,12 +2392,11 @@
 
     function overallFormulaHtml() {
       const index = dialogState.index;
-      const modes = selectedModes();
-      if (modes.length === 0) {
-        return `<p class="muted">${escapeHtml(t('detail.overallNoModes'))}</p>`;
+      const { parts, totalWeight, score } = State.overallBreakdown(modeGrades, state.fields, index);
+      if (!parts.length) {
+        return `<p class="muted">${escapeHtml(t('detail.noData'))}</p>`;
       }
-      const cards = modes.map((mode) => {
-        const value = State.modeScore(modeGrades[mode], index);
+      const cards = parts.map(({ field: mode, weight, score: value }) => {
         const band = scoreBand(value);
         let detail = '';
         if (mode === 'bosses' || mode === 'biomes') {
@@ -2392,10 +2406,7 @@
             d: formatScore(grades.d && grades.d[index]),
           });
         } else if (mode === 'tower') {
-          const tower = activeScores.tower || {};
-          detail = `${t('score.offense')} ${formatScore(tower.o && tower.o[index])} · `
-            + `${t('score.defense')} ${formatScore(tower.d && tower.d[index])} · `
-            + `${t('score.speed')} ${formatScore(tower.s && tower.s[index])}`;
+          detail = `${t('score.towerCost')} ${formatCostPercent(activeScores.tower?.costs?.[index])}`;
         } else if (mode === 'league') {
           const avgCost = leagueAvgCost(index);
           detail = `${t('score.leagueCost')} ${avgCost == null ? '—' : formatCostPercent(avgCost)}`;
@@ -2404,20 +2415,16 @@
           ? Math.max(0, Math.min(100, (Number(value) / 200) * 100))
           : 0;
         return `<div class="component-card">`
-          + `<div class="component-head"><span>${escapeHtml(modeLabel(mode))}</span>`
+          + `<div class="component-head"><span>${escapeHtml(modeLabel(mode))} ${formatPercent(weight / totalWeight)}</span>`
           + `<span class="component-score score-text-${band}">${escapeHtml(formatScore(value))}</span></div>`
           + `<span class="gauge-track" aria-hidden="true"><span class="gauge-fill mode-${escapeHtml(mode)}" style="width:${pct.toFixed(1)}%"></span></span>`
           + `<span class="component-detail">${escapeHtml(detail)}</span>`
           + '</div>';
       }).join('');
-      const parts = modes
-        .map((mode) => formatScore(State.modeScore(modeGrades[mode], index)))
-        .filter((value) => value !== '—');
-      const overallValue = State.overallScore(modeGrades, state.fields, index);
       const expression = t('formula.overall.expression', {
-        parts: parts.join(' + '),
-        count: parts.length,
-        total: formatScore(overallValue),
+        parts: parts.map(part => `${formatScore(part.score)} × ${part.weight}`).join(' + '),
+        count: totalWeight,
+        total: formatScore(score),
       });
       return `<div class="formula-subcard">`
         + `<h4>${escapeHtml(t('formula.overall.components'))}</h4>`
@@ -2578,11 +2585,11 @@
           const tuple = Array.isArray(tower.x) && Array.isArray(tower.x[index])
             ? tower.x[index]
             : [];
-          const hardest = Array.isArray(tuple[3]) && tuple[3][0] ? tuple[3][0] : null;
+          const hardest = tuple[5]?.[0];
           const slowest = Array.isArray(tuple[2]) && tuple[2][0] ? tuple[2][0] : null;
           if (hardest) {
             const mon = scores.pokemon[hardest[0]];
-            worstItems.push(`${t('mode.short.tower')} · ${mon ? pokemonName(mon) : `#${hardest[0]}`} (${t('unit.incomingValue', { value: formatNumber(hardest[1], 2) })})`);
+            worstItems.push(`${t('mode.short.tower')} · ${mon ? pokemonName(mon) : `#${hardest[0]}`} (${formatCostPercent(hardest[1])} HP)`);
           }
           if (slowest) {
             const mon = scores.pokemon[slowest[0]];
@@ -2617,7 +2624,7 @@
           : [];
         return `<div class="matchup-columns">`
           + `<div class="matchup-column"><h4>${escapeHtml(t('detail.towerSlowest'))}</h4>${towerMatchupList(tuple[2], 'rounds')}</div>`
-          + `<div class="matchup-column"><h4>${escapeHtml(t('detail.towerHardest'))}</h4>${towerMatchupList(tuple[3], 'incoming')}</div>`
+          + `<div class="matchup-column"><h4>${escapeHtml(t('detail.towerHardest'))}</h4>${towerMatchupList(tuple[5], 'cost')}</div>`
           + '</div>';
       }
       return `<p class="muted">${escapeHtml(t('detail.noMatchups'))}</p>`;

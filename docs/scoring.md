@@ -13,25 +13,27 @@ PokeCatch Scorer 使用 **0–200** 相对评分。对每场对局，先在该�
 - 当 `x` 等于中位数时分数为 100，因此 `median = 100`；两倍中位数为 150，一半中位数为 50。
 - `x = 0` 或非正有限值记 0；`x = 无穷大`（例如稳定免疫或无法破防）记 200。
 - 每个 Boss、生态、训练家或竞技塔对手池都在完整候选名单上单独归一化。搜索、属性、稀有度和 Mega 开关决定显示哪些候选。Boss 战和联盟的地区筛选按该地区的已归一化对局分生成榜单，满配名次变化也以同一地区的基准榜为参照。
-- Bosses、Underground 和 League 分别对所选范围的各个对局分量求平均，再取可用分量的平均。Tower 对归一化进攻、防守、速度三项取等权平均。Overall 对已勾选且有数据的模式分做等权算术平均，默认勾选 Bosses、Underground、Tower，至少保留一个模式。
+- Boss 战、地下和联盟分别对所选范围内的各个对局分量求平均，再取可用分量的平均。竞技塔先合并整个对手池的耗血，再归一化效率。总览对各玩法的最终分数做加权平均。
 
 ### 候选假设与公共数值
 
 - 基准榜候选统一按等级 100、排名 0 计算；League 使用排名 5。满配榜候选统一按等级 100、排名 5 计算（League 同为排名 5）。可闪光候选按客户端当前闪光加成（全属性 ×1.1）参与评分；模拟对手从不按闪光计算。
 - 基准榜按中性口味计分，满配榜应用推荐单味。主榜和各对局分栏展示每条进化分支的最终形态和 Mega，包括原始回归、无进化的物种和独立最终形态。完整候选池用于归一化和模拟。没有可用伤害招式的宝可梦（如百变怪）、事件专用副本和 27 个外观型未知图腾字母形态（ID 20101–20127）均在候选池和对手池之外。基础未知图腾保留。
 - 竞技塔与地下按客户端原始进化图，从符合各玩法条件的完全进化基础形态取样。多边兽（ID 137）因原始进化图含 137 → 233 而排除。榜单收录还考虑家族关系，如多边兽２型仍可作为对手。
-- 等级 100 的基础数值为 `HP = 2 * baseHP + 110`，其余五项为 `2 * base + 5`，再乘客户端排名倍率 `rankStat` 的排名次方（当前 `rankStat = 1.15`）与候选闪光倍率（如适用）。用于防守比值的有效 HP 取该等级 100 HP 数值；击杀回合、Boss 战斗 HP、Underground / League 的 HP 消耗使用战斗 HP，即有效 HP 再乘 `min(hpLevelMax, 1 + hpLevelScale * L / 100)`（当前 `hpLevelScale = 1.5`、`hpLevelMax = 2.5`），并在 Boss/传说区域外再乘 `hpBoost`（当前 `1.1`）。
+- 等级 100 的基础数值为 `HP = 2 * baseHP + 110`，其余五项为 `2 * base + 5`，再乘客户端排名倍率 `rankStat` 的排名次方（当前 `rankStat = 1.15`）与候选闪光倍率（如适用）。用于防守比值的有效 HP 取该等级 100 HP 数值；击杀回合、Boss 战斗 HP、地下、竞技塔和联盟的 HP 消耗使用战斗 HP，即有效 HP 再乘 `min(hpLevelMax, 1 + hpLevelScale * L / 100)`（当前 `hpLevelScale = 1.5`、`hpLevelMax = 2.5`），并在 Boss/传说区域外再乘 `hpBoost`（当前 `1.1`）。
 - 伤害公式为 `((2L/5 + 2) * power * Atk/Def / 50 + 2) * STAB * 属性克制 * 命中率`；物理/特殊招式按分类取攻防，STAB 为 1.5。命中率使用客户端 `ACC_CURVE` 调整，状态招式使用自身命中率；多段招式的威力按客户端倍率折算期望总威力；被禁用、被覆盖和签名招式的加成以当前客户端配置为准。速度比较中，胜出记 1、同速记 0.5、落后记 0。
 - 跨对手的回合数与承伤采用加权几何平均，让 ×2 与 ×0.5 的克制关系对称抵消。竞技塔和地下在零直接伤害时仍结算可生效的灼伤与中毒。无法击倒对手时按游戏的 200 回合上限处理。对手完全打不动候选时，单次承伤按最小值 1 处理。
 
 ### 满配榜（R5 + 单味拉满）
 
 - 两套榜单都在离线计算。基准榜采用中性口味。满配榜按 Lv.100、R5 和每个形态的固定推荐计分，使用 1 个拉满的喜欢口味（当前 +20%）和 1 个讨厌口味（当前 −20%）。
-- 满配分按完整满配候选名单归一化。页面按当前玩法和对局范围排序，Overall 按勾选玩法等权汇总。卡片顶部显示当前筛选列表内相对基准榜的名次变化。
+- 满配分按完整满配候选名单归一化。两套榜使用相同的玩法权重。卡片顶部显示当前筛选列表内相对基准榜的名次变化。
 
 ### Overall（总览）
 
-Overall 对当前勾选的模式分数做等权算术平均，不对已归一化的模式分再次归一化。默认勾选 Bosses、Underground、Tower；未勾选的模式不参与，缺失分数的模式不按 0 分计入，且至少保留一个模式。
+Boss 战、地下、竞技塔、联盟分别占 **2、2、1、1 份**。默认勾选前三项，总分为 `(2 × Boss 战 + 2 × 地下 + 竞技塔) / 5`，权重分别为 40%、40%、20%。全选时再加上联盟分，分母为 6。竞技塔和联盟的分差较大，给这两项较小的权重能让各玩法对总分差异的贡献更接近。
+
+至少勾选一个玩法。只计入已选且有分数的玩法，零分也计入。总分直接取各项分数与份数乘积之和除以有效份数之和，使用展示舍入前的模式均分。例如只选地下和竞技塔，得分分别为 110 和 160 时，总分为 `(2 × 110 + 160) / 3 ≈ 126.7`。
 
 ### 详情能力与推荐口味
 
@@ -57,7 +59,9 @@ Overall 对当前勾选的模式分数做等权算术平均，不对已归一化
 
 - 默认按第 140 层评分。对手池来自 18 个属性的 153 个无序属性组合（18 选 2），每个组合等权；普通池在该主题内均匀抽取。每 10 层一次的主题 Boss 池占 10% 权重，从该主题基础种族值总和前 8 名的宝可梦中抽取。
 - 对手属性倍率由客户端排名曲线插值（当前曲线为 `[[35,0],[65,3],[85,6],[160,15]]`），把点数分配给 3 人队后取 `1.15^rank` 的平均：第 140 层对应约排名 4（全属性 ×1.15⁴），第 160 层达到排名 5 封顶；超过封顶后每多 1 点再乘 `1 + OVER_PT`（当前 `OVER_PT = 0.1`）。评分默认忽略客户端 `TOWER.BOSS` 的额外 +2 排名点。
-- 单只评分：进攻 = `1 / 加权几何平均回合数`，防守 = `有效 HP / 加权几何平均承伤`，速度 = 对每个对手胜 1、平 0.5、负 0 的加权胜率。三项分别按对手池中位数归一化到 0–200，再取等权平均。
+- 单场耗血以自身战斗 HP 为单位。击杀所需行动回合限制在 1–200，因状态损失行动的比例最高取 0.95。令 `T = 行动回合 / (1 − 损失比例)`，先手、同速、后手的 `F` 分别取 1、0.5、0。单场耗血 `Cⱼ = ((T − F) × 每次直接承伤 + T × 每回合状态伤害) / 自身战斗 HP`。直接承伤倍率取 1。耗血可以超过一条满血。
+- 把各对手的遭遇概率记为 `wⱼ`，总和为 1。平滑耗血 `C = exp(Σ wⱼ ln(1 + Cⱼ)) − 1`。加 1 让零耗血的对局也能参与几何平均，并减小极端高消耗对局的影响。原始效率 `x = 1 / C`，按完整候选池的效率中位数归一化到 0–200。整池耗血为零时得 200 分。
+- 排名使用效率分，详情的进攻、防守、速度分用于解释表现。对局页列出击杀所需行动回合最多和单场耗血最高的对手。
 
 ### League（联盟）
 
@@ -91,25 +95,27 @@ PokeCatch Scorer uses a relative **0–200** scale. For each matchup, the median
 - When `x` equals the median, the grade is 100, so `median = 100`; twice the median maps to 150 and half the median maps to 50.
 - `x = 0` or any non-positive finite value maps to 0; `x = infinity` (for example, stable immunity or an unbreakable matchup) maps to 200.
 - Every boss, biome, trainer, or Tower opponent pool is normalized separately over the full candidate roster. Search, type, rarity, and Mega toggles select which Pokémon appear. Bosses and League rankings aggregate the normalized matchup grades for the selected region. Max-build rank changes use the baseline ranking for that same region.
-- Bosses, Underground, and League average each available component over matchups in scope, then average those components. Tower averages normalized offense, defense, and speed equally. Overall averages the available scores for selected modes equally. Bosses, Underground, and Tower are selected by default, and at least one mode remains selected.
+- Bosses, Underground, and League average each available component over matchups in scope, then average those components. Tower pools HP costs across encounters before normalizing efficiency. Overall uses a weighted average of the mode scores.
 
 ### Candidate assumptions and shared values
 
 - Baseline candidates are evaluated at level 100, rank 0; League uses rank 5. Max-build candidates are evaluated at level 100, rank 5 (League also uses rank 5). Shiny-eligible candidates receive the client's current shiny bonus (×1.1 to all stats), while simulated opponents are never shiny.
 - The baseline board uses neutral tastes and the max-build board applies the recommended single taste. Public leaderboards and matchup columns show the final form of every evolution branch and Mega forms, including Primal forms, standalone species, and distinct final forms. Normalization and simulation use the complete candidate roster. The roster and opponent pools exclude Pokémon without a usable damaging move (such as Ditto), event-only entries, and the 27 cosmetic Unown letter forms (IDs 20101–20127). Base Unown remains.
 - Tower and Underground draw from eligible fully evolved base species in the raw client evolution graph. Porygon (ID 137) is excluded from both pools because the graph includes 137 → 233. Public ranking eligibility also considers family links, so Porygon2 remains available as an opponent.
-- Level-100 base stats are `HP = 2 * baseHP + 110` and `2 * base + 5` for the other five stats, then multiplied by the client rank multiplier `rankStat` raised to the rank (currently `rankStat = 1.15`) and the candidate shiny multiplier where applicable. Defense ratios use effective HP, which is that level-100 HP value. KO rounds, boss battle HP, and Underground / League HP costs use battle HP: effective HP multiplied by `min(hpLevelMax, 1 + hpLevelScale * L / 100)` (currently `hpLevelScale = 1.5`, `hpLevelMax = 2.5`), and outside the boss/legend zone also by `hpBoost` (currently `1.1`).
+- Level-100 base stats are `HP = 2 * baseHP + 110` and `2 * base + 5` for the other five stats, then multiplied by the client rank multiplier `rankStat` raised to the rank (currently `rankStat = 1.15`) and the candidate shiny multiplier where applicable. Defense ratios use effective HP, which is that level-100 HP value. KO rounds, boss battle HP, and Underground, Tower and League HP costs use battle HP: effective HP multiplied by `min(hpLevelMax, 1 + hpLevelScale * L / 100)` (currently `hpLevelScale = 1.5`, `hpLevelMax = 2.5`), and outside the boss/legend zone also by `hpBoost` (currently `1.1`).
 - Damage uses `((2L/5 + 2) * power * Atk/Def / 50 + 2) * STAB * type effectiveness * accuracy`; physical and special moves use their matching attack and defense stats, and STAB is 1.5. Accuracy is adjusted with the client's `ACC_CURVE`, status moves use their own accuracy, multi-hit power is converted to expected total power with client multipliers, and blacklist, power-override, and signature-move bonuses follow current client configuration. Speed comparisons score 1 for a win, 0.5 for a tie, and 0 for a loss.
 - Rounds and incoming damage across opponents use weighted geometric means so ×2 and ×0.5 matchups cancel symmetrically. Tower and Underground count applicable burn and poison even when direct damage is zero. An unbreakable matchup uses the game’s 200-round cap. When an opponent cannot damage the candidate at all, the single-hit incoming floor is 1.
 
 ### Max-build board (R5 + one maxed flavor)
 
 - Both boards are computed offline. The baseline board uses neutral tastes. The max-build board uses Lv.100, R5, and each form's fixed recommendation of one maxed liked flavor (currently +20%) and one disliked flavor (currently −20%).
-- Max-build grades use medians from the full max-build roster. Mode pages rank candidates for the selected mode and opponent scope. Overall averages the selected modes equally. The badge at the top of each card shows its rank change versus baseline within the current filtered list.
+- Max-build grades use medians from the full max-build roster. Both boards use the same mode weights. The badge at the top of each card shows its rank change versus baseline within the current filtered list.
 
 ### Overall
 
-Overall is the equal-weight arithmetic mean of the currently selected mode scores, with no second normalization of already normalized mode scores. Bosses, Underground, and Tower are selected by default; unselected modes are excluded, missing mode scores are never treated as zero, and at least one mode stays selected.
+Bosses, Underground, Tower and League carry **2, 2, 1 and 1 shares** respectively. The default selection scores `(2 × Bosses + 2 × Underground + Tower) / 5`, giving the three modes weights of 40%, 40% and 20%. Selecting all four adds League to the numerator and brings the divisor to 6. Tower and League scores have a wider spread. Giving each a smaller weight balances their contributions to variation in overall scores.
+
+Select at least one mode. Only selected modes with a score contribute their shares, including true zero scores. Divide the sum of weighted mode scores by their total shares, using mode averages before display rounding. For example, selecting Underground at 110 and Tower at 160 gives `(2 × 110 + 160) / 3 ≈ 126.7`.
 
 ### Detail stats and recommended tastes
 
@@ -135,7 +141,9 @@ Overall is the equal-weight arithmetic mean of the currently selected mode score
 
 - Scored at floor 140 by default. The opponent pool covers the 153 unordered type pairs formed by 18 types (18 choose 2), with equal weight per pair and uniform draws from the ordinary pool for that theme. A themed boss pool every 10 floors carries 10% weight and draws from the top 8 species in the theme by base stat total.
 - Opponent stat multipliers interpolate the client rank curve (currently `[[35,0],[65,3],[85,6],[160,15]]`), distribute points across the 3-member team, and average `1.15^rank`: floor 140 is about rank 4 (×1.15⁴), floor 160 reaches the rank-5 cap, and each extra point above the cap multiplies by `1 + OVER_PT` (currently `OVER_PT = 0.1`). Scoring ignores the client `TOWER.BOSS` extra +2 rank points by default.
-- Per-Pokémon scoring: offense = `1 / weighted geometric mean rounds`, defense = `effective HP / weighted geometric mean incoming`, and speed = weighted win share (1 win, 0.5 tie, 0 loss). Each term is normalized to 0–200 against its opponent-pool median, then averaged with equal weight.
+- Each encounter costs a fraction of the candidate’s battle HP. Clamp actions to KO to 1–200 and the fraction of actions lost to status to at most 0.95. Let `T = actions / (1 − lost fraction)` and let `F` be 1 for moving first, 0.5 for a tie and 0 for moving last. The encounter cost is `Cⱼ = ((T − F) × direct damage per hit + T × status damage per turn) / candidate battle HP`. Tower uses a direct damage multiplier of 1. Costs can exceed one full HP bar.
+- With encounter weights `wⱼ` summing to 1, smoothed cost is `C = exp(Σ wⱼ ln(1 + Cⱼ)) − 1`. Adding 1 includes zero-cost encounters in the geometric mean and reduces the impact of extreme costs. Normalize efficiency `x = 1 / C` around the full candidate roster’s median efficiency on the 0–200 scale. Zero cost across the entire pool scores 200.
+- Efficiency determines the ranking. Offense, defense and speed grades provide context in the details. Matchups show opponents requiring the most actions to defeat and those costing the most HP.
 
 ### League
 

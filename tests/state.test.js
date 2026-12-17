@@ -567,7 +567,18 @@ test('modeScore averages the available grades for a mode at one index', () => {
   assert.equal(modeScore({ o: [undefined] }, 0), undefined);
 });
 
-test('overallScore averages only selected modes with available scores', () => {
+test('efficiency alone ranks Tower, even when its diagnostic grades are higher', () => {
+  const tower = { efficiency: [0, 160, undefined], o: [150, 150, 150], d: [150, 150, 150] };
+  assert.equal(modeScore(tower, 0), 0);
+  assert.equal(modeScore(tower, 2), undefined);
+  const modes = { bosses: { o: [100, 120] }, biomes: { o: [50, 110] }, tower, league: { o: [0, 90] } };
+  assert.equal(overallScore(modes, ['bosses', 'biomes', 'tower'], 1), 124);
+  assert.equal(overallScore(modes, ['bosses', 'biomes', 'tower', 'league'], 1), 710 / 6);
+  assert.equal(overallScore(modes, ['bosses', 'biomes', 'tower', 'league'], 0), 50);
+  assert.equal(overallScore(modes, ['biomes', 'tower'], 1), 380 / 3);
+});
+
+test('overallScore weights only selected modes with available scores', () => {
   const modes = {
     bosses: { o: [60] },
     biomes: { o: [100] },
@@ -576,9 +587,9 @@ test('overallScore averages only selected modes with available scores', () => {
   };
   const snapshot = JSON.parse(JSON.stringify(modes));
 
-  assert.equal(overallScore(modes, ['bosses', 'tower'], 0), 70);
+  assert.equal(overallScore(modes, ['bosses', 'tower'], 0), 200 / 3);
   assert.equal(overallScore(modes, ['bosses', 'biomes', 'tower'], 0), 80);
-  assert.equal(overallScore(modes, ['tower', 'bosses', 'tower'], 0), 70);
+  assert.equal(overallScore(modes, ['tower', 'bosses', 'tower'], 0), 200 / 3);
   assert.equal(overallScore(modes, ['unknown'], 0), undefined);
   assert.equal(overallScore({}, ['bosses'], 0), undefined);
   assert.deepEqual(modes, snapshot);

@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { createRules } = require('../lib/rules.cjs');
-const { geomean, normalizeScores } = require('../lib/normalize.cjs');
+const { geomean, normalizeScores, scoreFromGrades } = require('../lib/normalize.cjs');
 const { MEAN_ROLL, scalePokemon } = require('../lib/score-underground.cjs');
 const { scoreTower, buildTowerPool, towerStatMult } = require('../lib/score-tower.cjs');
 
@@ -226,12 +226,42 @@ test('uses a non-default tower overPt for overshoot scaling and scores', () => {
   assert.notDeepEqual(customResult.x, baseResult.x);
 });
 
-test('scores weighted Tower pools, normalizes all three grades, and exposes top-three tuples', () => {
+test('Tower combines free and costly fights before inversion and uses the same scale for tastes', () => {
+  const mon = (id, spe) => makeMon(id, { stats: { ...statsForTotal(500), spe } });
+  const data = {
+    constants: CONSTANTS, tower: TOWER, pokemon: [mon(1, 50), mon(2, 100)],
+    moves: [...MOVES, { ...MOVES[0], id: 'knockout', power: 5000 }],
+  };
+  const rules = createRules(data);
+  const candidates = [101, 100, 75, 49].map((spe, i) => ({
+    ...mon(10 + i, spe), moves: ['knockout'],
+  }));
+  const result = scoreTower(data, rules, { floor: 35, candidates });
+  const hit = rules.statusTaken(data.pokemon[1], candidates[0]).hit;
+  const ratio = hit / rules.battleHp(candidates[0], { candidate: true });
+  const mixed = Math.sqrt(1 + ratio) - 1;
+  assert.equal(result.grades.efficiency?.[0], 200);
+  approx(result.costs[1], Math.sqrt(1 + ratio / 2) - 1);
+  approx(result.costs[2], mixed);
+  approx(result.costs[3], ratio);
+  approx(result.med.efficiency, 1 / mixed);
+  assert.equal(result.grades.efficiency[2], 100);
+  assert.equal(scoreFromGrades(result.grades, 2), 100);
+  assert.equal(result.x[2][5][0][0], 1);
+  approx(result.x[2][5][0][1], ratio);
+  const trial = scoreTower(data, rules, {
+    floor: 35, candidates: [candidates[3]], gradesOnly: true, referenceMedians: result.med,
+  });
+  assert.equal(trial.grades.efficiency[0], result.grades.efficiency[3]);
+  assert.ok(trial.grades.efficiency[0] < 100);
+});
+
+test('scores weighted Tower pools, keeps diagnostic grades, and exposes top-three tuples', () => {
   const gameData = buildGameData();
   const rules = createRules(gameData);
   const result = scoreTower(gameData, rules);
 
-  assert.deepEqual(Object.keys(result).sort(), ['grades', 'med', 'opponents', 'x']);
+  assert.equal(result.costs.length, gameData.pokemon.length);
   assert.equal(result.opponents, 27);
   assert.equal(result.grades.o.length, gameData.pokemon.length);
   assert.equal(result.grades.d.length, gameData.pokemon.length);
@@ -241,17 +271,17 @@ test('scores weighted Tower pools, normalizes all three grades, and exposes top-
   assert.ok(Number.isFinite(result.med.d));
   assert.ok(Number.isFinite(result.med.s));
 
-  for (const key of ['o', 'd', 's']) {
+  for (const key of ['o', 'd', 's', 'efficiency']) {
     assert.ok(result.grades[key].every((value) => (
       Number.isFinite(value) && value >= 0 && value <= 200
     )));
   }
   for (const row of result.x) {
-    assert.equal(row.length, 5);
+    assert.equal(row.length, 6);
     assert.ok(Number.isFinite(row[0]) && row[0] >= 1 && row[0] <= 200);
     assert.ok(Number.isFinite(row[1]) && row[1] > 0);
     assert.ok(Number.isFinite(row[4]) && row[4] >= 0 && row[4] <= 1);
-    for (const list of [row[2], row[3]]) {
+    for (const list of [row[2], row[3], row[5]]) {
       assert.ok(Array.isArray(list) && list.length <= 3);
       for (const entry of list) {
         assert.equal(entry.length, 3);
@@ -272,8 +302,10 @@ test('scores weighted Tower pools, normalizes all three grades, and exposes top-
     speed: row[4],
   }));
   const normalized = normalizeScores(raw);
-  assert.deepEqual(result.grades, { o: normalized.o, d: normalized.d, s: normalized.s });
-  assert.deepEqual(result.med, normalized.med);
+  for (const key of ['o', 'd', 's']) {
+    assert.deepEqual(result.grades[key], normalized[key]);
+    assert.equal(result.med[key], normalized.med[key]);
+  }
 });
 
 test('reproduces weighted geometric means and top-three tuples for one candidate', () => {

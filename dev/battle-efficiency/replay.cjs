@@ -19,6 +19,20 @@ const {
 
 const round = n => Math.round(n * 10) / 10;
 
+// Freeze the v0.6.3 control so newer site rankings can still be checked against it.
+const controlState = {
+  ...State,
+  overallScore(grades, fields, index) {
+    const scores = fields.map(mode => State.modeScore(grades[mode], index)).filter(Number.isFinite);
+    return scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : undefined;
+  },
+};
+
+function controlGrades(view) {
+  const { o, d, s } = view.tower;
+  return { ...App.buildModeGrades(view, State), tower: { o, d, s } };
+}
+
 function summarizePool(rows, weights) {
   const total = weights.reduce((s, w) => s + w, 0);
   assert.ok(Math.abs(total - 1) < 1e-9 && weights.every(w => w >= 0));
@@ -197,7 +211,7 @@ function replay(data, scores, full) {
   const rules = createRules(data);
   const view = full ? scores.full : scores;
   const candidates = roster(data, scores, full);
-  const grades = App.buildModeGrades(view, State);
+  const grades = controlGrades(view);
   const tower = floor => evaluatePool(data, rules, candidates, towerPool(data, rules, floor),
     floor === 140 ? view.tower : null);
   const teams = {};
@@ -256,4 +270,5 @@ if (require.main === module) main();
 module.exports = {
   summarizePool, combinePools, towerPool, evaluatePool, compare, pickTrio, substitutions, towerDuration,
   readStudy, roster, prepareRoutes,
+  controlState, controlGrades,
 };

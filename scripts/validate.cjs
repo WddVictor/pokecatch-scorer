@@ -65,7 +65,7 @@ const BIOME_KEYS = [
   'best',
   'teams',
 ];
-const TOWER_KEYS = ['opponents', 'o', 'd', 's', 'med', 'x'];
+const TOWER_KEYS = ['opponents', 'efficiency', 'costs', 'o', 'd', 's', 'med', 'x'];
 const LEAGUE_KEYS = ['region', 'type', 'champion', 'team', 'o', 'med', 'x'];
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -289,7 +289,10 @@ function validateModeBundle(scores, bundle, {
   requireGradeArray(tower.o, pokemonCount, `${labelPrefix}tower.o`);
   requireGradeArray(tower.d, pokemonCount, `${labelPrefix}tower.d`);
   requireGradeArray(tower.s, pokemonCount, `${labelPrefix}tower.s`);
-  requireMedian(tower.med, ['o', 'd', 's'], `${labelPrefix}tower.med`);
+  requireGradeArray(tower.efficiency, pokemonCount, `${labelPrefix}tower.efficiency`);
+  requireDetailArray(tower.costs, pokemonCount, `${labelPrefix}tower.costs`);
+  tower.costs.forEach((cost, i) => requireFiniteNumber(cost, `${labelPrefix}tower.costs[${i}]`, { min: 0 }));
+  requireMedian(tower.med, ['o', 'd', 's', 'efficiency'], `${labelPrefix}tower.med`);
   requireDetailArray(tower.x, pokemonCount, `${labelPrefix}tower.x`);
 
   requireArray(bundle.league, `${labelPrefix}league`);
