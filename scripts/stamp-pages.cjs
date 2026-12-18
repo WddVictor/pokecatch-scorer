@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 
 const COMMIT_META = '<meta name="site-commit" content="">';
-const SITE_ASSET = /((?:src|href)="(?:styles\.css|scores\.js|state\.js|i18n\.js|app\.js|analytics\.js))(?:\?v=[^"]*)?"/g;
+const SITE_ASSET = /((?:src|href)="(?:styles\.css|scores\.js|state\.js|i18n\.js|raids\.js|app\.js|analytics\.js))(?:\?v=[^"]*)?"/g;
 
 function stampPage(html, commit) {
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error('Expected a full Git commit SHA');

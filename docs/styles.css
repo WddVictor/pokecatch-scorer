@@ -191,6 +191,7 @@ p {
 }
 
 .header-inner {
+  position: relative;
   width: var(--frame);
   min-height: var(--header-height);
   margin: 0 auto;
@@ -227,8 +228,14 @@ p {
   line-height: 1;
 }
 
+.brand-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .build-meta {
-  margin-top: 4px;
+  margin-top: 3px;
   color: var(--muted-2);
   font-size: 10px;
   overflow-wrap: anywhere;
@@ -263,6 +270,8 @@ p {
   border-color: var(--border);
   background: var(--card);
 }
+
+.language-control svg { display: none; }
 
 .language-select {
   max-width: 132px;
@@ -313,6 +322,190 @@ p {
   font-size: 11px;
   font-weight: 800;
   line-height: 1;
+}
+
+#raids {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+#raids::before {
+  content: "";
+  height: 12px;
+  border-left: 1px solid var(--border-strong);
+}
+
+#raid-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 0 4px 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+#raid-trigger:hover,
+#raid-trigger[aria-expanded="true"] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Keep the preview open while the pointer crosses the version line. */
+#raid-trigger[aria-expanded="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 36px;
+}
+
+#raid-panel {
+  position: absolute;
+  z-index: 1;
+  top: 100%;
+  left: min(88px, 50% - 166px);
+  width: min(332px, 100vw - 24px);
+  max-height: calc(100dvh - 70px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px 12px 8px;
+  color: var(--text);
+  font-size: 12px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow);
+}
+
+#raid-panel header,
+#raid-panel footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+#raid-panel h2 {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.raid-section,
+#raid-panel footer {
+  border-top: 1px solid var(--border);
+  padding-top: 7px;
+}
+
+.raid-section {
+  margin-bottom: 6px;
+}
+
+#raid-timer {
+  color: var(--accent);
+  font: 600 12px var(--mono);
+}
+
+.raid-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+#raid-status:not(:empty) {
+  padding-block: 16px;
+}
+
+#raid-grid:not(:empty) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  margin-block: 2px 6px;
+}
+
+.raid-boss {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 2px 4px;
+  gap: 0 8px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--panel-radius);
+  font-size: 12px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.raid-boss > :first-child {
+  grid-row: span 2;
+}
+
+.raid-boss .sprite {
+  --sprite-size: 36px;
+  border: none;
+  background: none;
+  image-rendering: pixelated;
+}
+
+#raid-grid .raid-boss {
+  display: flex;
+  flex-direction: column;
+  padding: 0 1px 3px;
+  text-align: center;
+}
+
+#raid-grid .sprite {
+  --sprite-size: 50px;
+  border-radius: 0;
+}
+
+button.raid-boss:hover,
+button.raid-boss:focus-visible {
+  background: var(--card-hover);
+  color: var(--accent);
+}
+
+.raid-region,
+#legendary-mega,
+#weather-megas {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+#raid-panel .raid-boss strong {
+  color: var(--text);
+}
+
+.weather-slot {
+  margin: 4px 0 2px;
+  color: var(--accent);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.legendary-section:has([hidden]) {
+  display: none;
+}
+
+#legendary-mega {
+  margin-top: 3px;
+}
+
+@media (max-width: 700px) {
+  #raid-panel {
+    left: 50%;
+    transform: translateX(-50%);
+  }
 }
 
 .help-panel {
@@ -2922,6 +3115,28 @@ body.dialog-open {
   }
 }
 
+@media (max-width: 490px) {
+  .brand-heading { gap: 5px; }
+  #raid-trigger { padding-inline: 5px 0; font-size: 11px; }
+  .header-actions .action-button { padding-inline: 4px; }
+  .header-inner #site-title { font-size: 18px; }
+  .language-control {
+    position: relative;
+  }
+  .language-control svg {
+    position: absolute;
+    display: block;
+    inset: 0;
+    margin: auto;
+    pointer-events: none;
+  }
+  .language-select {
+    appearance: none;
+    color: transparent;
+    width: 30px;
+  }
+}
+
 @media (max-width: 410px) {
   .tab {
     font-size: 11px;
@@ -2930,6 +3145,7 @@ body.dialog-open {
 
 @media (max-width: 389px) {
   #site-title { font-size: 18px; }
+
 
   .brand-icon {
     width: 24px;
@@ -2945,6 +3161,14 @@ body.dialog-open {
   .card-gauges:has(> .gauge:nth-child(4)) .gauge {
     flex-basis: 40%;
   }
+}
+
+@media (max-width: 355px) {
+  .header-inner { grid-template-columns: 1fr auto; }
+  .header-inner .header-actions { grid-column: 2; }
+  .brand-icon { display: none; }
+  .header-inner #site-title { font-size: 16px; }
+  #raid-trigger svg { display: none; }
 }
 
 @media (forced-colors: active) {

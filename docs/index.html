@@ -23,16 +23,51 @@
         <div class="brand">
           <img class="brand-icon" src="icon.svg" alt="" width="38" height="38">
           <div class="brand-text">
-            <h1 id="site-title">PokeCatch Scorer</h1>
+            <div class="brand-heading">
+              <h1 id="site-title">PokeCatch Scorer</h1>
+              <div id="raids" hidden>
+                <button id="raid-trigger" type="button" aria-expanded="false" aria-controls="raid-panel">
+                  <svg aria-hidden="true" width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+                    <path d="M8 3c1 6 2 7 7 8-5 1-6 2-7 8-1-6-2-7-7-8 5-1 6-2 7-8Z"/>
+                    <path d="M16 1v6m-3-3h6"/>
+                  </svg>
+                  <span id="raid-label">今日速览</span>
+                </button>
+                <section id="raid-panel" hidden aria-labelledby="raid-label">
+                  <header><h2 id="raid-title"></h2><span id="raid-date"></span></header>
+                  <div class="raid-message">
+                    <span id="raid-status" role="status"></span>
+                    <button type="button" class="button" id="raid-retry" hidden></button>
+                  </div>
+                  <div id="raid-grid"></div>
+                  <div class="raid-section">
+                    <header><h2 id="weather-title"></h2><span id="weather-time"></span></header>
+                    <div id="weather-megas"></div>
+                  </div>
+                  <div class="raid-section legendary-section">
+                    <h2 id="legendary-title"></h2>
+                    <div id="legendary-mega" hidden></div>
+                  </div>
+                  <footer><span id="raid-reset"></span><span id="raid-timer" role="timer"></span></footer>
+                </section>
+              </div>
+            </div>
             <p class="build-meta" id="build" aria-live="polite"></p>
           </div>
         </div>
         <div class="header-actions" role="group" aria-label="站点操作">
-          <select id="lang" class="action-button language-select" aria-label="切换语言" title="切换语言">
-            <option value="zh-Hans" selected>简体中文</option>
-            <option value="zh-Hant">繁體中文</option>
-            <option value="en">English</option>
-          </select>
+          <div class="language-control">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+              <circle cx="10" cy="10" r="8.5"/>
+              <ellipse cx="10" cy="10" rx="3.7" ry="8.5"/>
+              <path d="M1.5 10h17"/>
+            </svg>
+            <select id="lang" class="action-button language-select" aria-label="切换语言" title="切换语言">
+              <option value="zh-Hans" selected>简体中文</option>
+              <option value="zh-Hant">繁體中文</option>
+              <option value="en">English</option>
+            </select>
+          </div>
           <button id="theme" class="action-button" type="button" aria-label="切换到深色主题" title="切换到深色主题">
             <span class="theme-icon" aria-hidden="true">
               <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -59,7 +94,7 @@
           <p id="help-median">总览按勾选的玩法加权平均。Boss 战、地下各占 2 份，竞技塔、联盟各占 1 份。</p>
           <p id="help-filters">搜索、属性、稀有度和 Mega 开关筛选展示名单。地区决定计入的对局，玩法勾选决定总览的分数和权重。</p>
           <p id="help-full">基准榜使用中性口味。R5 榜应用推荐口味，喜欢口味对应能力 +20%，讨厌口味对应能力 −20%。</p>
-          <p id="help-offline">全部评分由当前公开游戏客户端离线预计算，页面不读取存档、不登录，也不请求游戏接口。</p>
+          <p id="help-offline">评分由公开游戏客户端离线预计算。打开今日速览时会获取游戏公开的每日数据。本站不读取存档，无需登录。</p>
           <p id="help-region-note" class="muted">Boss 战和联盟会按所选地区的对手计算榜单排名和名次变化，并展示对应分栏。</p>
           <a id="help-link" class="text-link" href="scoring.md" target="_blank" rel="noopener">查看完整评分说明（scoring.md）</a>
         </div>
@@ -179,6 +214,7 @@
 
   <script defer src="scores.js"></script>
   <script defer src="state.js"></script>
+  <script defer src="raids.js"></script>
   <script defer src="app.js"></script>
   <script defer src="analytics.js"></script>
 </body>

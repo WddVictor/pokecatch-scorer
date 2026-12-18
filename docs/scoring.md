@@ -2,7 +2,7 @@
 
 ## 简体中文
 
-PokeCatch Scorer 在首屏加载 `docs/scores.js` 中离线预计算的基准汇总分，按需加载 `docs/scores/` 中的满配汇总分、玩法分栏和招式表，以及 `docs/matchups/` 中的对局明细。完整榜单由当前公开游戏客户端重新计算，不读取存档、不登录、不接账号，也不调用游戏 API。
+PokeCatch Scorer 在首屏加载 `docs/scores.js` 中离线预计算的基准汇总分，按需加载 `docs/scores/` 中的满配汇总分、玩法分栏和招式表，以及 `docs/matchups/` 中的对局明细。完整榜单由当前公开游戏客户端重新计算，不读取存档、不登录、不接账号，也不调用游戏 API。站名旁的「今日速览」按需读取游戏公开的每日文件，并按客户端规则计算天气 Mega。活动数据不参与评分。
 
 ### 0–200 归一化
 
@@ -87,7 +87,7 @@ Boss 战、地下、竞技塔、联盟分别占 **2、2、1、1 份**。默认�
 
 ## English
 
-PokeCatch Scorer loads precomputed baseline averages from `docs/scores.js`. It loads max-build averages, per-opponent grades, and move data from `docs/scores/` and matchup details from `docs/matchups/` as needed. All rankings are recomputed from the current public game client. The site does not read saves, sign in, connect an account, or call game APIs.
+PokeCatch Scorer loads precomputed baseline averages from `docs/scores.js`. It loads max-build averages, per-opponent grades, and move data from `docs/scores/` and matchup details from `docs/matchups/` as needed. All rankings are recomputed from the current public game client. Rankings do not require saves, sign-in, account access, or game APIs. The Daily overview popover fetches the public daily file on demand and calculates weather Mega encounters locally. This data does not affect scores.
 
 ### 0–200 normalization
 

@@ -228,7 +228,7 @@
     });
   }
 
-  function spriteHtml(spriteId, alt, escapeFn, size, fallbackLabel, dex) {
+  function spriteHtml(spriteId, alt, escapeFn, size, fallbackLabel, dex, shiny = false) {
     const esc = typeof escapeFn === 'function'
       ? escapeFn
       : (value) => String(value == null ? '' : value)
@@ -242,7 +242,8 @@
     const safeAlt = esc(alt == null ? '' : alt);
     const safeFallback = esc(fallbackLabel == null ? '' : fallbackLabel);
     const sizeClass = SPRITE_SIZES.includes(size) ? ` sprite-${size}` : '';
-    const url = `${SPRITE_BASE}${encodeURIComponent(rawSpriteId)}.png`;
+    const base = shiny ? 'https://pokecatch-online.app/assets/pokemon/shiny/' : SPRITE_BASE;
+    const url = `${base}${encodeURIComponent(rawSpriteId)}.png`;
     return (
       `<span class="sprite${sizeClass}">`
       + `<span class="sprite-fallback" role="img" aria-label="${safeFallback}">`
@@ -3206,7 +3207,10 @@
     function onDialogClosed() {
       if (!dialogState) return;
       if (els.dialog && els.dialog.open) return;
-      const target = dialogState.returnFocus;
+      // A timed encounter may have disappeared while its details were open.
+      const target = dialogState.returnFocus?.isConnected
+        ? dialogState.returnFocus
+        : dialogState.fallbackFocus;
       dialogState = null;
       doc.body.classList.remove('dialog-open');
       if (target && target.isConnected && typeof target.focus === 'function') {
@@ -3243,6 +3247,7 @@
           useTaste: Boolean(state.full && fullView && taste),
         },
         returnFocus: doc.activeElement,
+        fallbackFocus: ctx.fallbackFocus,
       };
       renderDetail();
       if (els.dialog) {
@@ -3351,6 +3356,18 @@
       });
     }
 
+    function renderRaidBoss(id, caption, shiny = false) {
+      const index = scores.pokemon.findIndex(mon => mon.id === id);
+      const mon = scores.pokemon[index];
+      const name = mon ? pokemonName(mon) : `#${id}`;
+      const sprite = spriteHtml(id, '', escapeHtml, 'sm', t('sprite.fallback', { name }), mon?.dex ?? id, shiny);
+      const content = `<span aria-hidden="true">${sprite}</span><strong>${escapeHtml(name)}</strong>`
+        + `<span class="raid-region">${escapeHtml(caption)}</span>`;
+      return mon
+        ? `<button type="button" class="raid-boss" data-raid-index="${index}">${content}</button>`
+        : `<div class="raid-boss">${content}</div>`;
+    }
+
     async function switchLanguage(value) {
       const next = I18n.normalizeLocale(value);
       if (!next || next === lang) return;
@@ -3358,6 +3375,7 @@
       if (els.lang) els.lang.disabled = true;
       try {
         await activateLocale(next);
+        raids?.localize();
         writeStorage('lang', lang);
         typeTooltipCache = { lang: null, map: null };
         render();
@@ -3550,6 +3568,11 @@
       }
     }
 
+    const raids = win.PokeCatchRaids?.mount({
+      doc, regions: scores.regions.map(region => region.key),
+      storage: { read: readStorage, write: writeStorage },
+      t, regionName, renderBoss: renderRaidBoss, openBoss: openDetail, closeHelp,
+    });
     buildTabs();
     buildChips();
     bindEvents();

@@ -283,6 +283,7 @@ test('the Pages artifact identifies the checked-out commit and versions its dire
   assert.match(stamped, new RegExp('<meta name="site-commit" content="' + hash + '">'));
   assert.equal(stamped.match(/scores\.js\?v=abcd1234/g)?.length, 2);
   assert.match(stamped, /src="app\.js\?v=abcd1234"/);
+  assert.match(stamped, /src="raids\.js\?v=abcd1234"/);
   assert.throws(() => stampPage(html, 'abcd1234'), /full Git commit SHA/);
   assert.throws(() => stampPage(stamped, hash), /empty site-commit meta tag/);
   const workflow = read('.github/workflows/deploy-pages.yml');

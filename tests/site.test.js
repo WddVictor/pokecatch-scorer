@@ -38,6 +38,9 @@ const REQUIRED_IDS = [
   'theme',
   'help',
   'build',
+  'raid-trigger',
+  'raid-panel',
+  'raid-grid',
   'overall-title',
   'overall-sub',
   'top',
@@ -115,6 +118,7 @@ test('docs/index.html loads local scripts in the required order', () => {
     'i18n.js',
     'scores.js',
     'state.js',
+    'raids.js',
     'app.js',
     'analytics.js',
   ]);
@@ -589,9 +593,8 @@ test('locale registry and all three UI dictionaries have complete matching cover
   assert.notEqual(zh['detail.typeChartResisted'], en['detail.typeChartResisted']);
 });
 
-test('every literal t("key") in docs/app.js exists in all three language dictionaries', () => {
-  const app = readFile('docs/app.js');
-  readFile('docs/i18n.js');
+test('every literal t("key") in app.js and raids.js exists in all three language dictionaries', () => {
+  const app = [readFile('docs/app.js'), readFile('docs/raids.js')].join('\n');
   const dictionaries = Object.fromEntries(
     LOCALE_CODES.map((code) => [code, require(`../docs/locales/${code}.ui.js`)]),
   );
@@ -605,7 +608,7 @@ test('every literal t("key") in docs/app.js exists in all three language diction
     for (const key of literalKeys) {
       assert.ok(
         key in dictionaries[code],
-        `app.js uses missing ${code} key: ${key}`,
+        `UI uses missing ${code} key: ${key}`,
       );
     }
   }
