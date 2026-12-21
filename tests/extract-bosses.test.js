@@ -104,6 +104,18 @@ test('fails loudly when the client Elite adjustment table is missing', () => {
   assert.throws(() => buildBosses(source), /Missing LegendZones.ELITE_ADJ/);
 });
 
+test('resolves LegendZones data declared in the enclosing function scope', () => {
+  const legacyTail = 'return{ZONES:W,ROAM_ZONES:le,MEGA_ZONES:MZ}'
+    + '}(),a.LegendZones={ZONES:W,ROAM_ZONES:le,MEGA_ZONES:MZ,ELITE_ADJ:D};';
+  const source = fixture.clientSource.replace(
+    legacyTail,
+    'a.LegendZones={ZONES:W,ROAM_ZONES:le,MEGA_ZONES:MZ,ELITE_ADJ:D}'
+    + '}();',
+  );
+  assert.notEqual(source, fixture.clientSource);
+  assert.deepEqual(buildBosses(source), buildBosses(fixture.clientSource));
+});
+
 const localDir = path.join(__dirname, '..', 'dev', 'local');
 const bundlePath = path.join(localDir, 'bundle-app.js');
 const zhPath = path.join(localDir, 'lang-zh-Hans.js');
