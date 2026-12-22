@@ -93,9 +93,9 @@
           <p id="help-scale">单项分数范围为 0–200。完整候选池的原始值中位数对应 100 分，两倍中位数得 150 分，一半得 50 分。</p>
           <p id="help-median">总览按勾选的玩法加权平均。Boss 战、地下各占 2 份，竞技塔、联盟各占 1 份。</p>
           <p id="help-filters">搜索、属性、稀有度和 Mega 开关筛选展示名单。地区决定计入的对局，玩法勾选决定总览的分数和权重。</p>
-          <p id="help-full">基准榜使用中性口味。R5 榜应用推荐口味，喜欢口味对应能力 +20%，讨厌口味对应能力 −20%。</p>
+          <p id="help-full">所有榜单按满配 R5 和推荐口味计分，喜欢的能力 +20%，讨厌的能力 −20%。可闪光的形态（含传说宝可梦）按地区闪光图鉴全收集计算，六项能力再乘 1.2。对手均为非闪光。</p>
           <p id="help-offline">评分由公开游戏客户端离线预计算。打开今日速览时会获取游戏公开的每日数据。本站不读取存档，无需登录。</p>
-          <p id="help-region-note" class="muted">Boss 战和联盟会按所选地区的对手计算榜单排名和名次变化，并展示对应分栏。</p>
+          <p id="help-region-note" class="muted">Boss 战和联盟会按所选地区的对手计算榜单排名，并展示对应分栏。</p>
           <a id="help-link" class="text-link" href="scoring.md" target="_blank" rel="noopener">查看完整评分说明（scoring.md）</a>
         </div>
       </section>
@@ -139,16 +139,6 @@
               <div class="filter-field filter-region" id="region-wrap" hidden>
                 <label for="region" id="region-label" class="sr-only">地区</label>
                 <select id="region" class="select-input" aria-label="地区"></select>
-              </div>
-              <div class="view-bar" id="view-bar" role="group" aria-label="榜单配置">
-                <label class="view-toggle">
-                  <input id="baseline-toggle" type="radio" name="build-view" value="baseline" checked>
-                  <span id="baseline-toggle-label">基准</span>
-                </label>
-                <label class="view-toggle">
-                  <input id="full-toggle" type="radio" name="build-view" value="full">
-                  <span id="full-toggle-label">R5 &amp; ±20%</span>
-                </label>
               </div>
             </div>
             <div class="filter-options" id="filter-options" hidden>

@@ -7,7 +7,7 @@ const State = require('../../docs/state.js');
 const { CLIENT_PACK_LOCALES } = require('../../docs/i18n.js');
 const { readScoreBundle } = require('../../scripts/score-assets.cjs');
 const { createGameData } = require('../../lib/game-data.cjs');
-const { createRules } = require('../../lib/rules.cjs');
+const { createRules, maxBuildCandidate } = require('../../lib/rules.cjs');
 const { normalize, meanGrades } = require('../../lib/normalize.cjs');
 const { prepareTowerOpponents } = require('../../lib/score-tower.cjs');
 const {
@@ -201,34 +201,39 @@ function prepareRoutes(data, rules, candidates, context, teams) {
   return { bands, routeOptions };
 }
 
-function roster(data, scores, full) {
-  return full
-    ? data.pokemon.map((mon, i) => ({ ...mon, rank: 5, taste: scores.pokemon[i].taste }))
-    : data.pokemon;
+function roster(data, scores) {
+  return data.pokemon.map((mon, i) => maxBuildCandidate(mon, scores.pokemon[i].taste));
 }
 
-function replay(data, scores, full) {
+function studyFloors(scores) {
+  const floor = scores.tower.floor;
+  assert.ok(!scores.full && Number.isSafeInteger(floor) && floor > 0,
+    'Use the matching scorer revision for an archived ranking snapshot');
+  return [floor, floor + 20];
+}
+
+function replay(data, scores) {
   const rules = createRules(data);
-  const view = full ? scores.full : scores;
-  const candidates = roster(data, scores, full);
-  const grades = controlGrades(view);
+  const [baseFloor, stressFloor] = studyFloors(scores);
+  const candidates = roster(data, scores);
+  const grades = controlGrades(scores);
   const tower = floor => evaluatePool(data, rules, candidates, towerPool(data, rules, floor),
-    floor === 140 ? view.tower : null);
+    floor === baseFloor ? scores.tower : null);
   const teams = {};
   const underground = floor => combinePools(data.biomes.map((biome, i) => {
     const context = prepareBiomeContext(data, biome);
-    assert.equal(view.biomes[i].id, biome.id);
+    assert.equal(scores.biomes[i].id, biome.id);
     if (floor) return evaluatePool(data, rules, candidates, scaledPool(context, floor));
-    const base = evaluatePool(data, rules, candidates, context, view.biomes[i]);
-    teams[biome.id] = compareTeams(data, rules, candidates, context, view.biomes[i], base);
+    const base = evaluatePool(data, rules, candidates, context, scores.biomes[i]);
+    teams[biome.id] = compareTeams(data, rules, candidates, context, scores.biomes[i], base);
     return base;
   }));
-  const rankedTower = compare(scores.pokemon, 'tower', grades.tower, tower(140), tower(160));
+  const rankedTower = compare(scores.pokemon, 'tower', grades.tower, tower(baseFloor), tower(stressFloor));
   const byId = new Map(candidates.map(mon => [mon.id, mon]));
   for (const [key, summary] of Object.entries(rankedTower.summary)) {
     const selected = rankedTower.rows.filter(row => row[key].rank <= 20).map(row => byId.get(row.id));
-    summary.time140 = towerDuration(data, selected, 140);
-    summary.time160 = towerDuration(data, selected, 160);
+    summary['time' + baseFloor] = towerDuration(data, selected, baseFloor);
+    summary['time' + stressFloor] = towerDuration(data, selected, stressFloor);
   }
   return {
     tower: rankedTower,
@@ -241,6 +246,7 @@ function readInputs() {
   const root = path.resolve(__dirname, '../..');
   const read = file => fs.readFileSync(path.join(root, 'dev/local', file), 'utf8');
   const { scores, locales } = readScoreBundle(path.join(root, 'docs/scores.js'));
+  studyFloors(scores);
   const clientSource = read('bundle-app.js');
   const data = createGameData({
     clientSource,
@@ -262,13 +268,13 @@ function readStudy(file) {
 
 function main() {
   const { data, scores, names } = readInputs();
-  const report = { meta: scores.meta, names, baseline: replay(data, scores, false), full: replay(data, scores, true) };
+  const report = { meta: scores.meta, names, full: replay(data, scores) };
   process.stdout.write(JSON.stringify(report) + '\n');
 }
 
 if (require.main === module) main();
 module.exports = {
   summarizePool, combinePools, towerPool, evaluatePool, compare, pickTrio, substitutions, towerDuration,
-  readInputs, readStudy, roster, prepareRoutes,
+  readInputs, readStudy, roster, prepareRoutes, studyFloors,
   controlState, controlGrades,
 };

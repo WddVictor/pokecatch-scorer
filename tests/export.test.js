@@ -102,6 +102,7 @@ function makeSyntheticGameData() {
     constants: {
       maxLevel: 100,
       shinyStatBonus: 0.1,
+      shinyDex: { ON: true, MAX: 0.2, STEPS: 10 },
       hpLevelScale: 1.5,
       hpLevelMax: 2.5,
       hpBoost: 1.1,
@@ -276,6 +277,7 @@ function makeSyntheticScored() {
       },
     },
     tower: {
+      floor: 200,
       opponents: 3,
       grades: { o: [...offense], d: [...defense], s: [...speed], efficiency: [200, 100, 50] },
       costs: [0, 1, 2],
@@ -492,6 +494,7 @@ function makeStrictScored(gameData, options = {}) {
         teams: {},
       },
       tower: {
+        floor: 200,
         opponents: 201,
         grades: { o: grade(), d: grade(), s: grade(), efficiency: grade() },
         costs: grade().map(() => 1),
@@ -717,6 +720,7 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
     'paraBlock',
     'confusionSelfHit',
     'rankStat',
+    'fullShinyBonus',
     'tasteCap',
     'tasteDislike',
   ]);
@@ -732,6 +736,7 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
   assert.equal(scores.constants.paraBlock, 0.2);
   assert.equal(scores.constants.confusionSelfHit, 0.33);
   assert.equal(scores.constants.tasteCap, 0.2);
+  assert.equal(scores.constants.fullShinyBonus, 0.2);
   assert.equal(scores.constants.tasteDislike, 0.2);
   assert.deepEqual(scores.types, CANONICAL_TYPES);
   assert.deepEqual(scores.chart, gameData.constants.typeChart);
@@ -762,11 +767,11 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
     spd: 105,
     spe: 185,
   });
-  assert.equal(scores.pokemon[0].hp, 198, 'effective HP applies the candidate shiny bonus');
+  assert.equal(scores.pokemon[0].hp, 180, 'baseline HP uses ordinary stats');
   assert.equal(scores.pokemon[2].hp, 198, 'non-shiny effective HP matches neutral HP');
   assert.equal(
     scores.pokemon[0].hp5,
-    Math.floor(180 * 1.1 * (1.15 ** 5)),
+    434,
     'rank-5 effective HP applies the candidate shiny bonus',
   );
   assert.equal(
@@ -838,6 +843,7 @@ test('exportScores writes the complete deterministic SCORES payload', () => {
 
   assert.deepEqual(scores.tower.efficiency, [200, 100, 50]);
   assert.deepEqual(scores.tower.costs, [0, 1, 2]);
+  assert.equal(scores.tower.floor, 200);
   assert.equal(scores.tower.opponents, 3);
   assert.deepEqual(scores.tower.s, [75, 125, 175]);
 
@@ -1006,7 +1012,7 @@ test('exportScores rounds score details to four significant digits and keeps exa
     spd: 11115,
     spe: 12985,
   });
-  assert.equal(scores.pokemon[0].hp, 27280);
+  assert.equal(scores.pokemon[0].hp, 24800);
 
   assert.equal(scores.bosses[0].mon, 2);
   assert.equal(scores.bosses[0].counter, 2);
@@ -1115,13 +1121,6 @@ test('buildScored runs every scorer with deterministic meta and underground over
     'tower',
     'league',
     'tastes',
-    'full',
-  ]);
-  assert.deepEqual(Object.keys(first.scores.full), [
-    'bosses',
-    'underground',
-    'tower',
-    'league',
   ]);
   assert.deepEqual(first.meta, {
     built: BUILT,
@@ -1153,23 +1152,29 @@ test('buildScored runs every scorer with deterministic meta and underground over
     assert.ok(Number.isFinite(taste.overall));
   }
   assert.ok(SCORES.pokemon.every(({ hp5 }) => Number.isFinite(hp5) && hp5 >= 0));
-  assert.ok(SCORES.full);
+  assert.equal(Object.hasOwn(SCORES, 'full'), false);
   assert.deepEqual(validateScores(SCORES), { warnings: [] });
   assert.deepEqual(first, second);
 });
 
-test('the universal taste uses the neutral R5 medians and is applied to every full-build mode', () => {
+test('tastes use shiny R5 medians in all modes, including League', () => {
   const gameData = makeScoringGameData();
+  gameData.constants.shinyDex = { ON: true, MAX: 0.2, STEPS: 10 };
+  gameData.pokemon[0].shinyEligible = true;
+  gameData.pokemon[0].rarity = 'legendary';
+  gameData.pokemon[1].shinyEligible = true;
   const options = { searchRuns: 1, finalRuns: 0, poolTop: 6 };
   const { scores } = buildScored(gameData, options);
   const rules = createRules(gameData);
-  const candidates = gameData.pokemon.map((pokemon) => ({ ...pokemon, rank: 5 }));
+  const candidates = gameData.pokemon.map((pokemon) => ({
+    ...pokemon, rank: 5, shiny: pokemon.shinyEligible,
+  }));
   const flavored = candidates.map((pokemon, index) => ({ ...pokemon, taste: scores.tastes[index] }));
   const biome = gameData.biomes[0];
 
   const neutral = { candidates, gradesOnly: true };
   const neutralBoss = scoreBosses(gameData, rules, neutral);
-  const neutralTower = scoreTower(gameData, rules, neutral);
+  const neutralTower = scoreTower(gameData, rules, { ...neutral, floor: 200 });
   const neutralBiome = evaluateBiomeScoring(gameData, rules, biome, neutral).normalized;
   const neutralLeague = scoreLeague(gameData, rules, neutral);
   const withTaste = { ...neutral, candidates: flavored };
@@ -1177,13 +1182,15 @@ test('the universal taste uses the neutral R5 medians and is applied to every fu
     bosses: [neutralBoss.grades, scoreBosses(gameData, rules, {
       ...withTaste, referenceMedians: neutralBoss.bosses.map((boss) => boss.med),
     }).grades],
-    tower: [neutralTower.grades, scoreTower(gameData, rules, { ...withTaste, referenceMedians: neutralTower.med }).grades],
+    tower: [neutralTower.grades, scoreTower(gameData, rules, { ...withTaste, floor: 200, referenceMedians: neutralTower.med }).grades],
     biomes: [neutralBiome, evaluateBiomeScoring(gameData, rules, biome, { ...withTaste, referenceMedians: neutralBiome.med }).normalized],
     league: [neutralLeague.grades, scoreLeague(gameData, rules, {
       ...withTaste, referenceMedians: neutralLeague.trainers.map((trainer) => trainer.med),
     }).grades],
   };
-  const context = createTasteContext(gameData, rules, null, {});
+  const context = createTasteContext(gameData, rules);
+  assert.equal(context.floor, 200);
+  assert.deepEqual(context.towerMedian, neutralTower.med);
   const grid = TASTE_STATS.flatMap((up) => TASTE_STATS.filter((down) => down !== up)
     .map((down) => ({ up, down, scores: evaluateTaste(gameData, rules, context, { up, down }) })));
   scores.tastes.forEach(({ deltas, gaps, overall, bestByMode }, index) => {
@@ -1201,11 +1208,11 @@ test('the universal taste uses the neutral R5 medians and is applied to every fu
     const weighted = (2 * deltas.bosses + 2 * deltas.biomes + deltas.tower + deltas.league) / 6;
     assert.ok(Math.abs(overall - weighted) < 1e-10);
   });
-  assert.deepEqual(scores.full.bosses, scoreBosses(gameData, rules, { candidates: flavored }));
+  assert.deepEqual(scores.bosses, scoreBosses(gameData, rules, { candidates: flavored }));
   const { o, d } = evaluateBiomeScoring(gameData, rules, biome, { candidates: flavored }).normalized;
-  assert.deepEqual(scores.full.underground.grades, { o, d });
-  assert.deepEqual(scores.full.tower, scoreTower(gameData, rules, { candidates: flavored }));
-  assert.deepEqual(scores.full.league, scoreLeague(gameData, rules, { candidates: flavored }));
+  assert.deepEqual(scores.underground.grades, { o, d });
+  assert.deepEqual(scores.tower, scoreTower(gameData, rules, { candidates: flavored, floor: 200 }));
+  assert.deepEqual(scores.league, scoreLeague(gameData, rules, { candidates: flavored }));
 });
 
 test('universal tastes omit the League gain when there are no League trainers', () => {
@@ -1224,7 +1231,7 @@ test('universal tastes omit the League gain when there are no League trainers', 
   assert.deepEqual(validateScores(SCORES), { warnings: [] });
 });
 
-test('full-build scores export and split into their own matchup assets', (t) => {
+test('full-build scores are the sole board and split into one set of assets', (t) => {
   const gameData = makeScoringGameData();
   const built = buildScored(gameData, {
     now: NOW,
@@ -1238,16 +1245,9 @@ test('full-build scores export and split into their own matchup assets', (t) => 
     seed: 1,
   });
   const { SCORES } = exportScores(gameData, built.scores, built.meta);
-  assert.deepEqual(Object.keys(SCORES.full), [
-    'bosses',
-    'biomes',
-    'tower',
-    'league',
-  ]);
-  assert.equal(SCORES.full.bosses.length, SCORES.bosses.length);
-  assert.equal(SCORES.full.biomes.length, SCORES.biomes.length);
-  assert.equal(SCORES.full.league.length, SCORES.league.length);
-  assert.equal(SCORES.full.bosses[0].o.length, SCORES.pokemon.length);
+  assert.equal(Object.hasOwn(SCORES, 'full'), false);
+  assert.equal(SCORES.tower.floor, 200);
+  assert.equal(SCORES.bosses[0].o.length, SCORES.pokemon.length);
   assert.deepEqual(validateScores(SCORES), { warnings: [] });
 
   const assets = createScoreAssets(SCORES, makeLocaleAssets(SCORES));
@@ -1256,9 +1256,11 @@ test('full-build scores export and split into their own matchup assets', (t) => 
   assert.equal(core.moves, undefined);
   assert.equal(core.bosses[0].o, undefined);
   assert.equal(core.league[0].o, undefined);
-  assert.ok(assets.files.has('scores/full-' + core.assets.full + '.js'));
-  assert.ok(assets.files.has('matchups/full-bosses-' + core.fullMatchups?.bosses + '.js'));
-  assert.ok(assets.files.has('scores/full-bosses-' + core.assets['full-bosses'] + '.js'));
+  assert.equal(Object.keys(core.assets).some((key) => key.startsWith('full')), false);
+  assert.equal(core.fullMatchups, undefined);
+  assert.throws(() => createScoreAssets({ ...SCORES, full: SCORES }), /single|one board/i);
+  assert.ok(assets.files.has('matchups/bosses-' + core.matchups.bosses + '.js'));
+  assert.ok(assets.files.has('scores/bosses-' + core.assets.bosses + '.js'));
   assert.ok(assets.files.has('scores/moves-' + core.assets.moves + '.js'));
   assert.deepEqual(core.aggregates.bosses.o, SCORES.bosses[0].o);
 
@@ -1323,6 +1325,7 @@ test('full-build scores export and split into their own matchup assets', (t) => 
   legacy.pokemon[0].taste.strengthRank = SCORES.pokemon.length + 1;
   assert.throws(() => validateScores(legacy), /taste\.strengthRank/i);
   delete legacy.pokemon[0].taste.strengthRank;
+  legacy.full = { bosses: legacy.bosses, biomes: legacy.biomes, tower: legacy.tower, league: legacy.league };
   legacy.full.tastes = legacy.pokemon.map(({ taste }) => ({ boosts: { [taste.up]: 0.2 }, down: taste.down, delta: 1 }));
   legacy.full.tastes[0] = { ups: ['spa', 'spe'], down: 'atk', delta: 10.29 };
   legacy.pokemon.forEach(({ taste }) => {
@@ -1333,8 +1336,8 @@ test('full-build scores export and split into their own matchup assets', (t) => 
   assert.throws(() => validateScores({ ...SCORES, full: legacy.full }), /full.tastes.*recommendations/i);
 
   const badGrades = structuredClone(SCORES);
-  badGrades.full.tower.o.pop();
-  assert.throws(() => validateScores(badGrades), /full\.tower\.o|length/i);
+  badGrades.tower.o.pop();
+  assert.throws(() => validateScores(badGrades), /tower\.o|length/i);
 });
 
 test('validateScores accepts a complete fixture and warns only for an empty roster', () => {
@@ -1491,6 +1494,14 @@ test('validateScores rejects wrong grade/detail lengths and invalid grade values
     );
   }
 
+  const missingFloor = structuredClone(scores);
+  delete missingFloor.tower.floor;
+  assert.throws(() => validateScores(missingFloor), /tower\.floor/);
+  for (const floor of [-1, 0, 100.5, null]) {
+    const invalidFloor = structuredClone(scores);
+    invalidFloor.tower.floor = floor;
+    assert.throws(() => validateScores(invalidFloor), /tower\.floor/);
+  }
   const invalidCost = structuredClone(scores);
   invalidCost.tower.costs[1] = -1;
   assert.throws(() => validateScores(invalidCost), /tower\.costs/);
@@ -1855,12 +1866,9 @@ test('generated scores omit Giant Chasm and expose boolean mega flags', () => {
   const { scores } = readScoreBundle(path.join(__dirname, '..', 'docs', 'scores.js'));
   assert.equal(scores.meta.version, pkg.version);
   assert.equal(Object.hasOwn(scores, 'chasm'), false);
-  assert.ok(scores.full, 'generated scores must include the full-build board');
+  assert.equal(Object.hasOwn(scores, 'full'), false);
+  assert.equal(scores.tower.floor, 200);
   assert.ok(scores.pokemon.every(({ taste }) => Object.keys(taste.deltas).length === 4));
-  assert.equal(Object.hasOwn(scores.full, 'tastes'), false);
-  assert.equal(scores.full.bosses.length, scores.bosses.length);
-  assert.equal(scores.full.biomes.length, scores.biomes.length);
-  assert.equal(scores.full.league.length, scores.league.length);
   assert.ok(scores.pokemon.every((entry) => typeof entry.mega === 'boolean'));
   assert.ok(scores.pokemon.every((entry) => Number.isFinite(entry.hp5) && entry.hp5 >= 0));
   assert.equal(scores.pokemon.some((entry) => entry.mega), true);

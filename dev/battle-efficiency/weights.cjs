@@ -5,7 +5,7 @@ const path = require('node:path');
 const App = require('../../docs/app.js');
 const State = require('../../docs/state.js');
 const { readScoreBundle } = require('../../scripts/score-assets.cjs');
-const { controlGrades, controlState } = require('./replay.cjs');
+const { controlGrades, controlState, studyFloors } = require('./replay.cjs');
 
 const sum = xs => xs.reduce((s, x) => s + x, 0);
 const mean = xs => sum(xs) / xs.length;
@@ -98,9 +98,9 @@ function compare(rows, weights, limit = 20) {
   };
 }
 
-function measure(scores, previous, board, formula, indices) {
-  const grades = controlGrades(board === 'full' ? scores.full : scores);
-  const frozen = new Map(previous[board].tower.rows.map(r => [r.id, r]));
+function measure(scores, previous, formula, indices) {
+  const grades = controlGrades(scores);
+  const frozen = new Map(previous.full.tower.rows.map(r => [r.id, r]));
   const rows = indices.map(i => {
     const snapshot = frozen.get(scores.pokemon[i].id);
     const values = State.MODES.map(key => State.scoreFromGrades(grades[key], i));
@@ -137,6 +137,7 @@ function measure(scores, previous, board, formula, indices) {
 
 function study(scores, previous) {
   assert.deepEqual(scores.meta, previous.meta);
+  studyFloors(scores);
   assert.deepEqual(State.MODES, ['bosses', 'biomes', 'tower', 'league']);
   assert.deepEqual(State.DEFAULT_FIELDS, State.MODES.slice(0, 3));
   // Ranking a constant grade obtains the site's exact dex / form ID tie order.
@@ -146,15 +147,14 @@ function study(scores, previous) {
   const result = { meta: scores.meta, modes: State.MODES, ids };
   const allMasks = Array.from({ length: 15 }, (_, i) => i + 1);
   for (const formula of ['current', 'smooth']) {
-    const baseline = measure(scores, previous, 'baseline', formula, indices);
-    const full = measure(scores, previous, 'full', formula, indices);
-    const matrices = [baseline.cov, full.cov];
+    const full = measure(scores, previous, formula, indices);
+    const matrices = [full.cov];
     const errors = {};
-    for (const [key, scenario] of Object.entries(baseline.scenarios)) {
+    for (const [key, scenario] of Object.entries(full.scenarios)) {
       const w = scenario[4].weights;
       errors[key] = { main: worstError(matrices, w, [7, 15]), all: worstError(matrices, w, allMasks) };
     }
-    result[formula] = { baseline, full, errors, best: search(matrices, 6), all: search(matrices, 6, allMasks) };
+    result[formula] = { full, errors, best: search(matrices, 6), all: search(matrices, 6, allMasks) };
   }
   return result;
 }

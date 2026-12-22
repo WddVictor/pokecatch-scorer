@@ -2,8 +2,21 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createRules } = require('../../lib/rules.cjs');
 const {
-  summarizePool, combinePools, towerPool, evaluatePool, compare, pickTrio, substitutions, towerDuration,
+  roster, studyFloors, summarizePool, combinePools, towerPool, evaluatePool, compare, pickTrio, substitutions, towerDuration,
 } = require('./replay.cjs');
+
+test('studies use only the published max build and its scoring floor', () => {
+  const data = { pokemon: [{ shinyEligible: true }, { shinyEligible: false }] };
+  const taste = { up: 'spe', down: 'atk' };
+  const current = { tower: { floor: 200 }, pokemon: [{ taste }, { taste }] };
+  assert.deepEqual(roster(data, current), [
+    { shinyEligible: true, shiny: true, rank: 5, taste },
+    { shinyEligible: false, shiny: false, rank: 5, taste },
+  ]);
+  assert.deepEqual(studyFloors(current), [200, 220]);
+  assert.deepEqual(studyFloors({ tower: { floor: 180 } }), [180, 200]);
+  assert.throws(() => studyFloors({ tower: {}, full: { tower: {} } }), /snapshot/i);
+});
 
 test('substitutions keep shared members and change one compatible teammate at a time', () => {
   const data = { pokemon: [{}, { mega: true }, {}, { mega: true }, {}] };

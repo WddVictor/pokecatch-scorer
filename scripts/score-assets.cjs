@@ -30,12 +30,11 @@ function addAsset(files, directory, registry, key, value) {
   return revision;
 }
 
-function splitModeAssets(core, source, mode, idPrefix, files, assets) {
+function splitModeAssets(core, source, mode, files) {
   const entities = asEntities(source[mode]);
   const headers = entities.map(({ x, ...header }) => header);
   core[mode] = Array.isArray(source[mode]) ? headers : headers[0];
-  const key = idPrefix + mode;
-  core.matchups[mode] = addAsset(files, 'matchups', REGISTRY, key, entities.map((entry) => entry.x));
+  core.matchups[mode] = addAsset(files, 'matchups', REGISTRY, mode, entities.map((entry) => entry.x));
   if (mode === 'tower') return;
 
   core.aggregates[mode] = meanGrades(headers);
@@ -45,7 +44,7 @@ function splitModeAssets(core, source, mode, idPrefix, files, assets) {
     const costs = mode === 'league' ? entity.x.map((_, candidate) => totalCostRatio(entity, candidate)) : null;
     return { o, ...(d && { d }), ...(s && { s }), ...(costs && { costs }) };
   });
-  assets[key] = addAsset(files, 'scores', SCORE_REGISTRY, key, matrices);
+  core.assets[mode] = addAsset(files, 'scores', SCORE_REGISTRY, mode, matrices);
 }
 
 function localeAssetText(locale) {
@@ -63,7 +62,8 @@ function localeAssetText(locale) {
 }
 
 function createScoreAssets(scores, locales) {
-  const { moves, full: fullSource, ...metadata } = scores;
+  if (scores.full != null) throw new Error('Expected a single max-build board');
+  const { moves, ...metadata } = scores;
   const details = [];
   const pokemon = scores.pokemon.map(({ stats, mv, ...summary }) => {
     details.push({ stats, mv });
@@ -74,18 +74,7 @@ function createScoreAssets(scores, locales) {
   core.assets.moves = addAsset(files, 'scores', SCORE_REGISTRY, 'moves', moves);
   core.assets['pokemon-details'] = addAsset(files, 'scores', SCORE_REGISTRY, 'pokemon-details', details);
   for (const mode of MODES) {
-    splitModeAssets(core, scores, mode, '', files, core.assets);
-  }
-  if (fullSource) {
-    const full = { ...fullSource, matchups: {}, aggregates: {} };
-    for (const mode of MODES) {
-      if (fullSource[mode] == null) {
-        throw new Error('Missing full-build mode ' + mode);
-      }
-      splitModeAssets(full, fullSource, mode, 'full-', files, core.assets);
-    }
-    core.assets.full = addAsset(files, 'scores', SCORE_REGISTRY, 'full', full);
-    core.fullMatchups = full.matchups;
+    splitModeAssets(core, scores, mode, files);
   }
   if (locales != null) {
     if (!locales || typeof locales !== 'object' || Array.isArray(locales)) {

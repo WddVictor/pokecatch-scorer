@@ -35,6 +35,18 @@ test('ranking filters omit earlier evolutions and still support archived roster 
   assert.deepEqual(filterIndices(roster, { q: '4' }), []);
 });
 
+test('the stat preview applies the full shiny bonus before rounding, independently of rank and taste', () => {
+  const base = { hp: 322, atk: 225, def: 185, spa: 313, spd: 185, spe: 265 };
+  const taste = { up: 'spa', down: 'atk' };
+  const full = detailStatPreview(base, taste, 1.15, { r5: true, useTaste: true, shinyBonus: 0.2 });
+  assert.deepEqual(full.values, { hp: 777, atk: 434, def: 446, spa: 906, spd: 446, spe: 639 });
+  const shiny = detailStatPreview(base, taste, 1.15, { shinyBonus: 0.2 });
+  assert.equal(shiny.values.hp, 386);
+  assert.equal(shiny.values.spa, 375);
+  assert.equal(shiny.max, full.max);
+  assert.equal(full.max, 906);
+});
+
 test('detail bars keep their scale across all rank and taste combinations', () => {
   const base = { hp: 266, atk: 265, def: 227, spa: 265, spd: 175, spe: 205 };
   const taste = { up: 'atk', down: 'spa', delta: 3.1 };
@@ -136,7 +148,6 @@ function makeState(overrides = {}) {
     q: '',
     fields: ['bosses', 'biomes', 'tower'],
     mega: true,
-    full: false,
     ...overrides,
   };
 }
@@ -193,7 +204,6 @@ test('parseHash parses the reference Overall share link', () => {
       q: '',
       fields: ['bosses', 'biomes', 'tower', 'league'],
       mega: true,
-      full: false,
     },
   );
 });
@@ -213,7 +223,6 @@ test('parseHash defaults missing values and ignores invalid filter entries', () 
     q: '',
     fields: ['bosses', 'biomes', 'tower'],
     mega: true,
-    full: false,
   });
 
   assert.deepEqual(
@@ -228,7 +237,6 @@ test('parseHash defaults missing values and ignores invalid filter entries', () 
       q: 'Bulba',
       fields: ['bosses', 'tower'],
       mega: true,
-      full: false,
     },
   );
 
@@ -262,11 +270,15 @@ test('parseHash defaults Mega on and treats only mega=0 as off', () => {
   assert.equal(parseHash('#mega=0&mega=1').mega, false);
 });
 
-test('parseHash defaults the full-build view off and treats only full=1 as on', () => {
-  assert.equal(parseHash('').full, false);
-  assert.equal(parseHash('#full=0').full, false);
-  assert.equal(parseHash('#full=1').full, true);
-  assert.equal(parseHash('#full=yes').full, false);
+test('share links ignore retired build parameters on all tabs', () => {
+  for (const tab of TABS) {
+    for (const value of ['0', '1', 'yes']) {
+      const state = parseHash('#tab=' + tab + '&full=' + value);
+      assert.deepEqual(state, makeState({ tab }));
+      assert.equal(serializeHash(state), 'tab=' + tab);
+    }
+  }
+  assert.equal(serializeHash(makeState({ full: false })), 'tab=overall');
 });
 
 test('serializeHash emits exactly tab=overall for the default state', () => {
@@ -279,13 +291,6 @@ test('serializeHash emits mega=0 only when Mega is off and round-trips', () => {
   assert.equal(serializeHash(makeState()), 'tab=overall');
   assert.equal(serializeHash(makeState({ mega: false })), 'tab=overall&mega=0');
   assert.deepEqual(parseHash('#tab=overall&mega=0'), makeState({ mega: false }));
-});
-
-test('serializeHash emits full=1 only when the full-build view is on and round-trips', () => {
-  assert.equal(serializeHash(makeState()), 'tab=overall');
-  assert.equal(serializeHash(makeState({ full: true })), 'tab=overall&full=1');
-  assert.deepEqual(parseHash('#tab=overall&full=1'), makeState({ full: true }));
-  assert.deepEqual(parseHash('#tab=tower&full=1'), makeState({ tab: 'tower', full: true }));
 });
 
 test('serializeHash keeps commas unescaped and round-trips Overall filters', () => {

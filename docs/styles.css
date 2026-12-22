@@ -688,57 +688,6 @@ button.raid-boss:focus-visible {
   flex: 0 0 auto;
 }
 
-.view-bar {
-  display: grid;
-  grid-template-columns: auto auto;
-  flex: 0 0 auto;
-  min-height: 42px;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: var(--panel-radius);
-  background: var(--sprite-bg);
-}
-
-.view-toggle {
-  position: relative;
-  display: grid;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.view-toggle input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-}
-
-.view-toggle span {
-  display: grid;
-  place-items: center;
-  min-width: 62px;
-  padding-inline: 12px;
-  color: var(--muted);
-  border-radius: var(--panel-radius);
-  white-space: nowrap;
-}
-
-.view-toggle:hover span {
-  color: var(--text);
-}
-
-.view-toggle input:checked + span {
-  color: var(--accent-ink);
-  background: var(--accent);
-  box-shadow: inset 0 -2px #281d3033;
-}
-
-.view-toggle input:focus-visible + span {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 .filter-toggle[aria-expanded="true"] {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, var(--card));
@@ -1096,29 +1045,12 @@ button.raid-boss:focus-visible {
   box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--rank-metal) 37%, var(--card-surface));
 }
 
-.rank-delta {
-  order: 1;
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 4px;
-  border: 1px solid color-mix(in srgb, currentColor 38%, var(--card-surface));
-  background: transparent;
-  font: 700 10px/1.2 var(--mono);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.rank-delta-up {
+.taste-up {
   color: var(--mode-biomes);
 }
 
-.rank-delta-down {
+.taste-down {
   color: var(--danger);
-}
-
-.rank-delta-same {
-  border-color: var(--border);
-  color: var(--muted-2);
 }
 
 .score-pill {
@@ -2305,7 +2237,6 @@ body.dialog-open {
 
 @media (pointer: coarse) {
   .stat-toggle { min-height: 44px; }
-  .view-bar { min-height: 46px; }
 }
 
 .table-wrap {
@@ -2906,11 +2837,6 @@ body.dialog-open {
     flex: 1 1 100px;
   }
 
-  .view-toggle span {
-    min-width: 50px;
-    padding-inline: 8px;
-  }
-
   .ranking-actions .button {
     padding-inline: 7px;
   }
@@ -3037,10 +2963,6 @@ body.dialog-open {
 
   .filter-row > .button {
     padding-inline: 9px;
-  }
-
-  .view-bar {
-    flex-grow: 1;
   }
 
   .mode-filters,
@@ -3179,10 +3101,6 @@ body.dialog-open {
   .rank-card::before,
   .rank-card::after {
     display: none;
-  }
-
-  .view-toggle input:checked + span {
-    border: 2px solid Highlight;
   }
 
   .tab[aria-selected="true"] {

@@ -102,23 +102,27 @@ const rules = createRules({
   },
 });
 
-test('statsOf computes level-100 stats, shiny candidate bonus, and rank scaling', () => {
+test('shiny eligibility alone leaves baseline stats ordinary, including at League rank 5', () => {
   const mon = makeMon({ shinyEligible: true });
-  assert.deepEqual(rules.statsOf(mon, { candidate: false }), {
+  const ordinary = {
     hp: 310,
     atk: 205,
     def: 205,
     spa: 205,
     spd: 205,
     spe: 205,
-  });
-  assert.deepEqual(rules.statsOf(mon, { candidate: true }), {
-    hp: 341,
-    atk: 225,
-    def: 225,
-    spa: 225,
-    spd: 225,
-    spe: 225,
+  };
+  assert.deepEqual(rules.statsOf(mon), ordinary);
+  assert.equal(rules.statsOf(mon, { rank: 5 }).hp, 623);
+  const shiny = { ...mon, shiny: true };
+  assert.deepEqual(rules.statsOf(shiny, { candidate: false }), ordinary);
+  assert.deepEqual(rules.statsOf(shiny), {
+    hp: 372,
+    atk: 246,
+    def: 246,
+    spa: 246,
+    spd: 246,
+    spe: 246,
   });
   assert.deepEqual(rules.statsOf(mon, { candidate: false, rank: 1 }), {
     hp: 356,
@@ -128,14 +132,16 @@ test('statsOf computes level-100 stats, shiny candidate bonus, and rank scaling'
     spd: 235,
     spe: 235,
   });
-  assert.deepEqual(rules.statsOf(makeMon({ shinyEligible: false }), { candidate: true }), {
-    hp: 310,
-    atk: 205,
-    def: 205,
-    spa: 205,
-    spd: 205,
-    spe: 205,
-  });
+  assert.deepEqual(rules.statsOf({ ...shiny, shinyEligible: false }), ordinary);
+});
+
+test('a shiny candidate uses the client Shiny Dex cap and falls back only when disabled', () => {
+  const mon = { ...makeMon({ shinyEligible: true }), shiny: true };
+  const stats = (ON) => createRules({
+    constants: { shinyDex: { ON, MAX: 0.25, STEPS: 10 }, shinyStatBonus: 0.1 },
+  }).statsOf(mon);
+  assert.equal(stats(true).hp, 387);
+  assert.equal(stats(false).hp, 341);
 });
 
 test('statsOf applies the actual shared taste bonuses and one disliked taste', () => {
@@ -179,11 +185,11 @@ test('statsOf applies the actual shared taste bonuses and one disliked taste', (
 });
 
 test('battleHp applies level scaling and the non-zone boost', () => {
-  const mon = makeMon({ shinyEligible: true });
+  const mon = { ...makeMon({ shinyEligible: true }), shiny: true };
   assert.equal(rules.battleHp(mon, { candidate: false, zone: false }), 852);
   assert.equal(rules.battleHp(mon, { candidate: false, zone: true }), 775);
-  assert.equal(rules.battleHp(mon, { candidate: true, zone: false }), 937);
-  assert.equal(rules.battleHp(mon, { candidate: true, zone: true }), 852);
+  assert.equal(rules.battleHp(mon, { candidate: true, zone: false }), 1023);
+  assert.equal(rules.battleHp(mon, { candidate: true, zone: true }), 930);
 });
 
 test('typeMultiplier multiplies every defender type through the client chart', () => {

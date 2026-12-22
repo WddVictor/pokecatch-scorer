@@ -49,17 +49,16 @@ function search(data, rules, candidates, published) {
   return { original, changed: run(mean) };
 }
 
-function validate({ data, scores, previous }, board) {
+function validate({ data, scores, previous }) {
   const rules = createRules(data);
-  const full = board === 'full';
-  const candidates = roster(data, scores, full);
+  const candidates = roster(data, scores);
   const indices = new Map(candidates.map((mon, i) => [mon.id, i]));
-  const { original, changed } = search(data, rules, candidates, (full ? scores.full : scores).biomes);
+  const { original, changed } = search(data, rules, candidates, scores.biomes);
   const results = {};
   for (const biome of data.biomes) {
     const id = biome.id;
     const teams = {};
-    for (const [label, row] of Object.entries(previous[board].teams[id])) {
+    for (const [label, row] of Object.entries(previous.full.teams[id])) {
       teams[label] = row.ids.map(key => indices.get(key));
     }
     for (const [key, group] of Object.entries({ original, changed })) {
@@ -95,7 +94,7 @@ function validate({ data, scores, previous }, board) {
 if (require.main === module) {
   const study = readStudy(process.argv[2]);
   const report = { meta: study.scores.meta, seeds, runsPerSeed: 2000 };
-  for (const board of ['baseline', 'full']) report[board] = validate(study, board);
+  report.full = validate(study);
   process.stdout.write(JSON.stringify(report, null, 2) + '\n');
 }
 module.exports = { depths, stats };

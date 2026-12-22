@@ -4,17 +4,19 @@
 
 ## 简体中文
 
-PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯静态的 PokeCatch 评分站，独立于浏览器扩展。它使用 0–200 相对评分展示五个页签：Overall（总览）、Bosses（Boss 战）、Underground（地下）、Tower（竞技塔）和 League（联盟）。每个页签都提供宝可梦排名与公式拆解，并支持当前语言名称/图鉴编号搜索、18 种属性、4 个稀有度、Mega 形态开关（默认开启）、「基准」和「R5 & ±20%」榜单切换、地区筛选（Bosses/League）、Overall 模式勾选、可分享的 URL hash、深/浅主题和详情弹窗。
+PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯静态的 PokeCatch 评分站，独立于浏览器扩展。它使用 0–200 相对评分展示五个页签：Overall（总览）、Bosses（Boss 战）、Underground（地下）、Tower（竞技塔）和 League（联盟）。每个页签都提供宝可梦排名与公式拆解，并支持当前语言名称/图鉴编号搜索、18 种属性、4 个稀有度、Mega 形态开关（默认开启）、地区筛选（Bosses/League）、Overall 模式勾选、可分享的 URL hash、深/浅主题和详情弹窗。
 
-站点主体是纯静态的：首屏加载 `docs/scores.js` 中的基准汇总分和榜单数据，同时请求当前语言的界面词典与名称。满配汇总分和玩法分栏从 `docs/scores/` 加载；种族值、可用招式和对局明细在打开详情时按需加载。站点不需要构建步骤或运行时依赖，由 GitHub Pages 从 `main` 分支的 `/docs` 目录发布。它不读取存档、不登录、不接账号，评分不依赖后端或游戏 API，也不提供盒子联动或云同步；对局分在离线预计算，页面按当前玩法和地区汇总。打开站名旁的「今日速览」时，浏览器按巴黎日期获取游戏公开的每日文件，缓存六个地区的闪团和传说 Mega。传说 Mega 在巴黎时间周二显示当天场次，结束后显示服务器公布的下一期。天气 Mega 按客户端规则在本地计算，显示当前和未来 24 小时内的下一批、地区、地图编号与章节名，时间按设备时区显示。关闭宝可梦详情即可回到速览。实际遭遇受地图解锁进度和游走宝可梦影响。每日文件加载失败可重试，不影响天气预报或排名。可选接入的 GoatCounter 仅用于统计访问量，详见下方“访问统计”。
+站点主体是纯静态的：首屏加载 `docs/scores.js` 中的满配汇总分和榜单数据，同时请求当前语言的界面词典与名称。玩法分栏从 `docs/scores/` 加载，种族值、可用招式和对局明细在打开详情时按需加载。站点不需要构建步骤或运行时依赖，由 GitHub Pages 从 `main` 分支的 `/docs` 目录发布。它不读取存档、不登录、不接账号，评分不依赖后端或游戏 API，也不提供盒子联动或云同步；对局分在离线预计算，页面按当前玩法和地区汇总。打开站名旁的「今日速览」时，浏览器按巴黎日期获取游戏公开的每日文件，缓存六个地区的闪团和传说 Mega。传说 Mega 在巴黎时间周二显示当天场次，结束后显示服务器公布的下一期。天气 Mega 按客户端规则在本地计算，显示当前和未来 24 小时内的下一批、地区、地图编号与章节名，时间按设备时区显示。关闭宝可梦详情即可回到速览。实际遭遇受地图解锁进度和游走宝可梦影响。每日文件加载失败可重试，不影响天气预报或排名。可选接入的 GoatCounter 仅用于统计访问量，详见下方“访问统计”。
 
 ### 评分与构建元数据
 
-排名卡片用绿色 ▲ 表示喜欢的口味，用红色 ▼ 表示讨厌的口味。推荐兼顾四种玩法，综合收益接近时会考虑该形态的强项和原有配方。基准榜按中性口味计分，「R5 & ±20%」榜应用推荐口味，喜欢和讨厌对应的能力分别提升和降低 20%。悬停、聚焦或轻触卡片上的口味，可查看对应的能力和各玩法的最优口味组合，并对比它和推荐组合相对 R5 中性口味的收益。榜单展示各进化分支的最终形态和 Mega。
+所有榜单统一按满配计算。竞技塔采用第 200 层的对手强度，总览和口味推荐同步使用这一层的分数。每个形态使用 R5 和推荐口味，可获得闪光的形态（含传说宝可梦）另享地区闪光图鉴满进度加成，六项能力各 +20%。世界首领阿尔宙斯及其石板形态和所有模拟对手按非闪光计算。
+
+排名卡片用绿色 ▲ 表示喜欢的口味，用红色 ▼ 表示讨厌的口味，对应的能力分别提升和降低 20%。推荐兼顾四种玩法，综合收益接近时会考虑该形态的强项和原有配方。悬停、聚焦或轻触卡片上的口味，可查看对应的能力和各玩法的最优口味组合，并对比它和推荐组合相对 R5 中性口味的收益。两者使用相同的满配闪光条件。榜单展示各进化分支的最终形态和 Mega。
 
 打开详情，先在「概览」比较口味收益和能力值。「招式与属性」提供招式表和可展开的属性克制表。在「对局表现」中点选 Boss、生态或训练家，可直接查看对应的「评分明细」。展开「计算说明」可查看公式。
 
-首屏绘制后，支持预取的浏览器会在空闲时逐个缓存满配汇总分和各玩法评分包，不预取详情。开启流量节省或使用 2G 连接时继续按需加载。
+首页会同时请求满配汇总分和当前语言包。首屏绘制后，支持预取的浏览器会在空闲时逐个缓存尚未请求的评分包，不预取详情。开启流量节省或使用 2G 连接时继续按需加载。
 
 - 所有分数都由当前公开游戏客户端离线计算。脚本从 `https://pokecatch-online.pages.dev/boot.js` 解析当前入口，下载公开客户端 bundle 与 `en`、`zh-Hans`、`zh-Hant` 三个语言包，只解析声明式字面量，不执行游戏客户端代码。
 - 原始客户端与语言包只缓存在被 `.gitignore` 忽略的 `dev/local/`，仓库提交生成的 `docs/scores.js`、`docs/scores/`、`docs/matchups/` 和 `docs/locales/*.names.js`；各语言的界面词典位于 `docs/locales/*.ui.js`。完整评分口径见 [docs/scoring.md](docs/scoring.md)。
@@ -62,8 +64,8 @@ node --expose-internals scripts/check.cjs
 docs/                       # 可直接发布的纯静态站点（GitHub Pages: main /docs）
   index.html / styles.css / app.js / state.js / i18n.js / icon.svg
   analytics.js              # 可选 GoatCounter 统计加载器（默认关闭）
-  scores.js                 # 基准汇总分、图鉴与分包索引
-  scores/                   # 满配汇总分、玩法分栏与招式表
+  scores.js                 # 满配汇总分、图鉴与分包索引
+  scores/                   # 玩法分栏、形态详情与招式表
   locales/                  # 简体中文、繁体中文与英文界面词典（*.ui.js）与生成的名称资源（*.names.js）
   matchups/                 # 按玩法拆分的对局明细
   scoring.md                # 中英文评分说明
@@ -104,17 +106,19 @@ dev/local/                  # gitignored 原始输入，永不提交
 
 ## English
 
-PokeCatch Scorer is a public, trilingual (Simplified Chinese, Traditional Chinese, and English), pure-static PokeCatch scoring site, independent of the browser extension. It ranks Pokémon across five tabs — Overall, Bosses, Underground, Tower, and League — with score formula breakdowns on every tab. It supports current-language name and Pokédex number search, 18 types, 4 rarities, an on-by-default Mega form toggle, a selector for “Baseline” and “R5 & ±20%”, region filters (Bosses/League), Overall mode toggles, shareable URL hashes, dark/light themes, and a detail dialog.
+PokeCatch Scorer is a public, trilingual (Simplified Chinese, Traditional Chinese, and English), pure-static PokeCatch scoring site, independent of the browser extension. It ranks Pokémon across five tabs — Overall, Bosses, Underground, Tower, and League — with score formula breakdowns on every tab. It supports current-language name and Pokédex number search, 18 types, 4 rarities, an on-by-default Mega form toggle, region filters (Bosses/League), Overall mode toggles, shareable URL hashes, dark/light themes, and a detail dialog.
 
-The static site loads baseline mode averages and ranking data from `docs/scores.js` in parallel with the active language's UI dictionary and names. Max-build averages and per-opponent grades load from `docs/scores/`. Base stats, available moves, and matchup details load on demand when a detail dialog opens. GitHub Pages serves `/docs` from `main` with no build step or runtime dependencies. It does not read saves, sign in, connect an account, require a backend or game API for scoring, or provide box integration or cloud sync; matchup grades are precomputed and the page aggregates them for the selected mode and region. Daily overview next to the site title fetches the public file for the Paris date and caches the six shiny raids and the legendary Mega. On Tuesdays in Paris it shows that day’s legendary event. Afterward it shows the next announced event. Weather Mega raids are calculated locally, showing active encounters and the next group within 24 hours in device time, with region, map number and chapter name. Closing Pokémon details returns to the overview. Map access and roaming Pokémon may affect availability. A failed request can be retried without affecting the weather forecast or rankings. Optional GoatCounter analytics only records page views; see Analytics below.
+The static site loads max-build mode averages and ranking data from `docs/scores.js` in parallel with the active language's UI dictionary and names. Per-opponent grades load from `docs/scores/`. Base stats, available moves, and matchup details load on demand when a detail dialog opens. GitHub Pages serves `/docs` from `main` with no build step or runtime dependencies. It does not read saves, sign in, connect an account, require a backend or game API for scoring, or provide box integration or cloud sync; matchup grades are precomputed and the page aggregates them for the selected mode and region. Daily overview next to the site title fetches the public file for the Paris date and caches the six shiny raids and the legendary Mega. On Tuesdays in Paris it shows that day’s legendary event. Afterward it shows the next announced event. Weather Mega raids are calculated locally, showing active encounters and the next group within 24 hours in device time, with region, map number and chapter name. Closing Pokémon details returns to the overview. Map access and roaming Pokémon may affect availability. A failed request can be retried without affecting the weather forecast or rankings. Optional GoatCounter analytics only records page views; see Analytics below.
 
 ### Scoring and build metadata
 
-Ranking cards mark liked flavors with a green ▲ and disliked flavors with a red ▼. Recommendations balance all four modes and consider the form's strongest mode and its previous pair when gains are close. The baseline board uses neutral tastes, and the “R5 & ±20%” board applies the recommended pair, raising the liked stat by 20% and lowering the disliked stat by 20%. Hover over, focus or tap the flavors on a card to see the affected stats and each mode's best pair and compare its gain with the recommended pair's gain. Both use neutral R5 as the baseline. Leaderboards show final evolutions from each branch and Mega forms.
+All rankings use max builds with R5 and the recommended tastes. Tower scores use floor 200 for rankings, Overall scores and taste recommendations. Eligible forms, including Legendaries, also receive +20% to all six stats from a complete regional Shiny Dex. World Boss Arceus, its plate forms and all simulated opponents use non-Shiny stats.
+
+Ranking cards mark liked flavors with a green ▲ and disliked flavors with a red ▼, raising the liked stat by 20% and lowering the disliked stat by 20%. Recommendations balance all four modes and consider the form's strongest mode and its previous pair when gains are close. Hover over, focus or tap the flavors on a card to see the affected stats and each mode's best pair and compare its gain with the recommended pair's gain. Both use neutral R5 with the same max-build Shiny assumptions as the baseline for taste gains. Leaderboards show final evolutions from each branch and Mega forms.
 
 Details open on Overview with taste gains and stat previews. Moves & types contains the learnset and an expandable type chart. Select a boss, biome or trainer under Matchups to open its breakdown under Scores. Expand “How scoring works” to see the formulas.
 
-After the first rankings paint, browsers that support prefetch cache the max-build summary and per-opponent grades one at a time. They do not prefetch detail files. Data Saver and 2G connections keep on-demand loading.
+The home page requests the max-build summary alongside the active locale. After the first rankings paint, browsers that support prefetch cache the remaining scoring files one at a time. They do not prefetch detail files. Data Saver and 2G connections keep on-demand loading.
 
 - All scores are computed offline from the current public game client. The scripts read the current entry point from `https://pokecatch-online.pages.dev/boot.js`, download the public client bundle and the `en`, `zh-Hans`, and `zh-Hant` language packs, and parse declarative literals only without executing game client code.
 - Raw client and language-pack inputs stay cached in the gitignored `dev/local/` directory. The repository tracks generated data in `docs/scores.js`, `docs/scores/`, `docs/matchups/`, and `docs/locales/*.names.js`. Hand-authored UI dictionaries live in `docs/locales/*.ui.js`. See [docs/scoring.md](docs/scoring.md) for the complete scoring guide.
@@ -162,8 +166,8 @@ The site can optionally use [GoatCounter](https://www.goatcounter.com/) to recor
 docs/                       # Ready-to-publish static site (GitHub Pages: main /docs)
   index.html / styles.css / app.js / state.js / i18n.js / icon.svg
   analytics.js              # optional GoatCounter loader (disabled by default)
-  scores.js                 # Baseline averages, Pokédex, and asset index
-  scores/                   # Max-build averages, per-opponent grades, and moves
+  scores.js                 # Max-build averages, Pokédex, and asset index
+  scores/                   # Per-opponent grades, form details, and moves
   locales/                  # Simplified Chinese, Traditional Chinese, and English UI dictionaries (*.ui.js) and generated name assets (*.names.js)
   matchups/                 # Generated matchup details by mode
   scoring.md                # Chinese/English scoring guide

@@ -1,4 +1,4 @@
-const { createRules } = require('../lib/rules.cjs');
+const { createRules, maxBuildCandidate } = require('../lib/rules.cjs');
 const { scoreBosses } = require('../lib/score-bosses.cjs');
 const { scoreUnderground } = require('../lib/score-underground.cjs');
 const { scoreTower } = require('../lib/score-tower.cjs');
@@ -63,24 +63,11 @@ function buildScored(gameData = {}, options = {}) {
     ...(isPlainObject(input.tower) ? input.tower : {}),
   };
 
-  const scores = {
-    bosses: scoreBosses(gameData, rules),
-    underground: scoreUnderground(gameData, rules, undergroundOptions),
-    tower: scoreTower(gameData, rules, towerOptions),
-    league: scoreLeague(gameData, rules),
-  };
-  scores.tastes = scoreTastes(gameData, rules, scores, {
-    underground: undergroundOptions,
-    tower: towerOptions,
-    parallel: input.parallelTastes,
-  });
-  scores.full = buildFullScores(gameData, rules, scores.tastes, {
-    underground: undergroundOptions,
-    tower: towerOptions,
-  });
+  const modeOptions = { underground: undergroundOptions, tower: towerOptions };
+  const tastes = scoreTastes(gameData, rules, { ...modeOptions, parallel: input.parallelTastes });
 
   return {
-    scores,
+    scores: { ...buildFullScores(gameData, rules, tastes, modeOptions), tastes },
     meta: createMeta(gameData, input),
   };
 }
@@ -88,7 +75,7 @@ function buildScored(gameData = {}, options = {}) {
 function buildFullScores(gameData, rules, tastes, { underground, tower }) {
   const candidates = gameData.pokemon.map((mon, index) => {
     const { up, down } = tastes[index];
-    return { ...mon, rank: 5, taste: { up, down } };
+    return maxBuildCandidate(mon, { up, down });
   });
   return {
     bosses: scoreBosses(gameData, rules, { candidates }),

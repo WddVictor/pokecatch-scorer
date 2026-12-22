@@ -42,15 +42,13 @@ function overall(scores, grades, variants) {
   return { rows: rows.filter(row => row.current), summary };
 }
 
-function measure({ data, scores, previous }, board) {
-  const full = board === 'full';
-  const view = full ? scores.full : scores;
+function measure({ data, scores, previous }) {
   const rules = createRules(data);
-  const pool = evaluatePool(data, rules, roster(data, scores, full), towerPool(data, rules, 140), view.tower);
-  const result = overall(scores, controlGrades(view), {
+  const pool = evaluatePool(data, rules, roster(data, scores), towerPool(data, rules, scores.tower.floor), scores.tower);
+  const result = overall(scores, controlGrades(scores), {
     smooth: pool.smooth, gentle: gentle(pool.shifted),
   });
-  const frozen = new Map(previous[board].tower.rows.map(row => [row.id, row]));
+  const frozen = new Map(previous.full.tower.rows.map(row => [row.id, row]));
   assert.equal(result.rows.length, frozen.size);
   for (const row of result.rows) {
     for (const key of ['current', 'smooth']) assert.deepEqual(row[key].tower, frozen.get(row.id)[key]);
@@ -60,7 +58,7 @@ function measure({ data, scores, previous }, board) {
 
 if (require.main === module) {
   const study = readStudy(process.argv[2]);
-  const report = { meta: study.scores.meta, baseline: measure(study, 'baseline'), full: measure(study, 'full') };
+  const report = { meta: study.scores.meta, full: measure(study) };
   process.stdout.write(JSON.stringify(report, null, 2) + '\n');
 }
 module.exports = { gentle, overall };

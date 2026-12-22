@@ -33,6 +33,7 @@ test('createGameData exposes every contract key and normalizes moves', () => {
   const constantKeys = [
     'maxLevel',
     'shinyStatBonus',
+    'shinyDex',
     'hpLevelScale',
     'hpLevelMax',
     'hpBoost',
@@ -181,6 +182,8 @@ test('validateGameData rejects missing or coerced client scoring constants and n
   );
 
   const mutators = [
+    [(data, value) => { data.constants.shinyDex.MAX = value; }, 'constants.shinyDex.MAX'],
+    [(data, value) => { data.constants.shinyDex.STEPS = value; }, 'constants.shinyDex.STEPS'],
     [(data, value) => { data.constants.trainerItemEvoLevel = value; }, 'constants.trainerItemEvoLevel'],
     [(data, value) => { data.constants.tastes.CAP = value; }, 'constants.tastes.CAP'],
     [(data, value) => { data.constants.tastes.DIS0 = value; }, 'constants.tastes.DIS0'],

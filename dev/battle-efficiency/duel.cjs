@@ -2,7 +2,7 @@
 const { extractLiteral } = require('../../lib/client-ast.cjs');
 const { createRules } = require('../../lib/rules.cjs');
 const { prepareTowerOpponents } = require('../../lib/score-tower.cjs');
-const { readStudy, roster } = require('./replay.cjs');
+const { readStudy, roster, studyFloors } = require('./replay.cjs');
 
 function side(mon, target, candidate, scale, rules, catalog, config) {
   const stats = rules.statsOf(mon, { candidate });
@@ -228,12 +228,12 @@ function spearman(scores, wins) {
   return divisor ? dot(x, y) / divisor : null;
 }
 
-function validate(study, board, floor, scale, seeds, runs, all) {
+function validate(study, floor, scale, seeds, runs, all) {
   const { data, scores, previous } = study;
   const rules = createRules(data);
   const opponents = prepareTowerOpponents(data, rules, floor);
-  const candidates = roster(data, scores, board === 'full');
-  const { summary, rows } = previous[board].tower;
+  const candidates = roster(data, scores);
+  const { summary, rows } = previous.full.tower;
   const results = new Map();
   const methods = {};
   if (all) {
@@ -250,7 +250,7 @@ function validate(study, board, floor, scale, seeds, runs, all) {
         win50: top.reduce((sum, row) => sum + win(row), 0) / top.length,
       };
     }
-    return { board, floor, scale, opponents: opponents.length, methods, individuals };
+    return { board: 'full', floor, scale, opponents: opponents.length, methods, individuals };
   }
   for (const key of Object.keys(summary)) {
     const ids = rows.filter(row => row[key].rank <= 20).map(row => row.id);
@@ -268,7 +268,7 @@ function validate(study, board, floor, scale, seeds, runs, all) {
     };
   }
   return {
-    board, floor, scale, opponents: opponents.length, methods,
+    board: 'full', floor, scale, opponents: opponents.length, methods,
     individuals: Object.fromEntries([...results].map(([id, samples]) => [id, summarize(samples)])),
   };
 }
@@ -285,11 +285,9 @@ if (require.main === module) {
   const runs = all ? 8 : 64;
   const scales = all ? [constants.enemyDamage.trainer] : [constants.enemyDamage.trainer, 1];
   const cases = [];
-  for (const board of ['baseline', 'full']) {
-    for (const floor of [140, 160]) {
-      for (const scale of scales) {
-        cases.push(validate(study, board, floor, scale, seeds, runs, all));
-      }
+  for (const floor of studyFloors(study.scores)) {
+    for (const scale of scales) {
+      cases.push(validate(study, floor, scale, seeds, runs, all));
     }
   }
   process.stdout.write(JSON.stringify({ meta: study.scores.meta, seeds, runs, cases }, null, 2) + '\n');

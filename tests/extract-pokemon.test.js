@@ -85,7 +85,8 @@ test('derives rarity, shiny eligibility, and mode eligibility', () => {
   assert.equal(three.rarity, 'legendary');
   assert.equal(form.rarity, 'rare');
   assert.equal(mega.rarity, 'rare');
-  assert.equal(three.shinyEligible, false);
+  assert.equal(three.shinyEligible, true);
+  assert.equal(mega.shinyEligible, true);
   assert.equal(one.shinyEligible, true);
   assert.equal(two.shinyEligible, true);
   assert.equal(one.tower, false);
@@ -243,6 +244,12 @@ test(
     });
     assert.ok(result.pokemon.length > 600, `expected >600 Pokémon, got ${result.pokemon.length}`);
     assert.ok(result.moves.length > 300, `expected >300 moves, got ${result.moves.length}`);
+    const eligible = (id) => result.pokemon.find((entry) => entry.id === id).shinyEligible;
+    assert.equal(eligible(150), true, 'Mewtwo');
+    assert.equal(eligible(71501), true, 'Mega Mewtwo');
+    assert.equal(eligible(490), true, 'Manaphy can hatch shiny');
+    assert.equal(eligible(493), false, 'world boss');
+    assert.equal(eligible(49301), false, 'world boss plate form');
     for (const code of LOCALE_CODES) {
       assert.ok(
         result.pokemon.every((entry) => entry.names[code]),

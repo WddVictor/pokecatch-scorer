@@ -135,7 +135,6 @@
       q: params.get('q') ?? '',
       fields,
       mega: params.get('mega') !== '0',
-      full: params.get('full') === '1',
     };
   }
 
@@ -154,7 +153,6 @@
 
     params.set('tab', tab);
     if (source.mega === false) params.set('mega', '0');
-    if (source.full === true) params.set('full', '1');
     if ((tab === 'bosses' || tab === 'league') && region) {
       params.set('region', region);
     }
@@ -332,10 +330,11 @@
   }
 
   function detailStatPreview(stats, taste, rankStat = 1.15, {
-    r5 = false, useTaste = false, tasteCap = 0.2, tasteDislike = 0.2,
+    r5 = false, useTaste = false, tasteCap = 0.2, tasteDislike = 0.2, shinyBonus = 0,
   } = {}) {
     const fullRankScale = rankStat ** 5;
-    const rankScale = r5 ? fullRankScale : 1;
+    const statScale = (1 + shinyBonus) * (r5 ? fullRankScale : 1);
+    const maxScale = (1 + shinyBonus) * Math.max(1, fullRankScale);
     const boosts = tasteBoosts(taste, tasteCap);
     const values = {};
     let max = 1;
@@ -348,8 +347,8 @@
       const boost = key === 'hp' ? 0 : (boosts[key] ?? 0);
       const penalty = key !== 'hp' && taste?.down === key ? tasteDislike : 0;
       const tasteScale = useTaste ? 1 + boost - penalty : 1;
-      values[key] = Math.floor(base * rankScale * tasteScale);
-      max = Math.max(max, Math.floor(base * Math.max(1, fullRankScale) * (1 + boost)));
+      values[key] = Math.floor(base * statScale * tasteScale);
+      max = Math.max(max, Math.floor(base * maxScale * (1 + boost)));
     }
     return { values, max };
   }

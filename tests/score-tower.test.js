@@ -125,7 +125,7 @@ function buildGameData() {
     stats: statsForTotal(999),
     tower: false,
   }));
-  pokemon[0] = { ...pokemon[0], shinyEligible: true };
+  pokemon[0] = { ...pokemon[0], shinyEligible: true, shiny: true };
   return { constants: CONSTANTS, moves: MOVES, pokemon, tower: TOWER };
 }
 
@@ -261,6 +261,7 @@ test('scores weighted Tower pools, keeps diagnostic grades, and exposes top-thre
   const rules = createRules(gameData);
   const result = scoreTower(gameData, rules);
 
+  assert.equal(result.floor, 200);
   assert.equal(result.costs.length, gameData.pokemon.length);
   assert.equal(result.opponents, 27);
   assert.equal(result.grades.o.length, gameData.pokemon.length);
@@ -315,7 +316,7 @@ test('reproduces weighted geometric means and top-three tuples for one candidate
   const pool = buildTowerPool(gameData);
   const candidateIndex = 1;
   const candidate = gameData.pokemon[candidateIndex];
-  const floor = 140;
+  const floor = 200;
   const mult = towerStatMult(floor, TOWER);
   const scaledOpponents = pool.opponents.map((opponent) => (
     scalePokemon(opponent.mon, mult)
@@ -371,10 +372,12 @@ test('uses equal-speed ties as 0.5, shiny candidate speed bonus, and monotonic f
   const rules = createRules(gameData);
   const low = scoreTower(gameData, rules, { floor: 35 });
   const defaults = scoreTower(gameData, rules);
-  const explicit = scoreTower(gameData, rules, { floor: 140 });
-  const high = scoreTower(gameData, rules, { floor: 160 });
+  const explicit = scoreTower(gameData, rules, { floor: 200 });
+  const high = scoreTower(gameData, rules, { floor: 220 });
 
   assert.deepEqual(defaults, explicit);
+  assert.equal(high.floor, 220);
+  assert.notDeepEqual(defaults.costs, scoreTower(gameData, rules, { floor: 140 }).costs);
   approx(low.x[0][4], 1, 1e-9, 'shiny speed');
   for (let index = 1; index < low.x.length; index += 1) {
     approx(low.x[index][4], 0.5, 1e-9, `speed tie ${index}`);

@@ -76,37 +76,6 @@
     };
   }
 
-  function buildFullView(scores) {
-    if (!scores || !scores.full || typeof scores.full !== 'object') return null;
-    const full = scores.full;
-    return {
-      ...scores,
-      aggregates: full.aggregates,
-      bosses: Array.isArray(full.bosses) ? full.bosses : [],
-      biomes: Array.isArray(full.biomes) ? full.biomes : [],
-      tower: full.tower && typeof full.tower === 'object'
-        ? full.tower
-        : { opponents: 0, o: [], d: [], s: [], med: {}, x: [] },
-      league: Array.isArray(full.league) ? full.league : [],
-      matchups: full.matchups && typeof full.matchups === 'object' ? full.matchups : null,
-    };
-  }
-
-  function rankChanges(baselineRows, rows) {
-    const changes = new Map();
-    if (!Array.isArray(baselineRows) || !Array.isArray(rows)) return changes;
-    const baseline = new Map();
-    baselineRows.forEach((row, index) => {
-      if (row && row.index != null) baseline.set(row.index, index + 1);
-    });
-    rows.forEach((row, index) => {
-      if (!row || row.index == null) return;
-      const before = baseline.get(row.index);
-      if (before !== undefined) changes.set(row.index, before - (index + 1));
-    });
-    return changes;
-  }
-
   function scoreForTab(modeGrades, State, state, index) {
     const current = state || {};
     if ((current.tab || 'overall') === 'overall') {
@@ -298,10 +267,9 @@
     return String(hash || '') === '#main';
   }
 
-  function createMatchupLoader(doc, win, scores, onChange, options) {
+  function createMatchupLoader(doc, win, scores, onChange) {
     const states = new Map();
     const status = (mode) => !mode || !scores.matchups ? 'ready' : states.get(mode) || 'idle';
-    const prefix = options && typeof options.prefix === 'string' ? options.prefix : '';
 
     function load(mode, retry = false) {
       const current = status(mode);
@@ -312,7 +280,7 @@
         return;
       }
 
-      const id = prefix + mode + '-' + revision;
+      const id = mode + '-' + revision;
       const entities = Array.isArray(scores[mode]) ? scores[mode] : [scores[mode]];
       const script = doc.createElement('script');
       let settled = false;
@@ -491,8 +459,7 @@
 
     const queue = [];
 
-    const scoreKeys = ['full', ...MATRIX_MODES, ...MATRIX_MODES.map((mode) => 'full-' + mode)];
-    for (const key of scoreKeys) {
+    for (const key of MATRIX_MODES) {
       const revision = scores.assets[key];
       if (typeof revision === 'string' && ASSET_REVISION.test(revision)) {
         queue.push({ url: 'scores/' + key + '-' + revision + '.js', status: () => scoreStatus(key) });
@@ -629,11 +596,6 @@
       title: byId('overall-title'),
       sub: byId('overall-sub'),
       filterSummary: byId('filter-summary'),
-      viewBar: byId('view-bar'),
-      fullToggle: byId('full-toggle'),
-      fullToggleLabel: byId('full-toggle-label'),
-      baselineToggle: byId('baseline-toggle'),
-      baselineToggleLabel: byId('baseline-toggle-label'),
       top: byId('top'),
       boardsJump: byId('boards-jump'),
       boards: byId('boards'),
@@ -725,7 +687,6 @@
       next.rarity = State.RARITIES.filter((rarity) => raritySet.has(rarity));
       next.q = next.q == null ? '' : String(next.q);
       next.mega = next.mega !== false;
-      next.full = next.full === true;
       return next;
     }
 
@@ -733,14 +694,13 @@
       win.location ? win.location.hash : '',
       scores.regions,
     ));
-    let fullView = buildFullView(scores);
-    const hasFull = Boolean(fullView || scores.assets?.full);
     const boost = formatPercent(scores.constants?.tasteCap ?? 0.2, 2);
     const penalty = formatPercent(scores.constants?.tasteDislike ?? 0.2, 2);
+    const fullShinyBonus = scores.constants?.fullShinyBonus ?? 0;
     const buildEffects = {
+      shiny: '+' + formatPercent(fullShinyBonus, 2),
       up: '+' + boost,
       down: '−' + penalty,
-      effect: boost === penalty ? '±' + boost : `+${boost} / −${penalty}`,
     };
     const pokemonIndexByRef = new WeakMap();
     (scores.pokemon || []).forEach((entry, index) => pokemonIndexByRef.set(entry, index));
@@ -748,21 +708,11 @@
     (scores.moves || []).forEach((entry, index) => moveIndexByRef.set(entry, index));
     const trainerIndexByRef = new WeakMap();
     (scores.league || []).forEach((entry, index) => trainerIndexByRef.set(entry, index));
-    (fullView?.league || []).forEach((entry, index) => trainerIndexByRef.set(entry, index));
-    const baselineGrades = buildModeGrades(scores, State);
-    let fullGrades = fullView ? buildModeGrades(fullView, State) : null;
-    let activeScores = scores;
-    let modeGrades = baselineGrades;
+    const globalGrades = buildModeGrades(scores, State);
+    let modeGrades = globalGrades;
     let initialRenderReady = false;
     let prefetchScheduled = false;
     const scoreLoader = createScoreLoader(doc, win, scores.assets, refreshScoreViews, validateScoreAsset);
-
-    function syncActiveView() {
-      if (!hasFull) state.full = false;
-      const full = Boolean(state.full && fullView);
-      activeScores = full ? fullView : scores;
-      modeGrades = scopedGrades(activeScores, full && fullGrades ? fullGrades : baselineGrades);
-    }
 
     const ui = {
       topLimits: { ...INITIAL_TOP },
@@ -774,25 +724,10 @@
     };
     let dialogState = null;
     let tastePopover = null;
-    const baselineMatchupLoader = createMatchupLoader(
-      doc,
-      win,
-      scores,
-      (mode) => refreshMatchupViews('baseline', mode),
-    );
-    function makeFullMatchupLoader() {
-      return createMatchupLoader(
-        doc,
-        win,
-        fullView,
-        (mode) => refreshMatchupViews('full', mode),
-        { prefix: 'full-' },
-      );
-    }
-    let fullMatchupLoader = fullView ? makeFullMatchupLoader() : null;
+    const matchupLoader = createMatchupLoader(doc, win, scores, refreshMatchupViews);
 
-    function matrixKey(mode, full = state.full) {
-      return MATRIX_MODES.includes(mode) ? (full ? 'full-' : '') + mode : null;
+    function matrixKey(mode) {
+      return MATRIX_MODES.includes(mode) ? mode : null;
     }
 
     function regionalMode() {
@@ -801,32 +736,23 @@
 
     function regionalScoreKeys() {
       const mode = regionalMode();
-      if (!mode) return [];
-      return state.full && hasFull ? [matrixKey(mode), matrixKey(mode, false)] : [matrixKey(mode, false)];
+      return mode ? [mode] : [];
     }
 
-    function scopedGrades(view, grades) {
+    function scopedGrades() {
       const mode = regionalMode();
-      if (!mode) return grades;
-      const opponents = view[mode].filter((entry) => entry.region === state.region);
-      return { ...grades, [mode]: State.meanGrades(opponents) };
+      if (!mode) return globalGrades;
+      const opponents = scores[mode].filter((entry) => entry.region === state.region);
+      return { ...globalGrades, [mode]: State.meanGrades(opponents) };
     }
 
     function validateScoreAsset(key, value) {
-      if (key === 'full') {
-        const towerFields = Array.isArray(scores.tower?.efficiency) ? ['o', 'efficiency', 'costs'] : ['o'];
-        return towerFields.every(field => Array.isArray(value?.tower?.[field])
-          && value.tower[field].length === scores.pokemon.length)
-          && MATRIX_MODES.every((mode) => Array.isArray(value[mode])
-            && value[mode].length === scores[mode].length
-            && Array.isArray(value.aggregates?.[mode]?.o));
-      }
       if (key === 'moves') return Array.isArray(value) && value.length === names?.moves?.length;
       if (key === 'pokemon-details') return Array.isArray(value) && value.length === scores.pokemon.length
         && value.every((row) => STAT_KEYS.every((stat) => Number.isFinite(row?.stats?.[stat]))
           && Array.isArray(row.mv) && row.mv.every((index) => Number.isInteger(index)
             && index >= 0 && index < names?.moves?.length));
-      const mode = key.replace(/^full-/, '');
+      const mode = key;
       if (!MATRIX_MODES.includes(mode) || !Array.isArray(value) || value.length !== scores[mode].length) {
         return false;
       }
@@ -838,53 +764,36 @@
         && row.costs.every((cost) => cost === null || Number.isFinite(cost)))));
     }
 
-    function applyMatrix(key) {
-      const view = key.startsWith('full-') ? fullView : scores;
-      const mode = key.replace(/^full-/, '');
-      const matrices = scoreLoader.get(key);
-      if (view && matrices) view[mode].forEach((entry, index) => Object.assign(entry, matrices[index]));
-    }
-
     function requestViewScores() {
-      if (state.full && hasFull) scoreLoader.load('full');
-      const keys = regionalScoreKeys();
-      if (keys.length === 0) keys.push(matrixKey(state.tab, state.full && hasFull));
-      for (const key of keys) scoreLoader.load(key);
+      scoreLoader.load(matrixKey(state.tab));
     }
 
     function refreshScoreViews(key) {
       const asset = scoreLoader.get(key);
       if (asset) {
-        if (key === 'full') {
-          scores.full = asset;
-          fullView = buildFullView(scores);
-          fullGrades = buildModeGrades(fullView, State);
-          fullMatchupLoader = makeFullMatchupLoader();
-          fullView.league.forEach((entry, index) => trainerIndexByRef.set(entry, index));
-          for (const mode of MATRIX_MODES) applyMatrix(matrixKey(mode, true));
-        } else if (key === 'moves') {
+        if (key === 'moves') {
           scores.moves = asset;
           asset.forEach((entry, index) => moveIndexByRef.set(entry, index));
         } else if (key === 'pokemon-details') {
           scores.pokemon.forEach((pokemon, index) => Object.assign(pokemon, asset[index]));
         } else {
-          applyMatrix(key);
+          scores[key].forEach((entry, index) => Object.assign(entry, asset[index]));
         }
       }
       if (!initialRenderReady) return;
-      if ((key === 'full' && state.full) || regionalScoreKeys().includes(key)) render();
-      else if (state.tab === 'league' && key === matrixKey('league') && (!state.full || fullView)) renderResults();
-      else if (key === matrixKey(state.tab) && els.boards && (!state.full || fullView)) {
+      if (key === regionalMode()) {
+        render();
+        renderDetail({ scoresOnly: true });
+        return;
+      }
+      if (state.tab === 'league' && key === matrixKey('league')) renderResults();
+      else if (key === matrixKey(state.tab) && els.boards) {
         els.boards.innerHTML = renderBoards(filterCandidates(scores, State, state, searchNamesForPokemon));
       }
       if (!dialogState) return;
       for (const section of ['stats', 'moves', 'formula', 'matchups']) {
         if (detailScoreKeys(section).includes(key)) refreshDetailSection(section);
       }
-    }
-
-    function activeMatchupLoader() {
-      return state.full && fullMatchupLoader ? fullMatchupLoader : baselineMatchupLoader;
     }
 
     let typeTooltipCache = { lang: null, map: null };
@@ -984,22 +893,13 @@
     }
 
     function activeTaste(index) {
-      const taste = scores.pokemon[index]?.taste;
-      if (taste?.deltas) return taste;
-      return (state.full ? scores.full?.tastes?.[index] : null) ?? taste ?? null;
+      return scores.pokemon[index]?.taste ?? null;
     }
 
     function activePokemonHp(index) {
       const pokemon = scores.pokemon[index];
       if (!pokemon) return NaN;
-      if (
-        state.full
-        && fullView
-        && pokemon.hp5 != null
-        && Number.isFinite(Number(pokemon.hp5))
-      ) {
-        return Number(pokemon.hp5);
-      }
+      if (Number.isFinite(pokemon.hp5)) return pokemon.hp5;
       return effectivePokemonHp(pokemon);
     }
 
@@ -1051,13 +951,13 @@
     }
 
     function bossPool() {
-      return (activeScores.bosses || [])
+      return (scores.bosses || [])
         .map((boss, index) => ({ boss, index }))
         .filter(({ boss }) => !state.region || boss.region === state.region);
     }
 
     function leaguePool() {
-      return (activeScores.league || [])
+      return (scores.league || [])
         .map((trainer, index) => ({ trainer, index }))
         .filter(({ trainer }) => !state.region || trainer.region === state.region);
     }
@@ -1065,7 +965,7 @@
     function leagueAvgCost(index) {
       let sum = 0;
       let count = 0;
-      for (const trainer of activeScores.league || []) {
+      for (const trainer of scores.league || []) {
         if (state.region && trainer.region !== state.region) continue;
         const total = State.totalCostRatio(trainer, index);
         if (total != null) {
@@ -1246,13 +1146,6 @@
       setText(els.megaToggle, t('filters.mega'));
       setAttr(els.megaToggle, 'aria-label', t('filters.megaLabel'));
       if (els.megaToggle) els.megaToggle.title = t('filters.megaHint');
-      setAttr(els.viewBar, 'aria-label', t('view.label'));
-      setText(els.baselineToggleLabel, t('view.baseline'));
-      const fullLabel = t('view.full', buildEffects);
-      const fullHint = t('filters.fullToggle', buildEffects);
-      setText(els.fullToggleLabel, fullLabel);
-      setAttr(els.fullToggleLabel, 'title', fullHint);
-      setAttr(els.fullToggle, 'aria-label', `${fullLabel} · ${fullHint}`);
       setText(els.regionLabel, t('filters.regionLabel'));
       setText(els.fieldsLabel, t('filters.fieldsLabel'));
       setText(els.reset, t('filters.reset'));
@@ -1336,15 +1229,6 @@
       }
       if (els.megaToggle) {
         els.megaToggle.setAttribute('aria-pressed', state.mega ? 'true' : 'false');
-      }
-      if (els.viewBar) els.viewBar.hidden = !hasFull;
-      if (els.baselineToggle) {
-        els.baselineToggle.disabled = !hasFull;
-        els.baselineToggle.checked = !state.full;
-      }
-      if (els.fullToggle) {
-        els.fullToggle.disabled = !hasFull;
-        els.fullToggle.checked = state.full;
       }
       if (els.fields) {
         const onlyOne = state.fields.length <= 1;
@@ -1541,7 +1425,7 @@
     }
 
     function render() {
-      syncActiveView();
+      modeGrades = scopedGrades();
       requestViewScores();
       syncControls();
       renderResults();
@@ -1550,7 +1434,7 @@
     function subtitleForTab() {
       const tab = state.tab;
       if (tab === 'overall') return '';
-      const counts = modeEntityCounts(activeScores, state);
+      const counts = modeEntityCounts(scores, state);
       if (tab === 'bosses') {
         return t('results.sub.bosses', {
           bosses: counts.bosses,
@@ -1558,13 +1442,14 @@
       }
       if (tab === 'biomes') {
         return t('results.sub.biomes', {
-          biomes: (activeScores.biomes || []).length,
+          biomes: (scores.biomes || []).length,
         });
       }
       if (tab === 'tower') {
         return t('results.sub.tower', {
-          opponents: activeScores.tower && activeScores.tower.opponents != null
-            ? activeScores.tower.opponents
+          floor: scores.tower.floor,
+          opponents: scores.tower && scores.tower.opponents != null
+            ? scores.tower.opponents
             : 0,
         });
       }
@@ -1584,9 +1469,7 @@
         els.sub.textContent = subtitleForTab();
         els.sub.hidden = !els.sub.textContent;
       }
-      const rankingKeys = regionalScoreKeys();
-      if (state.full) rankingKeys.unshift('full');
-      const rankingStatus = scoreStatusHtml(rankingKeys);
+      const rankingStatus = scoreStatusHtml(regionalScoreKeys());
       if (rankingStatus) {
         if (els.top) els.top.innerHTML = rankingStatus;
         if (els.boards) els.boards.innerHTML = '';
@@ -1603,12 +1486,6 @@
       const rankingRanks = new Map(
         rankingRows.map((row, index) => [row.index, index + 1]),
       );
-      const baselineRanks = state.full && fullView
-        ? rankChanges(
-          rankIndices(scores, State, scopedGrades(scores, baselineGrades), rankingState, searchNamesForPokemon),
-          rankingRows,
-        )
-        : null;
       const total = (scores.pokemon || []).filter((pokemon) => pokemon.ranked !== false).length;
       const summary = ranked.length === total
         ? t('results.population', { count: total })
@@ -1635,7 +1512,7 @@
       }
       setText(els.filterSummary, summary);
       if (els.top) {
-        els.top.innerHTML = renderTop(ranked, candidates.length, baselineRanks, rankingRanks);
+        els.top.innerHTML = renderTop(ranked, candidates.length, rankingRanks);
       }
       if (els.boards) els.boards.innerHTML = renderBoards(candidates);
       const statusText = `${t(`tabs.${state.tab}`)} · ${summary}`;
@@ -1697,7 +1574,7 @@
       const label = [name, t('detail.tasteTitle'), ...groups.map(({ description }) => description)].join(' · ');
       const rows = groups.map(({ labels, direction }) => {
         const entries = labels.map((entry) => `<span>${escapeHtml(entry)}</span>`).join('');
-        return `<span class="card-taste-row rank-delta-${direction}" aria-hidden="true">`
+        return `<span class="card-taste-row taste-${direction}" aria-hidden="true">`
           + `<span>${direction === 'up' ? '▲' : '▼'}</span><span class="card-taste-labels">${entries}</span></span>`;
       }).join('');
       return `<button type="button" class="card-tastes" data-card-taste="${index}" aria-expanded="false"`
@@ -1761,7 +1638,7 @@
       panel.id = `card-taste-popover-${index}`;
       panel.setAttribute('aria-label', t('detail.tasteTitle'));
       const pair = cardTasteGroups(taste)
-        .map(({ direction, description }) => `<span class="rank-delta-${direction}">${escapeHtml(description)}</span>`)
+        .map(({ direction, description }) => `<span class="taste-${direction}">${escapeHtml(description)}</span>`)
         .join('');
       panel.innerHTML = `<p class="card-taste-pair">${pair}${tasteOverallHtml(taste, true)}</p>`
         + tasteComparisonHtml(taste, true);
@@ -1800,32 +1677,13 @@
       win.visualViewport?.addEventListener('scroll', positionTastePopover);
     }
 
-    function renderCard(row, rank, baselineRanks) {
+    function renderCard(row, rank) {
       const pokemon = scores.pokemon[row.index];
       const name = pokemonName(pokemon);
       const band = scoreBand(row.score);
       const rankClass = rank <= 3 ? ` rank-${rank}` : '';
       const rarity = t(`rarity.${pokemon.rarity}`);
       const sub = `#${String(pokemon.dex).padStart(3, '0')} · ${rarity} · ${regionName(pokemon.region)}`;
-      const delta = baselineRanks && baselineRanks.has(row.index)
-        ? baselineRanks.get(row.index)
-        : null;
-      let deltaBadge = '';
-      let deltaAria = '';
-      if (delta != null) {
-        const deltaClass = delta > 0
-          ? 'rank-delta-up'
-          : delta < 0
-            ? 'rank-delta-down'
-            : 'rank-delta-same';
-        const deltaLabel = delta > 0 ? `▲${delta}` : delta < 0 ? `▼${Math.abs(delta)}` : '—';
-        deltaAria = delta > 0
-          ? t('card.rankUp', { count: delta })
-          : delta < 0
-            ? t('card.rankDown', { count: -delta })
-            : t('card.rankSame');
-        deltaBadge = `<span class="rank-delta ${deltaClass}" aria-hidden="true">${deltaLabel}</span>`;
-      }
       let gauges = '';
       let metrics = '';
 
@@ -1844,7 +1702,7 @@
         gauges = gaugeHtml(t('score.offense'), modeGrades.biomes.o && modeGrades.biomes.o[row.index], 'metric-offense')
           + gaugeHtml(t('score.defense'), modeGrades.biomes.d && modeGrades.biomes.d[row.index], 'metric-defense');
       } else if (state.tab === 'tower') {
-        const tower = activeScores.tower || {};
+        const tower = scores.tower || {};
         const cost = tower.costs?.[row.index];
         if (Number.isFinite(cost)) {
           metrics = `<span class="metric-chip">${escapeHtml(t('score.towerCost'))} ${escapeHtml(formatCostPercent(cost))}</span>`;
@@ -1857,19 +1715,18 @@
         }
       }
 
-      const baseAria = t('card.aria', {
+      const aria = t('card.aria', {
         rank,
         name,
         tab: t(`tabs.${state.tab}`),
         score: formatScore(row.score),
       });
       const taste = cardTasteButton(activeTaste(row.index), row.index, name);
-      const aria = [baseAria, deltaAria].filter(Boolean).join(' · ');
       return `<li class="rank-item">`
         + `<div class="rank-card score-${band}">`
         + `<button type="button" class="rank-card-detail" data-pokemon-index="${row.index}" aria-haspopup="dialog" aria-label="${escapeHtml(aria)}"></button>`
         + '<div class="rank-card-content" aria-hidden="true">'
-        + `<span class="rank-badge-wrap">${deltaBadge}<span class="rank-badge${rankClass}">#${String(rank).padStart(2, '0')}</span></span>`
+        + `<span class="rank-badge-wrap"><span class="rank-badge${rankClass}">#${String(rank).padStart(2, '0')}</span></span>`
         + `<span class="card-sprite">${spriteHtml(pokemon.id, name, escapeHtml, 'md', t('sprite.fallback', { name }), pokemon.dex)}</span>`
         + `<span class="card-identity"><span class="card-name">${escapeHtml(name)}</span>`
         + `<span class="card-sub">${escapeHtml(sub)}</span>`
@@ -1880,7 +1737,7 @@
         + '</div>' + taste + '</div></li>';
     }
 
-    function renderTop(ranked, candidateCount, baselineRanks, rankingRanks) {
+    function renderTop(ranked, candidateCount, rankingRanks) {
       if (ranked.length === 0) return renderEmptyState(candidateCount);
       const tab = state.tab;
       const initial = INITIAL_TOP[tab] || 50;
@@ -1888,7 +1745,7 @@
       const limit = Math.min(ranked.length, requested);
       ui.topLimits[tab] = requested;
       const cards = ranked.slice(0, limit)
-        .map((row, index) => renderCard(row, rankingRanks?.get(row.index) ?? index + 1, baselineRanks))
+        .map((row, index) => renderCard(row, rankingRanks?.get(row.index) ?? index + 1))
         .join('');
       let html = `<ol class="top-grid" aria-label="${escapeHtml(t('results.topAria'))}">${cards}</ol>`;
       if (ranked.length > limit) {
@@ -2016,7 +1873,7 @@
     }
 
     function renderBiomeBoards(candidates) {
-      const biomes = activeScores.biomes || [];
+      const biomes = scores.biomes || [];
       const head = boardsHead(t('boards.biomes.title'), t('boards.biomes.sub'), '');
       const columns = biomes.map((biome, biomeIndex) => {
         const biomeName = localizedBiomeName(biome);
@@ -2160,12 +2017,12 @@
     }
 
     function renderTowerInfo() {
-      const tower = activeScores.tower || {};
+      const tower = scores.tower || {};
       const med = tower.med || {};
       const count = tower.opponents != null ? tower.opponents : 0;
       return `<div class="info-banner">`
         + `<div><h3>${escapeHtml(t('tower.infoTitle'))}</h3>`
-        + `<p>${escapeHtml(t('tower.infoBody', { count }))}</p></div>`
+        + `<p>${escapeHtml(t('tower.infoBody', { count, floor: tower.floor }))}</p></div>`
         + `<div class="info-pills"><span class="pill">${escapeHtml(t('tower.median', {
           efficiency: formatNumber(med.efficiency, 4),
         }))}</span></div>`
@@ -2276,16 +2133,16 @@
 
     function bossFormulaHtml() {
       const index = dialogState.index;
-      const bossList = (activeScores.bosses || []).map((boss, i) => ({ boss, i }));
+      const bossList = (scores.bosses || []).map((boss, i) => ({ boss, i }));
       if (bossList.length === 0) return `<p class="muted">${escapeHtml(t('detail.noData'))}</p>`;
-      let bossIndex = Number.isInteger(dialogState.focusBoss) && activeScores.bosses[dialogState.focusBoss]
+      let bossIndex = Number.isInteger(dialogState.focusBoss) && scores.bosses[dialogState.focusBoss]
         ? dialogState.focusBoss
         : 0;
       if (!Number.isInteger(dialogState.focusBoss) && state.region) {
         const preferred = bossList.find(({ boss }) => boss.region === state.region);
         if (preferred) bossIndex = preferred.i;
       }
-      const boss = activeScores.bosses[bossIndex];
+      const boss = scores.bosses[bossIndex];
       const tuple = Array.isArray(boss.x) && Array.isArray(boss.x[index]) ? boss.x[index] : [];
       const bossTick = scores.constants
         && scores.constants.bossTick != null
@@ -2351,7 +2208,7 @@
 
     function biomeFormulaHtml() {
       const index = dialogState.index;
-      const biomes = activeScores.biomes || [];
+      const biomes = scores.biomes || [];
       if (biomes.length === 0) return `<p class="muted">${escapeHtml(t('detail.noData'))}</p>`;
       let biomeIndex = Number.isInteger(dialogState.focusBiome) && biomes[dialogState.focusBiome]
         ? dialogState.focusBiome
@@ -2411,7 +2268,7 @@
 
     function towerFormulaHtml() {
       const index = dialogState.index;
-      const tower = activeScores.tower || {};
+      const tower = scores.tower || {};
       const tuple = Array.isArray(tower.x) && Array.isArray(tower.x[index]) ? tower.x[index] : [];
       const rounds = tuple[0];
       const incoming = tuple[1];
@@ -2456,7 +2313,7 @@
 
     function leagueFormulaHtml() {
       const index = dialogState.index;
-      const trainers = activeScores.league || [];
+      const trainers = scores.league || [];
       if (trainers.length === 0) return `<p class="muted">${escapeHtml(t('detail.noData'))}</p>`;
       let trainerIndex = Number.isInteger(dialogState.focusTrainer) && trainers[dialogState.focusTrainer]
         ? dialogState.focusTrainer
@@ -2530,7 +2387,7 @@
             d: formatScore(grades.d && grades.d[index]),
           });
         } else if (mode === 'tower') {
-          detail = `${t('score.towerCost')} ${formatCostPercent(activeScores.tower?.costs?.[index])}`;
+          detail = `${t('score.towerCost')} ${formatCostPercent(scores.tower?.costs?.[index])}`;
         } else if (mode === 'league') {
           const avgCost = leagueAvgCost(index);
           detail = `${t('score.leagueCost')} ${avgCost == null ? '—' : formatCostPercent(avgCost)}`;
@@ -2601,7 +2458,7 @@
     function renderBossMatchups() {
       const index = dialogState.index;
       const entries = entityMatchups(
-        activeScores.bosses,
+        scores.bosses,
         index,
         (boss) => pokemonName(scores.pokemon[boss.mon]),
         (boss) => t('detail.offenseDefense', {
@@ -2626,7 +2483,7 @@
     function renderBiomeMatchups() {
       const index = dialogState.index;
       const entries = entityMatchups(
-        activeScores.biomes,
+        scores.biomes,
         index,
         (biome) => localizedBiomeName(biome),
         (biome) => t('detail.offenseDefense', {
@@ -2646,7 +2503,7 @@
     function renderLeagueMatchups() {
       const index = dialogState.index;
       const entries = entityMatchups(
-        activeScores.league,
+        scores.league,
         index,
         (trainer) => localizedTrainerName(trainer),
         (trainer) => {
@@ -2670,7 +2527,7 @@
       for (const mode of selectedModes()) {
         if (mode === 'bosses') {
           const entries = entityMatchups(
-            activeScores.bosses,
+            scores.bosses,
             index,
             (boss) => pokemonName(scores.pokemon[boss.mon]),
           );
@@ -2681,7 +2538,7 @@
           }
         } else if (mode === 'biomes') {
           const entries = entityMatchups(
-            activeScores.biomes,
+            scores.biomes,
             index,
             (biome) => localizedBiomeName(biome),
           );
@@ -2692,7 +2549,7 @@
           }
         } else if (mode === 'league') {
           const entries = entityMatchups(
-            activeScores.league,
+            scores.league,
             index,
             (trainer) => localizedTrainerName(trainer),
           );
@@ -2702,7 +2559,7 @@
             worstItems.push(`${t('mode.short.league')} · ${last.name} (${formatScore(last.score)})`);
           }
         } else if (mode === 'tower') {
-          const tower = activeScores.tower || {};
+          const tower = scores.tower || {};
           const tuple = Array.isArray(tower.x) && Array.isArray(tower.x[index])
             ? tower.x[index]
             : [];
@@ -2739,7 +2596,7 @@
       if (dialogState.tab === 'overall') return renderOverallMatchups();
       if (dialogState.tab === 'tower') {
         const index = dialogState.index;
-        const tower = activeScores.tower || {};
+        const tower = scores.tower || {};
         const tuple = Array.isArray(tower.x) && Array.isArray(tower.x[index])
           ? tower.x[index]
           : [];
@@ -2916,7 +2773,7 @@
     }
 
     function matchupStatusHtml(mode) {
-      const status = activeMatchupLoader().status(mode);
+      const status = matchupLoader.status(mode);
       if (status === 'ready') return '';
       const message = t(status === 'error' ? 'detail.matchupLoadError' : 'detail.matchupLoading');
       const retry = status === 'error'
@@ -2962,9 +2819,7 @@
       }
     }
 
-    function refreshMatchupViews(view, mode) {
-      const activeView = state.full && fullView ? 'full' : 'baseline';
-      if (view !== activeView) return;
+    function refreshMatchupViews(mode) {
       if (!dialogState || !els.dialogBody) return;
       for (const section of ['formula', 'matchups']) {
         if (detailDependency(section) !== mode) continue;
@@ -2977,7 +2832,7 @@
       if (!retry) return false;
       const key = retry.dataset.scoreRetry;
       scoreLoader.load(key, true);
-      if (key === 'full' || key === matrixKey(state.tab) || regionalScoreKeys().includes(key)) renderResults();
+      if (key === matrixKey(state.tab)) renderResults();
       if (dialogState) {
         for (const section of ['stats', 'moves', 'formula', 'matchups']) {
           if (detailScoreKeys(section).includes(key)) refreshDetailSection(section);
@@ -2991,8 +2846,8 @@
       if (!retry) return false;
       const mode = retry.dataset.matchupRetry;
       if (State.MODES.includes(mode)) {
-        activeMatchupLoader().load(mode, true);
-        refreshMatchupViews(state.full && fullView ? 'full' : 'baseline', mode);
+        matchupLoader.load(mode, true);
+        refreshMatchupViews(mode);
       }
       return true;
     }
@@ -3037,7 +2892,7 @@
         const name = t(`taste.${stat}`);
         const label = direction === 'up' ? 'card.tasteLikes' : 'card.tasteDislikes';
         return `<span><span class="sr-only">${escapeHtml(t(label, { tastes: name }))}</span>`
-          + `<span class="rank-delta-${direction}" aria-hidden="true">${escapeHtml(name)}</span></span>`;
+          + `<span class="taste-${direction}" aria-hidden="true">${escapeHtml(name)}</span></span>`;
       };
       const rows = modes.map((mode) => {
         const best = taste.bestByMode?.[mode];
@@ -3064,7 +2919,7 @@
       if (!taste) return '';
       const boosts = Object.entries(State.tasteBoosts(taste, scores.constants?.tasteCap));
       const card = (stat, direction, rate) => (
-        `<div class="taste-card rank-delta-${direction}">`
+        `<div class="taste-card taste-${direction}">`
         + '<div>'
         + `<span class="taste-role">${escapeHtml(t(direction === 'up' ? 'detail.tasteUp' : 'detail.tasteDown'))}</span>`
         + `<strong class="taste-name">${escapeHtml(t(`taste.${stat}`))}</strong>`
@@ -3087,12 +2942,16 @@
         + '</div>' + tasteComparisonHtml(taste) + '</section>';
     }
 
+    function activeShinyBonus(pokemon) {
+      return pokemon.shiny ? fullShinyBonus : 0;
+    }
+
     function detailStatValuesHtml(pokemon) {
       const selection = dialogState.statPreview;
       const taste = activeTaste(dialogState.index);
       const { rankStat, tasteCap, tasteDislike } = scores.constants ?? {};
       const { values, max } = State.detailStatPreview(pokemon.stats, taste, rankStat, {
-        ...selection, tasteCap, tasteDislike,
+        ...selection, tasteCap, tasteDislike, shinyBonus: activeShinyBonus(pokemon),
       });
       const rank = selection.r5 ? 'R5' : 'R0';
       const tasteLabel = selection.useTaste
@@ -3112,6 +2971,7 @@
 
     function detailStatsHtml(pokemon) {
       const taste = activeTaste(dialogState.index);
+      const shinyLabel = activeShinyBonus(pokemon) ? t('detail.shiny', buildEffects) : t('detail.ordinary');
       const toggle = (key, label) => (
         '<label class="stat-toggle">'
         + `<input type="checkbox" role="switch" data-detail-stat-toggle="${key}"${dialogState.statPreview[key] ? ' checked' : ''}>`
@@ -3119,7 +2979,7 @@
       );
       return '<section class="detail-section detail-stats" aria-labelledby="detail-stats-heading">'
         + '<div class="detail-section-heading">'
-        + `<h3 id="detail-stats-heading">${escapeHtml(t('detail.statsTitle'))}</h3>`
+        + `<h3 id="detail-stats-heading">${escapeHtml(t('detail.statsTitle'))} · ${escapeHtml(shinyLabel)}</h3>`
         + '<div class="stat-controls">'
         + toggle('r5', 'R5')
         + (taste
@@ -3187,17 +3047,22 @@
       }
     }
 
-    function renderDetail() {
+    function renderDetail({ scoresOnly = false } = {}) {
       if (!dialogState || !els.dialogBody) return;
       const pokemon = scores.pokemon[dialogState.index];
       if (!pokemon) return;
       for (const section of ['stats', 'moves', 'formula', 'matchups']) {
         for (const key of detailScoreKeys(section)) scoreLoader.load(key);
       }
-      const loader = activeMatchupLoader();
+      const loader = matchupLoader;
       loader.load(detailDependency('formula'));
       loader.load(detailDependency('matchups'));
       renderDetailHeader(pokemon);
+      if (scoresOnly) {
+        refreshDetailSection('formula');
+        refreshDetailSection('matchups');
+        return;
+      }
       const scrollTop = els.dialogBody.scrollTop;
       els.dialogBody.innerHTML = detailHtml(pokemon);
       selectDetailPanel(dialogState.panel);
@@ -3243,8 +3108,8 @@
         focusBiome: Number.isInteger(ctx.biomeIndex) ? ctx.biomeIndex : null,
         focusTrainer: Number.isInteger(ctx.trainerIndex) ? ctx.trainerIndex : null,
         statPreview: {
-          r5: Boolean(state.full && fullView),
-          useTaste: Boolean(state.full && fullView && taste),
+          r5: true,
+          useTaste: Boolean(taste),
         },
         returnFocus: doc.activeElement,
         fallbackFocus: ctx.fallbackFocus,
@@ -3448,20 +3313,6 @@
           render();
         });
       }
-      for (const toggle of [els.baselineToggle, els.fullToggle]) {
-        if (!toggle) continue;
-        toggle.addEventListener('change', () => {
-          if (!hasFull || !toggle.checked) return;
-          state.full = toggle === els.fullToggle;
-          persistHash();
-          render();
-          if (els.status) {
-            els.status.textContent = state.full
-              ? `${t(`tabs.${state.tab}`)} · ${t('view.announceFull', buildEffects)}`
-              : `${t(`tabs.${state.tab}`)} · ${t('view.announceBaseline')}`;
-          }
-        });
-      }
       if (els.boardsJump) {
         els.boardsJump.addEventListener('click', () => jumpTo(els.boards));
       }
@@ -3593,7 +3444,6 @@
     modeEntityCounts,
     rankIndices,
     rankEntity,
-    rankChanges,
     typeEffectiveness,
     defensiveProfile,
     offensiveProfile,

@@ -1,5 +1,7 @@
 # 评分公式评估与战斗效率试算
 
+**[满配竞技塔高层试算](tower-floors.md)** 使用新版闪光图鉴规则，对比按 140、160、180、200 层选出的队员，并在 220 层额外验证。正式榜已采用 200 层。后文保留早期研究的版本和假设。
+
 2026-12-17 · 离线研究 · 站点 v0.6.3 · 游戏客户端 v0.6.251
 
 **[第四轮口味试算](tastes.md)** 比较长期通用配方与最强玩法专用配方，量化四项收益和取舍。附重抽成本试算与降速后的竞技塔单挑验证。
@@ -196,9 +198,11 @@ C 可以大于 1，表示在继续输出的假设下需要几条血。超出一�
 ```sh
 node --expose-internals --test dev/battle-efficiency/replay.test.cjs
 node --expose-internals dev/battle-efficiency/replay.cjs > dev/local/battle-efficiency.json
-node -e "const r = require('./dev/local/battle-efficiency.json'); for (const b of ['baseline','full']) for (const m of ['tower','underground']) { console.log(b,m); console.table(r[b][m].summary) }"
+node -e "const r = require('./dev/local/battle-efficiency.json'); for (const m of ['tower','underground']) { console.log(m); console.table(r.full[m].summary) }"
 ```
 
-[复算脚本](replay.cjs)读取本地数据，核对客户端、语言包、形态顺序和原难度的全部攻防分项。输出包含两套榜的 `summary`、每个展示形态的 `rows`、各生态的 `teams` 和形态名称索引 `names`。其中 `stressCost`、`stressCoverage` 对应更高楼层，`time140` 和 `time160` 记录回合诊断，`cleared` 依次对应三个随机种子，`teams.ancient.swap1` 等记录逐个替换的队伍。分项按发布精度保留一位小数，排序复用页面规则。
+[复算脚本](replay.cjs)读取本地数据，核对客户端、语言包、形态顺序和原难度的全部攻防分项。当前快照仅输出满配榜 `full`，包含 `summary`、每个展示形态的 `rows` 和各生态的 `teams`。`names` 为形态名称索引。`stressCost`、`stressCoverage` 对应更高楼层，`time200` 和 `time220` 记录评分层和再高 20 层的回合诊断。复算历史双榜时请使用与快照匹配的代码版本。
+
+`cleared` 依次对应三个随机种子，`teams.ancient.swap1` 等记录逐个替换的队伍。分项按发布精度保留一位小数，排序复用页面规则。
 
 脚本复现第一轮耗血及连战实验。指数、参照池、Boss 和联盟的前期检查为本次快照的独立分析。脚本不下载数据，不改写正式评分文件，也不参与站点构建。

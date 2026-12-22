@@ -60,7 +60,7 @@ function decide(choices, current) {
 
 function scan() {
   const { data, scores, names } = readInputs();
-  const context = createTasteContext(data, createRules(data), null, {});
+  const context = createTasteContext(data, createRules(data));
   const pairs = TASTE_STATS.flatMap(up => TASTE_STATS.filter(down => up !== down).map(down => ({ up, down })));
   const values = evaluateInWorkers(data, context, pairs, Math.min(8, availableParallelism()));
   const rows = scores.pokemon.map(({ id, ranked }, index) => {

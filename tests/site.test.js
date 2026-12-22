@@ -27,9 +27,6 @@ const REQUIRED_IDS = [
   'types',
   'rarity',
   'mega-toggle',
-  'view-bar',
-  'full-toggle',
-  'baseline-toggle',
   'help-full',
   'region',
   'fields',
@@ -171,22 +168,13 @@ test('docs/index.html loads local scripts in the required order', () => {
   assert.match(html, /<meta\s+name=["']viewport["']/i);
 });
 
-test('the homepage groups build choices with search and weights with the result count', () => {
+test('the homepage groups weights with the result count', () => {
   const html = readFile('docs/index.html');
   const row = html.slice(html.indexOf('class="filter-row"'), html.indexOf('id="filter-options"'));
-  assert.match(row, /id="search".*id="view-bar".*role="group"/s);
-  for (const view of ['baseline', 'full']) {
-    const input = extractTags(row, 'input').find((tag) => readAttr(tag, 'id') === view + '-toggle');
-    assert.ok(input);
-    assert.equal(readAttr(input, 'type'), 'radio');
-    assert.equal(readAttr(input, 'name'), 'build-view');
-    const label = row.match(/<label class="view-toggle">.*?<\/label>/gs)
-      .find((entry) => entry.includes(input));
-    assert.ok(label?.includes('id="' + view + '-toggle-label"'), 'missing visible label for ' + view);
-  }
+  assert.match(row, /id="search"/);
+  assert.doesNotMatch(html, /build-view|view-bar|baseline-toggle|full-toggle/);
   const summary = html.slice(html.indexOf('class="ranking-head"'), html.indexOf('id="top"'));
   assert.match(summary, /id="fields-wrap".*id="filter-summary".*id="reset".*id="boards-jump"/s);
-  assert.match(row, /id="full-toggle-label">R5 &amp; ±20%<\/span>/);
   assert.doesNotMatch(html, /id="(?:full-view-state|scale-hint)"|class="results-head"/);
 });
 
@@ -358,12 +346,10 @@ test('docs/styles.css defines dark/light themes, responsive layout, focus, and s
   assert.match(css, /\.is-missing/);
   assert.match(css, /aria-pressed=["']true["']/);
   assert.match(css, /aria-selected=["']true["']/);
-  assert.match(css, /\.view-bar\s*\{/);
-  assert.match(css, /\.view-toggle\s*\{/);
   assert.match(css, /\.rank-badge-wrap\s*\{/);
-  assert.match(css, /\.rank-delta\b/);
+  assert.doesNotMatch(css, /\.rank-delta\s*\{/);
   assert.match(css, /\.taste-pair-full\s*\{/);
-  assert.doesNotMatch(css, /\.card-taste-row\.rank-delta-(?:up|down)::before/);
+  assert.doesNotMatch(css, /\.card-taste-row\.taste-(?:up|down)::before/);
   assert.doesNotMatch(css, /\.taste-card\s*\{[^}]*color:\s*var\(--stat-color\)/);
   assert.match(
     css,
@@ -462,7 +448,7 @@ test('locale registry and all three UI dictionaries have complete matching cover
     'filters.mega',
     'filters.megaLabel',
     'filters.megaHint',
-    'filters.fullToggle',
+    'help.full',
     'filters.regionLabel',
     'filters.regionAll',
     'filters.fieldsLabel',
@@ -497,13 +483,6 @@ test('locale registry and all three UI dictionaries have complete matching cover
     'detail.tasteDelta',
     'detail.tasteToggle',
     'detail.tasteNeutral',
-    'view.baseline',
-    'view.full',
-    'view.announceFull',
-    'view.announceBaseline',
-    'card.rankUp',
-    'card.rankDown',
-    'card.rankSame',
     'taste.atk',
     'taste.def',
     'taste.spa',
@@ -654,26 +633,6 @@ test('matchup scripts load on demand, deduplicate requests, and can retry after 
   assert.equal(createMatchupLoader(doc, win, {}, () => {}).status('bosses'), 'ready');
 });
 
-test('matchup loader supports prefixed full-build bundles', () => {
-  const { createMatchupLoader } = require('../docs/app.js');
-  const scripts = [];
-  const doc = {
-    createElement: () => ({ remove() { this.removed = true; } }),
-    head: { appendChild: (script) => scripts.push(script) },
-  };
-  const win = { setTimeout: (callback) => callback, clearTimeout() {} };
-  const revision = 'b'.repeat(24);
-  const scores = { pokemon: [{}], bosses: [{}], matchups: { bosses: revision } };
-  const loader = createMatchupLoader(doc, win, scores, () => {}, { prefix: 'full-' });
-  loader.load('bosses');
-  assert.equal(scripts.length, 1);
-  assert.equal(scripts[0].src, `matchups/full-bosses-${revision}.js`);
-  win.PokeCatchScorerMatchups = { [`full-bosses-${revision}`]: [['full-detail']] };
-  scripts[0].onload();
-  assert.equal(loader.status('bosses'), 'ready');
-  assert.deepEqual(scores.bosses[0].x, ['full-detail']);
-});
-
 test('background prefetch waits for paint, prioritizes score packs, and skips active requests', () => {
   const { prefetchScoreAssets } = require('../docs/app.js');
   const frames = [];
@@ -691,30 +650,25 @@ test('background prefetch waits for paint, prioritizes score packs, and skips ac
     setTimeout: () => 1,
     clearTimeout() {},
   };
-  const full = '1'.repeat(24);
   const matrix = '2'.repeat(24);
-  const baselineMatchup = '3'.repeat(24);
-  const fullMatchup = '4'.repeat(24);
   const otherMatrix = '5'.repeat(24);
   const scores = {
-    assets: { bosses: matrix, biomes: otherMatrix, full, moves: '6'.repeat(24), 'pokemon-details': '7'.repeat(24) },
-    matchups: { tower: baselineMatchup },
-    fullMatchups: { tower: fullMatchup },
+    assets: { bosses: matrix, biomes: '3'.repeat(24), league: otherMatrix, moves: '6'.repeat(24), 'pokemon-details': '7'.repeat(24) },
   };
-  let bossStatus = 'idle';
-  const scoreStatus = (key) => key === 'bosses' ? bossStatus : 'idle';
+  let biomeStatus = 'idle';
+  const scoreStatus = (key) => key === 'biomes' ? biomeStatus : 'idle';
   prefetchScoreAssets(doc, win, scores, scoreStatus);
   assert.equal(links.length, 0);
   frames.shift()();
   assert.equal(links.length, 0);
   frames.shift()();
   idle.shift()();
-  assert.deepEqual(links.map(({ rel, href }) => [rel, href]), [['prefetch', 'scores/full-' + full + '.js']]);
+  assert.deepEqual(links.map(({ rel, href }) => [rel, href]), [['prefetch', 'scores/bosses-' + matrix + '.js']]);
 
-  bossStatus = 'loading';
+  biomeStatus = 'loading';
   links[0].onload();
   idle.shift()();
-  assert.equal(links[1].href, 'scores/biomes-' + otherMatrix + '.js');
+  assert.equal(links[1].href, 'scores/league-' + otherMatrix + '.js');
   links[1].onerror();
   assert.equal(idle.length, 0);
   assert.equal(links.length, 2);
@@ -722,7 +676,7 @@ test('background prefetch waits for paint, prioritizes score packs, and skips ac
 
 test('background prefetch respects data saving, slow links, and local files', () => {
   const { prefetchScoreAssets } = require('../docs/app.js');
-  const scores = { assets: { full: '1'.repeat(24) } };
+  const scores = { assets: { bosses: '1'.repeat(24) } };
   const win = {
     location: { protocol: 'https:' },
     requestAnimationFrame: () => assert.fail('prefetch should be disabled'),
@@ -920,61 +874,81 @@ function localSite(hash, language = 'en', createElement = () => ({ remove() {} }
   };
 }
 
-test('the R5 choice describes both taste effects in every locale', async () => {
-  for (const [locale, up, down, expected] of [
-    ['zh-Hans', 0.2, 0.2, 'R5 & ±20%'],
-    ['zh-Hant', 0.2, 0.2, 'R5 & ±20%'],
-    ['en', 0.2, 0.2, 'R5 & ±20%'],
-    ['en', 0.25, 0.15, 'R5 & +25% / −15%'],
-  ]) {
+test('scoring help distinguishes the shiny bonus from both taste effects in every locale', async () => {
+  for (const locale of ['zh-Hans', 'zh-Hant', 'en']) {
     const site = localSite('', locale);
-    Object.assign(site.win.SCORES.constants, { tasteCap: up, tasteDislike: down });
-    const label = { setAttribute(name, value) { this[name] = value; } };
-    site.containers['full-toggle-label'] = label;
+    Object.assign(site.win.SCORES.constants, { tasteCap: 0.25, tasteDislike: 0.15, fullShinyBonus: 0.18 });
+    const label = site.containers['help-full'] = {};
+    const summary = site.containers['filter-summary'] = {};
     const starting = site.init();
     site.complete(new RegExp('^locales/' + locale + '\\.ui\\.js$'));
     site.complete(new RegExp('^locales/' + locale + '\\.names\\.js$'));
     await starting;
-    assert.equal(label.textContent, expected);
-    assert.ok(label.title.includes('+' + up * 100 + '%'));
-    assert.ok(label.title.includes('−' + down * 100 + '%'));
+    for (const effect of ['R5', '+18%', '+25%', '−15%']) assert.ok(label.textContent.includes(effect));
+    assert.doesNotMatch(label.textContent, /基准|基準|baseline/i);
+    const build = { 'zh-Hans': '满配', 'zh-Hant': '滿配', en: 'Max build' }[locale];
+    assert.ok(summary.textContent.includes(build));
+    site.setHash('#tab=tower&q=150');
+    assert.ok(summary.textContent.includes(build));
   }
 });
 
-test('build choices preserve search and stay in sync with shared links', async () => {
-  const site = localSite('#q=445');
-  const radios = ['baseline', 'full'].map((view) => {
-    const radio = {
-      setAttribute() {},
-      addEventListener(type, callback) { this[type] = callback; },
-    };
-    site.containers[view + '-toggle'] = radio;
-    return radio;
-  });
-  const [baseline, full] = radios;
-  const starting = site.init();
-  site.complete(/^locales\/en\.ui\.js$/);
-  site.complete(/^locales\/en\.names\.js$/);
-  const app = await starting;
-  const check = (max) => {
-    assert.equal(app.getState().full, max);
-    assert.equal(baseline.checked, !max);
-    assert.equal(full.checked, max);
-    assert.match(site.win.location.hash, /q=445/);
-    assert.equal(site.win.location.hash.includes('full=1'), max);
-  };
-  check(false);
-  full.checked = true;
-  full.change();
-  check(true);
-  site.complete(/^scores\/full-[a-f0-9]+\.js$/);
-  baseline.checked = true;
-  baseline.change();
-  check(false);
-  site.setHash('#q=445&full=1');
-  check(true);
-  site.setHash('#q=445');
-  check(false);
+test('detail HP always uses R5 and includes the Shiny Dex only for eligible forms', async () => {
+  for (const [eligible, hp] of [[true, 777], [false, 647]]) {
+    const site = localSite('#q=150&full=0');
+    const scores = site.win.SCORES;
+    scores.constants.fullShinyBonus = 0.2;
+    const index = scores.pokemon.findIndex(mon => mon.id === 150);
+    scores.pokemon[index].shiny = eligible;
+    const starting = site.init();
+    site.complete(/^locales\/en\.ui\.js$/);
+    site.complete(/^locales\/en\.names\.js$/);
+    await starting;
+    site.openDetail(index);
+    site.complete(/^scores\/pokemon-details-/);
+    const html = site.detailSections.get('[data-detail-stats]').innerHTML;
+    assert.equal(html.includes('Shiny +20%'), eligible);
+    assert.match(html, new RegExp('data-stat="hp".*?class="stat-value">' + hp + '<'));
+  }
+});
+
+test('details keep the focused controls when regional scores and stats arrive in either order', async () => {
+  for (const statsFirst of [true, false]) {
+    const site = localSite('#tab=bosses&region=kanto');
+    site.containers['dialog-score'] = {};
+    const starting = site.init();
+    site.complete(/^locales\/en\.ui\.js$/);
+    site.complete(/^locales\/en\.names\.js$/);
+    await starting;
+    const index = site.win.SCORES.pokemon.findIndex(mon => mon.id === 150);
+    site.openDetail(index);
+    const stats = () => site.detailSections.get('[data-detail-stats]').innerHTML;
+    if (statsFirst) site.complete(/^scores\/pokemon-details-/);
+    Object.defineProperty(site.containers['dialog-body'], 'innerHTML', {
+      set() { assert.fail('a late score load must preserve the focused controls and open type chart'); },
+    });
+    site.complete(/^scores\/bosses-/);
+    if (!statsFirst) site.complete(/^scores\/pokemon-details-/);
+    assert.match(stats(), /Shiny \+20%/);
+    assert.match(stats(), /data-stat="hp".*?class="stat-value">777</);
+    assert.match(stats(), /data-detail-stat-toggle="useTaste" checked/);
+    assert.match(site.containers['dialog-score'].innerHTML, />[0-9.]+<\/strong>/);
+    assert.ok(site.scripts.some(({ src }) => src.startsWith('matchups/bosses-')));
+  }
+});
+
+test('rankings are immediately available with no second board or ranking delta', async () => {
+  for (const hash of ['', '#tab=overall&full=0', '#tab=overall&full=1']) {
+    const site = localSite(hash);
+    const start = site.init();
+    site.complete(/^locales\/en\.ui/);
+    site.complete(/^locales\/en\.names/);
+    const app = await start;
+    assert.equal(Object.hasOwn(app.getState(), 'full'), false);
+    assert.equal(site.scripts.length, 2);
+    assert.match(site.containers.top.innerHTML, /class="rank-card /);
+    assert.doesNotMatch(site.containers.top.innerHTML, /class="rank-delta |vs baseline/);
+  }
 });
 
 test('search results keep their position in the current ranking', async () => {
@@ -1027,31 +1001,28 @@ test('search results keep their position in the current ranking', async () => {
 });
 
 test('a local file can open directly on a full-build board when its matrix arrives first', async () => {
-  const { scripts, containers, init, complete } = localSite('#tab=bosses&full=1');
+  const { scripts, containers, init, complete } = localSite('#tab=bosses');
   const initializing = init();
-  complete(/^scores\/full-bosses-/);
+  complete(/^scores\/bosses-/);
   complete(/^locales\/en\.ui\.js$/);
   complete(/^locales\/en\.names\.js$/);
-  const app = await initializing;
-  assert.ok(app.getState().full);
-  assert.match(containers.top.innerHTML, /Loading score data/);
-  complete(/^scores\/full-[a-f0-9]+\.js$/);
+  await initializing;
   assert.match(containers.top.innerHTML, /rank-card/);
   assert.match(containers.boards.innerHTML, /column-row/);
-  assert.equal(scripts.length, 4);
+  assert.equal(scripts.length, 3);
 });
 
-test('a missing full-build Tower efficiency array triggers retry instead of reverting to diagnostic grades', async () => {
-  const site = localSite('#tab=tower&full=1');
+test('a malformed regional scoring matrix triggers retry', async () => {
+  const site = localSite('#tab=bosses&region=kanto');
   const starting = site.init();
   site.complete(/^locales\/en\.ui\.js$/);
   site.complete(/^locales\/en\.names\.js$/);
   await starting;
-  site.complete(/^scores\/full-[a-f0-9]+\.js$/, () => {
-    const id = 'full-' + site.win.SCORES.assets.full;
-    delete site.win.PokeCatchScorerScoreAssets[id].tower.efficiency;
+  site.complete(/^scores\/bosses-/, () => {
+    const id = 'bosses-' + site.win.SCORES.assets.bosses;
+    delete site.win.PokeCatchScorerScoreAssets[id][0].o;
   });
-  assert.match(site.containers.top.innerHTML, /data-score-retry="full"/);
+  assert.match(site.containers.top.innerHTML, /data-score-retry="bosses"/);
 });
 
 function installDetailNavigation(site) {
@@ -1201,16 +1172,20 @@ test('Overall details show the same weighted calculation as the ranking and skip
 test('Tower shows smoothed HP cost before loading opponent details', async () => {
   const site = localSite('#tab=tower&q=445', 'zh-Hans');
   const scores = site.win.SCORES;
+  site.containers['overall-sub'] = {};
+  scores.tower.floor = 207;
   scores.tower.costs = scores.pokemon.map(() => 1.25);
   const starting = site.init();
   site.complete(/^locales\/zh-Hans\.ui\.js$/);
   site.complete(/^locales\/zh-Hans\.names\.js$/);
   await starting;
   assert.match(site.containers.top.innerHTML, /平滑耗血 125%/);
+  assert.match(site.containers['overall-sub'].textContent, /第 207 层/);
+  assert.match(site.containers.boards.innerHTML, /第 207 层/);
   assert.ok(site.scripts.every(({ src }) => !src.startsWith('matchups/')));
 });
 
-test('ranking cards and details show one shared taste across boards and purposes', async () => {
+test('ranking cards and details show one shared taste across modes', async () => {
   const site = localSite('#q=445', 'zh-Hans');
   const scores = site.win.SCORES;
   const index = scores.pokemon.findIndex((pokemon) => pokemon.id === 445);
@@ -1235,7 +1210,7 @@ test('ranking cards and details show one shared taste across boards and purposes
     assert.match(html, /class="score-pill"[^>]*>[^<]+<\/span>.*data-card-taste=/s);
     const button = html.match(/<button[^>]+data-card-taste=[^>]+>.*?<\/button>/s)[0];
     assert.equal(visibleTasteText(button), '▲ 辣味 ▼ 涩味');
-    assert.match(button, /rank-delta-up.*辣味.*rank-delta-down.*涩味/s);
+    assert.match(button, /taste-up.*辣味.*taste-down.*涩味/s);
   };
   checkTastes();
   const [detailsButton, tasteButton] = extractTags(card(), 'button');
@@ -1244,11 +1219,7 @@ test('ranking cards and details show one shared taste across boards and purposes
   assert.equal(readAttr(tasteButton || '', 'aria-expanded'), 'false');
   assert.match(readAttr(tasteButton, 'aria-label'), /喜欢：辣味（物攻）.*讨厌：涩味（特攻）/);
 
-  site.setHash('#q=445&full=1');
-  site.complete(/^scores\/full-[a-f0-9]+\.js$/);
-  checkTastes();
-
-  site.setHash('#tab=tower&q=445&full=1');
+  site.setHash('#tab=tower&q=445');
   checkTastes();
 
   const detail = site.openDetail(index);
@@ -1295,10 +1266,10 @@ function assertTasteComparison(html) {
     ['Underground', '−0.25 pts', 'Bitter Spicy · +2.25 pts'],
     ['League', '−1.65 pts', 'Sweet Sour · −1.25 pts'],
   ]);
-  assert.match(table, /class="rank-delta-up"[^>]*>Bitter</);
-  assert.match(table, /class="rank-delta-down"[^>]*>Spicy</);
-  assert.match(html, /class="taste-card rank-delta-up"[^>]*>.*?class="taste-name">Spicy</s);
-  assert.match(html, /class="taste-card rank-delta-down"[^>]*>.*?class="taste-name">Dry</s);
+  assert.match(table, /class="taste-up"[^>]*>Bitter</);
+  assert.match(table, /class="taste-down"[^>]*>Spicy</);
+  assert.match(html, /class="taste-card taste-up"[^>]*>.*?class="taste-name">Spicy</s);
+  assert.match(html, /class="taste-card taste-down"[^>]*>.*?class="taste-name">Dry</s);
   assert.match(table, /<caption>vs neutral R5<\/caption>/);
   assert.match(table, /<th scope="col">Recommended<\/th>/);
   assert.match(table, /<th scope="col">Best pair<\/th>/);
@@ -1309,8 +1280,7 @@ function assertTasteComparison(html) {
 test('details show alternatives and mark optimal recommendations without repeating the same flavors', async () => {
   const site = await recommendedTasteSite();
   assertTasteComparison(site.openDetail(site.index));
-  site.setHash('#q=445&full=1&fields=bosses');
-  site.complete(/^scores\/full-[a-f0-9]+\.js$/);
+  site.setHash('#q=445&fields=bosses');
   const fullDetail = site.openDetail(site.index);
   assertTasteComparison(fullDetail);
   assert.match(fullDetail, /Likes.*Spicy.*Dislikes.*Dry/s);
@@ -1415,8 +1385,8 @@ test('a card taste button opens its comparison and dismisses it independently of
   assert.match(visible, /Bosses \+1\.5 Already optimal Underground/);
   assert.match(visible, /Underground −0\.25 Bitter Spicy · \+2\.25/);
   assert.match(visible, /League −1\.65 Sweet Sour · −1\.25/);
-  assert.match(compact, /rank-delta-up[^>]*>[^<]*Bitter/);
-  assert.match(compact, /rank-delta-down[^>]*>[^<]*Spicy/);
+  assert.match(compact, /taste-up[^>]*>[^<]*Bitter/);
+  assert.match(compact, /taste-down[^>]*>[^<]*Spicy/);
   assert.match(compact, /<span class="sr-only">Likes: Bitter<\/span>/);
   assert.match(compact, /<span class="sr-only">Dislikes: Spicy<\/span>/);
   assert.ok(Number.parseFloat(panel.style.left) + 300 <= 400, 'panel must fit the right edge');
@@ -1456,19 +1426,17 @@ test('a card taste button opens its comparison and dismisses it independently of
   collapsed();
 });
 
-test('regional Bosses and League boards compare ranks within the selected region', async () => {
+test('regional Bosses and League boards rank candidates against the selected region', async () => {
   const State = require('../docs/state.js');
   const { buildModeGrades, rankIndices } = require('../docs/app.js');
   const { readScoreBundle } = require('../scripts/score-assets.cjs');
   const { scores } = readScoreBundle(path.join(docsDir, 'scores.js'));
   for (const mode of ['bosses', 'league']) {
-    const site = localSite('#tab=' + mode + '&region=kanto&full=1');
+    const site = localSite('#tab=' + mode + '&region=kanto');
     const starting = site.init();
     site.complete(/^locales\/en\.ui\.js$/);
     site.complete(/^locales\/en\.names\.js$/);
     const app = await starting;
-    site.complete(/^scores\/full-[a-f0-9]+\.js$/);
-    site.complete(new RegExp('^scores/full-' + mode + '-'));
     assert.doesNotMatch(site.containers.top.innerHTML, /class="rank-card/);
     site.complete(new RegExp('^scores/' + mode + '-'));
 
@@ -1476,13 +1444,10 @@ test('regional Bosses and League boards compare ranks within the selected region
       ...buildModeGrades(view, State),
       [mode]: State.meanGrades(view[mode].filter((entry) => entry.region === 'kanto')),
     });
-    const [leader] = rankIndices(scores, State, scoped(scores.full), app.getState());
-    const baseline = rankIndices(scores, State, scoped(scores), app.getState());
-    const delta = baseline.findIndex(({ index }) => index === leader.index);
+    const [leader] = rankIndices(scores, State, scoped(scores), app.getState());
     const html = site.containers.top.innerHTML.split('<li class="rank-item">')[1];
     assert.match(html, new RegExp('data-pokemon-index="' + leader.index + '"'));
-    const badge = delta > 0 ? '▲' + delta : '—';
-    assert.ok(html.includes('aria-hidden="true">' + badge + '</span>'));
+    assert.doesNotMatch(html, /class="rank-delta |vs baseline/);
   }
 });
 
@@ -1538,11 +1503,7 @@ test('docs/app.js uses local data, escaping, sprite fallbacks, hash state, and n
   assert.match(app, /history\.replaceState/);
   assert.match(app, /hashchange/);
   assert.match(app, /isReservedInPageHash\(currentHash\)/);
-  assert.match(app, /scores\.full/);
-  assert.match(app, /state\.full/);
-  assert.match(app, /full-toggle/);
-  assert.match(app, /rank-delta/);
-  assert.match(app, /rankChanges/);
+  assert.doesNotMatch(app, /scores\.full\b|state\.full|full-toggle|rankChanges/);
   assert.match(app, /skipLink\.addEventListener\('click'/);
   assert.match(app, /preventDefault\(\)/);
   assert.match(app, /localStorage/);
@@ -1570,7 +1531,6 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
     'modeEntityCounts',
     'rankIndices',
     'rankEntity',
-    'rankChanges',
     'typeEffectiveness',
     'defensiveProfile',
     'offensiveProfile',
@@ -1707,14 +1667,6 @@ test('docs/app.js pure helpers compute filtered rankings without mutating grades
   const filteredRows = app.rankIndices(scores, State, modeGrades, filteredState);
   assert.deepEqual(filteredRows.map((row) => row.index), [1]);
   assert.equal(filteredRows[0].score, overallRows[0].score, 'filtering must not change grades');
-
-  const changes = app.rankChanges(
-    [{ index: 0, score: 130 }, { index: 1, score: 120 }, { index: 2, score: 110 }],
-    [{ index: 2, score: 140 }, { index: 0, score: 130 }, { index: 1, score: 120 }],
-  );
-  assert.equal(changes.get(0), -1);
-  assert.equal(changes.get(1), -1);
-  assert.equal(changes.get(2), 2);
 
   const megaScores = structuredClone(scores);
   megaScores.pokemon[0].mega = true;

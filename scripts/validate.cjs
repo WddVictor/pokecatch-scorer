@@ -332,6 +332,11 @@ function validateModeBundle(scores, bundle, {
 
   requireKeys(bundle.tower, TOWER_KEYS, `${labelPrefix}tower`);
   const tower = bundle.tower;
+  // Archived dual-board bundles predate the explicit floor.
+  if ((scores.full == null || Object.hasOwn(tower, 'floor'))
+    && (!Number.isSafeInteger(tower.floor) || tower.floor < 1)) {
+    throw new Error(`Invalid ${labelPrefix}tower.floor: expected a positive integer`);
+  }
   requireFiniteNumber(tower.opponents, `${labelPrefix}tower.opponents`, { min: 0 });
   requireGradeArray(tower.o, pokemonCount, `${labelPrefix}tower.o`);
   requireGradeArray(tower.d, pokemonCount, `${labelPrefix}tower.d`);
@@ -388,6 +393,9 @@ function validateScores(scores, options = {}) {
   }
   if (Object.hasOwn(scores.constants, 'rankStat')) {
     requireFiniteNumber(scores.constants.rankStat, 'constants.rankStat', { min: 1 });
+  }
+  if (Object.hasOwn(scores.constants, 'fullShinyBonus')) {
+    requireFiniteNumber(scores.constants.fullShinyBonus, 'constants.fullShinyBonus', { min: 0, max: 1 });
   }
   if (Object.hasOwn(scores.constants, 'tasteCap')) {
     requireFiniteNumber(scores.constants.tasteCap, 'constants.tasteCap', { min: Number.MIN_VALUE, max: 1 });
