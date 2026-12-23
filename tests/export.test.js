@@ -1549,6 +1549,9 @@ test('runUpdate writes atomically and check detects drift without overwriting', 
   assert.equal(written.outputPath, path.resolve(out));
   assert.match(written.jsText, /^window\.SCORES = /);
   assert.equal(loadScores(written.jsText).scores.meta.built, BUILT);
+  assert.deepEqual(loadScores(written.jsText).scores.market, {
+    rushThreshold: 0.9, goldenHours: ['2027-01-01T07'],
+  });
   assert.equal(fs.readFileSync(out, 'utf8'), written.jsText);
   assert.deepEqual(fs.readdirSync(path.dirname(out)).sort(), ['locales', 'matchups', 'scores', 'scores.js']);
   const detailPath = new URL(

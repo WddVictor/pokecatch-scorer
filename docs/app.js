@@ -3421,6 +3421,7 @@
 
     const raids = win.PokeCatchRaids?.mount({
       doc, regions: scores.regions.map(region => region.key),
+      market: scores.market,
       storage: { read: readStorage, write: writeStorage },
       t, regionName, renderBoss: renderRaidBoss, openBoss: openDetail, closeHelp,
     });

@@ -101,6 +101,73 @@ test('legendary switches after Tuesday in Paris and never substitutes an expired
   assert.deepEqual(raids.weeklyMega('2026-12-31', null, newYear), newYear);
 });
 
+const marketSchedule = now => raids.marketSchedule(now, {
+  rushThreshold: 0.95, goldenHours: ['2026-12-19T15'],
+});
+
+test('forecast rows label today and tomorrow by local calendar day across New Year', () => {
+  const now = new Date(2026, 11, 31, 18).getTime();
+  const ui = require('../docs/locales/zh-Hans.ui.js');
+  const slot = (day, hour) => raids.forecastTime(new Date(2026, 11, day, hour).getTime(), now, key => ui[key]);
+  assert.deepEqual(slot(31, 19), { day: '今天', range: '19:00–20:00' });
+  assert.deepEqual(slot(31, 23), { day: '今天', range: '23:00–01/01 00:00' });
+  assert.deepEqual(slot(32, 1), { day: '明天', range: '01:00–02:00' });
+});
+
+test('legendary Mega starts at Paris midnight in both summer and winter', () => {
+  assert.equal(raids.legendaryStart('2026-12-29'), Date.parse('2026-12-28T23:00:00Z'));
+  assert.equal(raids.legendaryStart('2026-07-07'), Date.parse('2026-07-06T22:00:00Z'));
+});
+
+test('an older page without market markup can still initialize the daily overview', () => {
+  const doc = new EventTarget();
+  const host = Object.assign(new EventTarget(), { hidden: true });
+  doc.getElementById = id => {
+    if (id === 'raids') return host;
+    if (id.startsWith('market-')) return null;
+    return Object.assign(new EventTarget(), { hidden: id === 'raid-panel' });
+  };
+  raids.mount({ doc, t: key => key, market: { rushThreshold: 0.95, goldenHours: [] } });
+  assert.equal(host.hidden, false);
+});
+
+test('market rush shows every 2.5× hour through the rolling 24-hour boundary', () => {
+  const now = Date.parse('2026-12-23T11:00:00+08:00');
+  const first = Date.parse('2026-12-23T13:00:00+08:00');
+  const tomorrow = Date.parse('2026-12-24T11:00:00+08:00');
+  assert.deepEqual(marketSchedule(now - 1), [{ start: first, active: false }]);
+  assert.deepEqual(marketSchedule(now), [
+    { start: first, active: false }, { start: tomorrow, active: false },
+  ]);
+  assert.deepEqual(marketSchedule(first), [
+    { start: first, active: true }, { start: tomorrow, active: false },
+  ]);
+  assert.deepEqual(marketSchedule(Date.parse('2026-12-23T14:00:00+08:00')), [
+    { start: tomorrow, active: false },
+  ]);
+});
+
+test('market rush keeps consecutive hours and later slots after midnight', () => {
+  const now = Date.parse('2027-01-22T12:35:00+08:00');
+  assert.deepEqual(marketSchedule(now), [
+    { start: Date.parse('2027-01-22T12:00:00+08:00'), active: true },
+    { start: Date.parse('2027-01-22T13:00:00+08:00'), active: false },
+    { start: Date.parse('2027-01-23T00:00:00+08:00'), active: false },
+  ]);
+});
+
+test('market rush includes the client golden hour even when the ordinary roll is lower', () => {
+  const golden = Date.parse('2026-12-19T15:00:00Z');
+  assert.deepEqual(marketSchedule(golden), [
+    { start: golden, active: true },
+    { start: Date.parse('2026-12-20T13:00:00Z'), active: false },
+  ]);
+});
+
+test('market rush returns an empty window without falling back to a lower tier', () => {
+  assert.deepEqual(marketSchedule(Date.parse('2026-12-25T04:00:00+08:00')), []);
+});
+
 test('weather preview shows all simultaneous encounters and the next nonempty hour', () => {
   const at = Date.parse('2026-12-18T14:00:00+08:00');
   const next = at + 7200000;
@@ -110,6 +177,42 @@ test('weather preview shows all simultaneous encounters and the next nonempty ho
   assert.deepEqual(lineup(at - 1), [[at, false, [73591, 73341, 73621]]]);
   assert.deepEqual(lineup(at), [[at, true, [73591, 73341, 73621]], [next, false, [71301, 73191]]]);
   assert.deepEqual(lineup(at + 3600000), [[next, false, [71301, 73191]]]);
+});
+
+test('weather forecast lists every nonempty batch in the next 24 hours', () => {
+  const at = Date.parse('2026-12-18T14:00:00+08:00');
+  const lineup = ms => raids.weatherForecast(ms).map(slot => [
+    slot.start, slot.active, slot.events.map(event => event.id),
+  ]);
+  const expectedStarts = [
+    '2026-12-18T06:00:00.000Z',
+    '2026-12-18T08:00:00.000Z',
+    '2026-12-18T09:00:00.000Z',
+    '2026-12-18T11:00:00.000Z',
+    '2026-12-18T12:00:00.000Z',
+    '2026-12-18T16:00:00.000Z',
+    '2026-12-18T18:00:00.000Z',
+    '2026-12-18T19:00:00.000Z',
+    '2026-12-18T20:00:00.000Z',
+    '2026-12-18T21:00:00.000Z',
+    '2026-12-18T22:00:00.000Z',
+    '2026-12-19T00:00:00.000Z',
+    '2026-12-19T02:00:00.000Z',
+    '2026-12-19T03:00:00.000Z',
+    '2026-12-19T05:00:00.000Z',
+  ];
+  const full = lineup(at);
+  assert.deepEqual(full.map(([start]) => new Date(start).toISOString()), expectedStarts);
+  assert.equal(full[0][1], true);
+  assert.deepEqual(full[0][2], [73591, 73341, 73621]);
+  assert.equal(full[1][1], false);
+  assert.deepEqual(full[1][2], [71301, 73191]);
+  assert.ok(full.every(([start]) => start >= at && start <= at + 24 * 3600000));
+
+  const before = lineup(at - 1);
+  assert.equal(before[0][0], at);
+  assert.equal(before[0][1], false);
+  assert.equal(before.at(-1)[0], full.at(-1)[0]);
 });
 
 test('weather events do not repeat across consecutive successful hourly rolls', () => {

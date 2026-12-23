@@ -374,9 +374,11 @@ p {
   max-height: calc(100dvh - 70px);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 10px 12px 8px;
-  color: var(--text);
+  padding: 8px 12px;
   font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
   background: var(--bg-elev);
   border: 1px solid var(--border-strong);
   border-radius: var(--panel-radius);
@@ -384,113 +386,181 @@ p {
 }
 
 #raid-panel header,
-#raid-panel footer {
+.legendary-section {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: var(--muted);
-  font-size: 11px;
+  gap: 8px;
 }
 
 #raid-panel h2 {
   font-size: 13px;
+  line-height: 20px;
   color: var(--text);
-}
-
-.raid-section,
-#raid-panel footer {
-  border-top: 1px solid var(--border);
-  padding-top: 7px;
+  white-space: nowrap;
 }
 
 .raid-section {
-  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 11px;
 }
 
-#raid-timer {
+.raid-section:not([hidden]) ~ .raid-section {
+  margin-top: 5px;
+  border-top: 1px solid var(--border);
+  padding-top: 5px;
+}
+
+#market-slots,
+.market-day > div {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+}
+
+.market-day {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 5px;
+  flex: 1 0 max-content;
+  min-width: calc(50% - 6px);
+  max-width: 100%;
+}
+
+.forecast-slot {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 5px;
+  line-height: 20px;
+}
+
+.forecast-slot strong {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.forecast-slot.is-active,
+.forecast-slot.is-active strong,
+#legendary-mega.is-active .raid-region {
   color: var(--accent);
-  font: 600 12px var(--mono);
+  font-weight: 650;
+}
+
+.weather-section {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 6px;
+}
+
+.weather-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#weather-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--panel-radius);
+  background: transparent;
+  color: var(--muted);
+}
+
+#weather-more:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--card-hover);
+  color: var(--accent);
+}
+
+#weather-megas {
+  display: contents;
+}
+
+.weather-section .forecast-slot {
+  justify-content: flex-end;
+}
+
+.weather-list,
+.weather-list + .forecast-slot {
+  grid-column: 1 / -1;
+}
+
+.weather-list + .forecast-slot::before {
+  content: "";
+  align-self: center;
+  flex: 1;
+  border-top: 1px dashed var(--border);
+  margin-right: 4px;
 }
 
 .raid-message {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 8px;
 }
 
 #raid-status:not(:empty) {
-  padding-block: 16px;
+  padding-block: 4px;
 }
 
 #raid-grid:not(:empty) {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 3px;
-  margin-block: 2px 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 20px;
+  background: linear-gradient(var(--border), var(--border)) center / 1px calc(100% - 8px) no-repeat;
 }
 
 .raid-boss {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 1fr) auto;
   align-items: center;
   width: 100%;
   text-align: left;
-  padding: 2px 4px;
-  gap: 0 8px;
+  padding: 1px 0;
+  column-gap: 5px;
   background: transparent;
   border: 0;
   border-radius: var(--panel-radius);
-  font-size: 12px;
-  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
-.raid-boss > :first-child {
+.raid-boss strong {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+#raid-grid .raid-boss:lang(en) {
+  grid-template-columns: 24px minmax(0, 1fr);
+  line-height: 1.2;
+}
+
+#raid-grid .raid-boss:lang(en) > :first-child {
   grid-row: span 2;
 }
 
 .raid-boss .sprite {
-  --sprite-size: 36px;
+  --sprite-size: 24px;
   border: none;
+  border-radius: 0;
   background: none;
   image-rendering: pixelated;
 }
 
-#raid-grid .raid-boss {
-  display: flex;
-  flex-direction: column;
-  padding: 0 1px 3px;
-  text-align: center;
-}
-
-#raid-grid .sprite {
-  --sprite-size: 50px;
-  border-radius: 0;
-}
-
-button.raid-boss:hover,
-button.raid-boss:focus-visible {
+button.raid-boss:is(:hover, :focus-visible) {
   background: var(--card-hover);
+}
+
+button.raid-boss:is(:hover, :focus-visible) strong {
   color: var(--accent);
-}
-
-.raid-region,
-#legendary-mega,
-#weather-megas {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-#raid-panel .raid-boss strong {
-  color: var(--text);
-}
-
-.weather-slot {
-  margin: 4px 0 2px;
-  color: var(--accent);
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
 }
 
 .legendary-section:has([hidden]) {
@@ -498,7 +568,70 @@ button.raid-boss:focus-visible {
 }
 
 #legendary-mega {
-  margin-top: 3px;
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+}
+
+#weather-popover {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  left: min(calc(88px + 332px + 10px), calc(100% - 344px));
+  width: min(332px, 100vw - 24px);
+  max-height: calc(100dvh - 70px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--bg-elev);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--shadow);
+}
+
+#weather-popover header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+#weather-popover h2 {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+#weather-forecast {
+  margin-top: 4px;
+}
+
+.weather-popover-group + .weather-popover-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border);
+}
+
+.weather-popover-group .forecast-slot {
+  justify-content: flex-start;
+}
+
+.weather-popover-group .weather-list {
+  margin-top: 1px;
+}
+
+@media (max-width: 900px) {
+  #weather-popover {
+    left: 50%;
+    transform: translateX(-50%);
+  }
 }
 
 @media (max-width: 700px) {

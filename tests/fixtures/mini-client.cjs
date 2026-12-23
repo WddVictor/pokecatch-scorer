@@ -176,6 +176,7 @@ const clientSource = [
     'fairy:{fire:.5,fighting:2,poison:.5,dragon:2,dark:2,steel:.5}' +
     '};',
   'a.CONFIG={' +
+    'WORLD_TRADE:{SHINY_MOOD:[[.15,.3,.6],[.6,1,1],[.15,2,1.6],[.1,3,2.5]],SHINY_GOLDEN:["2027-01-01T07"]},' +
     'SHINY_STAT_BONUS:.1,SHINY_DEX:{ON:true,MAX:.2,STEPS:10},MAX_LEVEL:100,TRAINER_ITEM_EVO_LEVEL:40,' +
     'TIER_MIN:{1:1},TIERS:[{key:"common",label:"Commun"},{key:"uncommon",label:"Peu commun"},{key:"rare",label:"Rare"},{key:"legendary",label:"Légendaire"},{key:"unique",label:"Unique"},{key:"mega",label:"Suprême"}],' +
     'TEAM_APART:[[3,[2]]],ENEMY_DAMAGE:{wild:1,trainer:1,static:1},' +

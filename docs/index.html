@@ -34,21 +34,37 @@
                   <span id="raid-label">今日速览</span>
                 </button>
                 <section id="raid-panel" hidden aria-labelledby="raid-label">
-                  <header><h2 id="raid-title"></h2><span id="raid-date"></span></header>
-                  <div class="raid-message">
-                    <span id="raid-status" role="status"></span>
-                    <button type="button" class="button" id="raid-retry" hidden></button>
+                  <div class="raid-section" id="market-section" hidden>
+                    <header><h2 id="market-title"></h2><span id="market-time"></span></header>
+                    <div id="market-slots"></div>
                   </div>
-                  <div id="raid-grid"></div>
-                  <div class="raid-section">
-                    <header><h2 id="weather-title"></h2><span id="weather-time"></span></header>
+                  <div class="raid-section weather-section">
+                    <div class="weather-heading">
+                      <h2 id="weather-title"></h2>
+                      <button id="weather-more" type="button" aria-label="更多天气 Mega" title="更多天气 Mega" aria-expanded="false" aria-controls="weather-popover" hidden>
+                        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="m4.25 2.5 3.5 3.5-3.5 3.5"/>
+                        </svg>
+                      </button>
+                    </div>
                     <div id="weather-megas"></div>
+                  </div>
+                  <div class="raid-section">
+                    <header><h2 id="raid-title"></h2><span id="raid-date"></span></header>
+                    <div class="raid-message">
+                      <span id="raid-status" role="status"></span>
+                      <button type="button" class="button" id="raid-retry" hidden></button>
+                    </div>
+                    <div id="raid-grid"></div>
                   </div>
                   <div class="raid-section legendary-section">
                     <h2 id="legendary-title"></h2>
                     <div id="legendary-mega" hidden></div>
                   </div>
-                  <footer><span id="raid-reset"></span><span id="raid-timer" role="timer"></span></footer>
+                </section>
+                <section id="weather-popover" hidden aria-labelledby="weather-popover-title">
+                  <header><h2 id="weather-popover-title"></h2><span id="weather-window"></span></header>
+                  <div id="weather-forecast"></div>
                 </section>
               </div>
             </div>

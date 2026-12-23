@@ -38,6 +38,11 @@ const REQUIRED_IDS = [
   'raid-trigger',
   'raid-panel',
   'raid-grid',
+  'market-title',
+  'market-slots',
+  'weather-more',
+  'weather-popover',
+  'weather-forecast',
   'overall-title',
   'overall-sub',
   'top',
@@ -102,6 +107,27 @@ function request(port, requestPath, method = 'GET') {
     req.end();
   });
 }
+
+test('daily overview puts hourly forecasts before the raids and omits the countdown and timezone label', () => {
+  const html = readFile('docs/index.html');
+  const start = html.indexOf('id="raid-panel"');
+  const panel = html.slice(start, html.indexOf('</section>', start));
+  const sections = ['market-title', 'weather-title', 'raid-title', 'legendary-title'];
+  assert.deepEqual(extractTags(panel, 'h2').map(tag => readAttr(tag, 'id')), sections);
+  for (const id of ['weather-time', 'raid-reset', 'raid-timer']) assert.equal(hasId(panel, id), false);
+  assert.doesNotMatch(panel, /role="timer"/);
+});
+
+test('weather more button controls a separate hidden forecast popover', () => {
+  const html = readFile('docs/index.html');
+  const more = html.match(/<button[^>]*id="weather-more"[^>]*>/);
+  assert.ok(more, 'missing weather more button');
+  assert.equal(readAttr(more[0], 'aria-controls'), 'weather-popover');
+  assert.equal(readAttr(more[0], 'aria-expanded'), 'false');
+  const popover = html.match(/<section[^>]*id="weather-popover"[^>]*>/);
+  assert.ok(popover, 'missing weather popover');
+  assert.match(popover[0], /\bhidden\b/);
+});
 
 test('docs/index.html loads local scripts in the required order', () => {
   const html = readFile('docs/index.html');

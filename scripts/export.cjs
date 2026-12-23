@@ -376,6 +376,7 @@ function exportScores(gameData, scored, meta, rules) {
   const SCORES = {
     meta: buildMeta(gameData, meta),
     constants: buildConstants(gameData),
+    ...(gameData.constants?.market && { market: gameData.constants.market }),
     types,
     chart: sanitizeRaw(chartSource),
     regions,
