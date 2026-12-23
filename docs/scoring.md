@@ -48,6 +48,8 @@ Boss 战、地下、竞技塔、联盟分别占 **2、2、1、1 份**。默认�
 
 ### Bosses（Boss 战）
 
+「Boss 复盘」解释选中形态对当前 Boss 的每回合估算。输出按 Boss 战斗 HP 的百分比显示，直伤按最佳招式归为物理或特殊，并扣除状态招式占用的行动。承伤按每回合的 HP 点数显示，已计入普攻分摊、反击倍率和爆发频率。两条色带分别以这只宝可梦的预计总输出和总承伤为 100%。复盘使用已生成的对局明细，不读取玩家战报，切换 Boss 不影响排名。
+
 - 覆盖当前客户端全部精英 5 阶 Boss。Boss 能力按 R5 计算。六人战的 Boss HP 为 R5 单体战斗 HP × (1 + enemyHpPerAlly × 5) × 对应精英 HP 倍率。普攻、反击和爆发共用对应的精英伤害倍率。普攻平均每 6 次落到候选一次，反击倍率为 ×0.3，每 8 次受击触发全队爆发。目标免疫指定爆发招式时，估算会选能打中目标的招式。
 - AI 每回合以 30% 概率重新选择最后一个当前可施加的状态招式，否则使用期望伤害最高的攻击招式。主要状态（灼伤、中毒、麻痹、睡眠、冰冻）同时只能存在一种，混乱可叠加；属性免疫按客户端规则。一般规则下，麻痹持续 3 回合，每回合有 25% 概率跳过行动（`FULL_PARA_CHANCE = 0.25`）；Boss 评分改用独立的当前客户端常量 `BOSS_STATUS.PARA_BLOCK = 0.2`，即麻痹中的 Boss 有 20% 概率无法反击，不使用 25% 的反击格挡。灼伤/中毒每回合造成 1/8 最大 HP 伤害并持续 5 回合，Boss 为每回合 1/60、持续 4 回合；睡眠持续 1–3 回合；冰冻每回合 20% 解冻；混乱持续 2–5 回合并有 33% 自伤。
 - 精英 5 阶 Boss 的所有状态概率再 ×0.6（`ELITE.RESIST`）；Boss 身上重复施加的睡眠、冰冻或麻痹按客户端 `STATUS_RESIST` / `BOSS_STATUS.FADE` 衰减。睡眠/冰冻与混乱折减 Boss 普通攻击，睡眠/冰冻与麻痹按 `BOSS_STATUS.PARA_BLOCK = 0.2` 折减反击；全队爆发按固定频率结算。
@@ -134,6 +136,8 @@ Select at least one mode. Only selected modes with a score contribute their shar
 - **Reading the comparison.** The popover and details compare both pairs against the same form's neutral R5 score. When the recommended pair ranks first or ties for first among all 20 pairs in a mode, both views show its gain and “Already optimal”. Otherwise, both show the best pair and its gain, with the liked flavor first in green and the disliked flavor second in red. For example, gains of +2.32 and +3.04 mean specializing could add another 0.72 points in that mode. Other modes may lose points, so the max-build board keeps the overall recommendation.
 
 ### Bosses
+
+Boss recap shows the selected form’s expected results per round against one boss. Damage dealt is a percentage of the boss’s battle HP. The best attack determines the physical or special category, with time spent on status moves deducted. Incoming damage is measured in HP per round and accounts for targeting, counter strength and burst frequency. Each bar adds up to 100% of that Pokémon’s own damage dealt or taken. The recap uses precomputed matchup data. It reads no player history, and changing the boss leaves ranks unchanged.
 
 - Covers every elite tier-5 boss in the current client. Boss stats use rank 5. In a six-member fight, boss HP is its rank-5 battle HP × (1 + enemyHpPerAlly × 5) × the applicable Elite HP multiplier. The Elite damage multiplier applies to normal attacks, counters, and bursts. A normal attack reaches the candidate on average once per six hits, counters use a ×0.3 multiplier, and every eight hits triggers a full-team burst. When the target is immune to the scripted burst, the estimate uses an attack that can hit it.
 - Each turn the AI has a 30% chance to re-pick the last currently applicable status move; otherwise it uses the attack with the highest expected damage. Major statuses (burn, poison, paralysis, sleep, freeze) are mutually exclusive while confusion can stack; type immunities follow client rules. Under the general rules, paralysis lasts 3 turns and has a 25% chance per turn to skip the action (`FULL_PARA_CHANCE = 0.25`); Boss scoring instead uses the separate current-client constant `BOSS_STATUS.PARA_BLOCK = 0.2`, giving a paralysed boss a 20% chance to fail its counter, not a 25% counter block. Burn and poison deal 1/8 max HP per round for 5 rounds, or 1/60 per round for 4 rounds on bosses; sleep lasts 1–3 rounds; freeze has a 20% thaw chance per round; confusion lasts 2–5 rounds with a 33% self-hit chance.

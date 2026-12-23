@@ -2653,6 +2653,141 @@ body.dialog-open {
   color: var(--text);
 }
 
+.boss-recap {
+  display: grid;
+  gap: 8px;
+  padding-block: 12px;
+  border-block: 1px solid var(--border);
+}
+
+.boss-recap > h4 { font-size: 16px; }
+
+.boss-recap h5 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.boss-recap-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.boss-recap-damage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 8px;
+}
+
+.boss-recap-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  background: color-mix(in srgb, var(--bg) 55%, var(--card));
+}
+
+.boss-recap-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.boss-recap-total strong {
+  color: var(--text);
+  font-size: clamp(22px, 4vw, 28px);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.boss-recap [data-recap-part="physical"],
+.boss-recap [data-recap-part="burst"] { --recap-color: var(--mode-bosses); }
+.boss-recap [data-recap-part="special"],
+.boss-recap [data-recap-part="normal"] { --recap-color: var(--mode-tower); }
+.boss-recap [data-recap-part="dot"] { --recap-color: var(--mode-biomes); }
+.boss-recap [data-recap-part="counter"] { --recap-color: var(--mode-league); }
+.boss-recap [data-recap-part="direct"] { --recap-color: var(--muted); }
+
+.boss-recap-track {
+  display: flex;
+  height: 9px;
+  overflow: hidden;
+  border-radius: var(--panel-radius);
+  background: var(--border);
+}
+
+.boss-recap-track span {
+  min-width: 0;
+  background: var(--recap-color);
+}
+
+.boss-recap dl {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+
+.boss-recap dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-items: baseline;
+}
+
+.boss-recap dd { margin: 0; }
+
+.boss-recap dd:first-of-type {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.boss-recap-legend { font-size: 12px; }
+
+.boss-recap-share {
+  display: inline-block;
+  min-width: 6ch;
+  margin-inline-start: 8px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.boss-recap-legend dt {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.boss-recap-legend dt::before {
+  content: "";
+  flex: 0 0 8px;
+  height: 8px;
+  border-radius: var(--panel-radius);
+  background: var(--recap-color);
+}
+
+.boss-recap-status { padding-top: 4px; }
+
+.boss-recap-status dl {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.boss-recap-status dl > div {
+  align-content: start;
+  padding: 7px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  font-size: 12px;
+}
+
+.boss-recap-status dd.boss-recap-note { grid-column: 1 / -1; }
+
 .matchup-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

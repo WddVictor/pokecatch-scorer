@@ -1177,6 +1177,139 @@ test('matchup selections open the corresponding score breakdown and keep the for
   }
 });
 
+async function openBossRecap(tuples, locale = 'en', constants = {}) {
+  const site = localSite('#tab=bosses&q=445', locale);
+  const { win, detailSections, events } = site;
+  const scores = win.SCORES;
+  const { tabs } = installDetailNavigation(site);
+  Object.assign(scores.constants, {
+    bossTick: 0.02, teamSize: 4, counterMult: 0.5, rageHits: 10, burstMult: 0.4,
+    paraBlock: 0.2, confusionSelfHit: 0.5,
+  }, constants);
+  const formula = {};
+  detailSections.set('[data-matchup-content="formula"]', formula);
+  const select = { focus() { this.focused = true; } };
+  detailSections.set('[data-detail-select="boss"]', select);
+  const start = site.init();
+  site.complete(new RegExp('^locales/' + locale + '\\.ui\\.js$'));
+  site.complete(new RegExp('^locales/' + locale + '\\.names\\.js$'));
+  await start;
+  const index = scores.pokemon.findIndex(mon => mon.id === 445);
+  site.openDetail(index);
+  site.complete(/^scores\/bosses-/);
+  site.complete(/^scores\/moves-/);
+  site.complete(/^matchups\/bosses-/, () => {
+    const rows = win.PokeCatchScorerMatchups['bosses-' + scores.matchups.bosses];
+    const physical = scores.moves.findIndex(move => move.category === 'physical');
+    const special = scores.moves.findIndex(move => move.category === 'special');
+    tuples({ physical, special }).forEach((tuple, i) => { rows[i][index] = tuple; });
+  });
+  events.get('nav:click')({ target: tabs[3] });
+  return {
+    tab: tabs[3],
+    html: () => formula.innerHTML,
+    selectBoss(value) {
+      select.focused = false;
+      events.get('detail:change')({
+        target: { closest: selector => selector === '[data-detail-select]'
+          ? { dataset: { detailSelect: 'boss' }, value: String(value) } : null },
+      });
+      assert.equal(select.focused, true);
+      assert.match(formula.innerHTML, new RegExp('<option value="' + value + '" selected>'));
+    },
+  };
+}
+
+function bossRecapPanel(html, key) {
+  const panel = html.match(new RegExp('<section[^>]*aria-labelledby="boss-recap-' + key + '"[^>]*>.*?</section>', 's'));
+  assert.ok(panel, 'missing Boss recap panel: ' + key);
+  return panel[0];
+}
+
+test('Boss recap shows round damage with explicit units and accessible breakdowns', async () => {
+  const recap = await openBossRecap(({ physical, special }) => [[
+    physical, 0.02, [], 0.25, 0.02, special, 120, physical, 40, special, 100, 4, 0.25, 0.5, 0.25, 0.5,
+  ]]);
+  const html = recap.html();
+  const dealt = bossRecapPanel(html, 'dealt');
+  assert.ok(html.indexOf('boss-recap-dealt') > html.indexOf('data-detail-select="boss"'));
+  assert.match(html, /Model estimates for this Pokémon.*live team battle/s);
+  assert.match(dealt, /<strong>2%<\/strong>.*of Boss battle HP per round/s);
+  assert.match(dealt, /aria-hidden="true"[^>]*>[^<]*<span[^>]+style="width:75%"/);
+  assert.match(dealt, /<dt>Physical<\/dt><dd>1\.5%/);
+  assert.match(dealt, /<dt>Special<\/dt><dd>0%/);
+  assert.match(dealt, /<dt>Burn \/ poison<\/dt><dd>0\.5%/);
+  assert.match(dealt, /<span class="sr-only">[^<]*75% of this total/);
+  assert.match(dealt, /<span class="boss-recap-share" aria-hidden="true">75%<\/span>/);
+  assert.match(dealt, /<span class="boss-recap-share" aria-hidden="true">25%<\/span>/);
+
+  const taken = bossRecapPanel(html, 'taken');
+  assert.match(taken, /<strong>69\.88<\/strong>.*HP lost per round/s);
+  assert.match(taken, /<dt>Normal attack<\/dt><dd>16\.88/);
+  assert.match(taken, /<dt>Counter<\/dt><dd>13/);
+  assert.match(taken, /<dt>Burst<\/dt><dd>40/);
+
+  const status = bossRecapPanel(html, 'status');
+  assert.match(status, /Pokémon’s actions.*Boss rounds/s);
+  assert.match(status, /<dt>Status moves<\/dt><dd>25%/);
+  assert.match(status, /<dt>Paralysis<\/dt><dd>50%/);
+  assert.match(status, /<dt>Sleep \/ freeze<\/dt><dd>25%/);
+  assert.match(status, /fixed burst frequency/);
+  assert.match(status, /<dt>Confusion<\/dt><dd>50%/);
+});
+
+test('switching Boss updates the best attack category and handles zero damage', async () => {
+  const recap = await openBossRecap(({ physical, special }) => [
+    [physical, 0.01, [], 0, 0.01, physical, 60, physical, 20, physical, 90, 3, 0, 0, 0, 0],
+    [special, 0.01, [], 0.2, 0.008, -1, 0, -1, 0, -1, 0, null, 0, 0, 0, 0],
+    [-1, 0, [], 0, 0, -1, 0, -1, 0, -1, 0, null, 0, 0, 0, 0],
+  ]);
+  assert.equal(recap.tab.textContent, 'Boss recap');
+  assert.equal(recap.tab['aria-selected'], 'true');
+  assert.match(bossRecapPanel(recap.html(), 'dealt'), /<dt>Physical<\/dt><dd>1%/);
+  recap.selectBoss(1);
+  assert.match(bossRecapPanel(recap.html(), 'dealt'), /<dt>Special<\/dt><dd>0\.8%/);
+  assert.match(bossRecapPanel(recap.html(), 'taken'), /<strong>0<\/strong>/);
+  recap.selectBoss(2);
+  const dealt = bossRecapPanel(recap.html(), 'dealt');
+  assert.match(dealt, /<strong>0%<\/strong>/);
+  assert.doesNotMatch(dealt, /boss-recap-share/);
+  assert.match(dealt, /<dt>Physical<\/dt><dd>0%/);
+  assert.doesNotMatch(dealt + bossRecapPanel(recap.html(), 'taken'), /NaN|Infinity|style="width:/);
+});
+
+test('Boss recap leaves unavailable inputs blank without discarding known damage', async () => {
+  const recap = await openBossRecap(() => [
+    [99999, 0.02, [], 0, 0.025, -1, null, -1, 0, -1, 5, null, 0.25, 0, 0, 0],
+    [],
+  ], 'en', { bossTick: null });
+  const dealt = bossRecapPanel(recap.html(), 'dealt');
+  assert.match(dealt, /<dt>Direct damage<\/dt><dd>2%/);
+  assert.match(dealt, /<dt>Burn \/ poison<\/dt><dd>—/);
+  assert.match(dealt, /<strong>—<\/strong>/);
+  const taken = bossRecapPanel(recap.html(), 'taken');
+  assert.match(taken, /<strong>—<\/strong>/);
+  assert.match(taken, /<dt>Burst<\/dt><dd>2/);
+  assert.doesNotMatch(dealt + taken, /NaN|Infinity|style="width:/);
+  recap.selectBoss(1);
+  assert.match(recap.html(), /No recap data for this matchup/);
+});
+
+test('Boss recap localizes the entry, units, and status effects in both Chinese locales', async () => {
+  for (const [locale, label, dealt, taken, status] of [
+    ['zh-Hans', 'Boss 复盘', /每回合占 Boss 战斗 HP/, /每回合损失的 HP/, /睡眠 \/ 冰冻/],
+    ['zh-Hant', 'Boss 復盤', /每回合占 Boss 戰鬥 HP/, /每回合損失的 HP/, /睡眠 \/ 冰凍/],
+  ]) {
+    const recap = await openBossRecap(() => [[-1, 0, [], 0, 0, -1, 0, -1, 0, -1, 0, null, 0, 0, 0, 0]], locale);
+    assert.equal(recap.tab.textContent, label);
+    assert.match(bossRecapPanel(recap.html(), 'dealt'), dealt);
+    assert.match(bossRecapPanel(recap.html(), 'taken'), taken);
+    assert.match(bossRecapPanel(recap.html(), 'status'), status);
+    assert.match(bossRecapPanel(recap.html(), 'status'), /固定[频頻]率/);
+    assert.doesNotMatch(recap.html(), /\bbossRecap\.[a-z]/);
+  }
+});
+
 test('Overall details show the same weighted calculation as the ranking and skip missing scores', async () => {
   const site = localSite('#q=445', 'zh-Hans');
   const scores = site.win.SCORES;

@@ -14,7 +14,7 @@ PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯�
 
 排名卡片用绿色 ▲ 表示喜欢的口味，用红色 ▼ 表示讨厌的口味，对应的能力分别提升和降低 20%。推荐兼顾四种玩法，综合收益接近时会考虑该形态的强项和原有配方。悬停、聚焦或轻触卡片上的口味，可查看对应的能力和各玩法的最优口味组合，并对比它和推荐组合相对 R5 中性口味的收益。两者使用相同的满配闪光条件。榜单展示各进化分支的最终形态和 Mega。
 
-打开详情，先在「概览」比较口味收益和能力值。「招式与属性」提供招式表和可展开的属性克制表。在「对局表现」中点选 Boss、生态或训练家，可直接查看对应的「评分明细」。展开「计算说明」可查看公式。
+打开详情，先在「概览」比较口味收益和能力值。「招式与属性」提供招式表和可展开的属性克制表。在「对局表现」中点选 Boss，可在「Boss 复盘」查看预计输出、承伤和状态作用。点选生态或训练家可查看「评分明细」。展开「计算说明」可查看公式。
 
 首页会同时请求满配汇总分和当前语言包。首屏绘制后，支持预取的浏览器会在空闲时逐个缓存尚未请求的评分包，不预取详情。开启流量节省或使用 2G 连接时继续按需加载。
 
@@ -22,7 +22,7 @@ PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯�
 - 原始客户端与语言包只缓存在被 `.gitignore` 忽略的 `dev/local/`，仓库提交生成的 `docs/scores.js`、`docs/scores/`、`docs/matchups/` 和 `docs/locales/*.names.js`；各语言的界面词典位于 `docs/locales/*.ui.js`。完整评分口径见 [docs/scoring.md](docs/scoring.md)。
 - `docs/scores.js` 的 `window.SCORES.meta` 是构建元数据的来源，记录站点版本、构建日期、客户端版本、客户端 bundle 的完整 SHA-256，以及 `packs` 中全部语言包的 SHA-256。页头显示站点版本、构建日期、客户端版本和客户端 SHA 的前 8 位，悬停可查看完整 SHA。实际数值以页头和 `window.SCORES.meta` 为准，本文不复制会随更新变化的日期、版本或哈希；数据规模同样以 `docs/scores.js` 的生成内容和页面副标题为准。
 
-开发研究见 [评分公式与战斗效率试算](dev/battle-efficiency/README.md)。文档比较竞技塔和地下的几种评分方法，并提供离线复算步骤。网站仍使用上面的评分说明。
+开发研究见 [评分公式与战斗效率试算](dev/battle-efficiency/README.md) 和 [Boss 六人战与睡眠对照实验](dev/battle-efficiency/boss-study.md)。实验结果仅供验证，网站仍使用上面的评分说明。
 
 ### 本地预览、更新与检查
 
@@ -116,7 +116,7 @@ All rankings use max builds with R5 and the recommended tastes. Tower scores use
 
 Ranking cards mark liked flavors with a green ▲ and disliked flavors with a red ▼, raising the liked stat by 20% and lowering the disliked stat by 20%. Recommendations balance all four modes and consider the form's strongest mode and its previous pair when gains are close. Hover over, focus or tap the flavors on a card to see the affected stats and each mode's best pair and compare its gain with the recommended pair's gain. Both use neutral R5 with the same max-build Shiny assumptions as the baseline for taste gains. Leaderboards show final evolutions from each branch and Mega forms.
 
-Details open on Overview with taste gains and stat previews. Moves & types contains the learnset and an expandable type chart. Select a boss, biome or trainer under Matchups to open its breakdown under Scores. Expand “How scoring works” to see the formulas.
+Details open on Overview with taste gains and stat previews. Moves & types contains the learnset and an expandable type chart. Select a boss under Matchups to see estimated damage dealt, damage taken and status effects in Boss recap. Biome and trainer breakdowns open under Scores. Expand “How scoring works” to see the formulas.
 
 The home page requests the max-build summary alongside the active locale. After the first rankings paint, browsers that support prefetch cache the remaining scoring files one at a time. They do not prefetch detail files. Data Saver and 2G connections keep on-demand loading.
 
@@ -124,7 +124,7 @@ The home page requests the max-build summary alongside the active locale. After 
 - Raw client and language-pack inputs stay cached in the gitignored `dev/local/` directory. The repository tracks generated data in `docs/scores.js`, `docs/scores/`, `docs/matchups/`, and `docs/locales/*.names.js`. Hand-authored UI dictionaries live in `docs/locales/*.ui.js`. See [docs/scoring.md](docs/scoring.md) for the complete scoring guide.
 - `window.SCORES.meta` in `docs/scores.js` is the source of build metadata: site version, build date, client version, full client bundle SHA-256, and the `packs` map of language-pack SHA-256 values. The header displays the site version, build date, client version, and the first 8 characters of the client SHA (hover for the full value). Read the page header and `window.SCORES.meta` for current values; these docs intentionally avoid copying update-sensitive dates, versions, or hashes. Dataset counts likewise come from the generated `docs/scores.js` payload and the page subtitles.
 
-The [battle efficiency study](dev/battle-efficiency/README.md) (in Chinese) compares experimental Tower and Underground rankings and includes offline replay instructions. The published rankings still follow the scoring guide above.
+The [battle efficiency study](dev/battle-efficiency/README.md) and [six-member Boss and sleep experiments](dev/battle-efficiency/boss-study.md) include offline replay instructions in Chinese. The published rankings still follow the scoring guide above.
 
 ### Local preview, updates, and checks
 

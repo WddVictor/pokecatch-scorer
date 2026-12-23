@@ -933,7 +933,7 @@
 
     function moveDisplay(moveIndex) {
       const move = Number.isInteger(moveIndex) && moveIndex >= 0
-        ? scores.moves[moveIndex]
+        ? scores.moves?.[moveIndex]
         : null;
       if (!move) return t('detail.noMove');
       return `${moveName(move)} · ${typeLabel(move.type)}`;
@@ -1163,7 +1163,7 @@
           overview: t('detail.overview'),
           learnset: t('detail.learnset'),
           matchups: t('detail.matchupsShort'),
-          formula: t('detail.breakdown'),
+          formula: (dialogState?.tab ?? state.tab) === 'bosses' ? t('bossRecap.title') : t('detail.breakdown'),
         };
         setAttr(els.dialogNav, 'aria-label', t('detail.eyebrow'));
         for (const button of els.dialogNav.querySelectorAll('[data-detail-tab]')) {
@@ -2131,6 +2131,96 @@
       return `<ol class="matchup-mini-list">${items}</ol>`;
     }
 
+    function bossRecapValue(value, percent = true) {
+      if (!Number.isFinite(value)) return '—';
+      if (value > 0 && value < (percent ? 0.00001 : 0.01)) return percent ? '<0.001%' : '<0.01';
+      return percent ? formatPercent(value, 3) : formatNumber(value, 2);
+    }
+
+    function bossRecapDamageHtml(kind, title, unit, parts) {
+      const total = parts.every(([, , amount]) => Number.isFinite(amount))
+        ? parts.reduce((sum, [, , amount]) => sum + amount, 0)
+        : null;
+      const hasMix = Number.isFinite(total) && total > 0;
+      const format = (amount) => escapeHtml(bossRecapValue(amount, kind === 'dealt'));
+      const track = hasMix ? parts.filter(([, , amount]) => amount > 0).map(([part, , amount]) => (
+        `<span data-recap-part="${part}" style="width:${amount / total * 100}%"></span>`
+      )).join('') : '';
+      const legend = parts.map(([part, label, amount]) => (
+        `<div data-recap-part="${part}"><dt>${escapeHtml(label)}</dt><dd>${format(amount)}`
+        + (hasMix ? `<span class="sr-only"> · ${escapeHtml(t('bossRecap.share', {
+          value: bossRecapValue(amount / total),
+        }))}</span>` : '')
+        + (hasMix ? `<span class="boss-recap-share" aria-hidden="true">${amount > 0 && amount / total < 0.001
+          ? '&lt;0.1%' : formatPercent(amount / total, 1)}</span>` : '')
+        + '</dd></div>'
+      )).join('');
+      return `<section class="boss-recap-card" aria-labelledby="boss-recap-${kind}">`
+        + `<h5 id="boss-recap-${kind}">${escapeHtml(title)}</h5>`
+        + `<p class="boss-recap-total"><strong>${format(total)}</strong> <span>${escapeHtml(unit)}</span></p>`
+        + `<div class="boss-recap-track" aria-hidden="true">${track}</div>`
+        + `<dl class="boss-recap-legend">${legend}</dl></section>`;
+    }
+
+    function bossRecapHtml(tuple) {
+      const heading = `<h4 id="boss-recap-heading">${escapeHtml(t('bossRecap.title'))}</h4>`;
+      const start = '<section class="boss-recap" aria-labelledby="boss-recap-heading">' + heading;
+      if (tuple.length === 0) {
+        return start + `<p class="boss-recap-note">${escapeHtml(t('bossRecap.unavailable'))}</p></section>`;
+      }
+      const [moveIndex, hitShare, , statusShare, , , normalHit, , counterHit, , burstHit, , dotWeight, para, lock, confused] = tuple;
+      const { teamSize, counterMult, burstMult, paraBlock, confusionSelfHit, bossTick } = scores.constants || {};
+      const known = (...values) => values.every(value => Number.isFinite(value) && value >= 0);
+
+      const direct = known(hitShare, statusShare) ? hitShare * (1 - statusShare) : null;
+      const dot = known(dotWeight, bossTick) ? bossDotContribution(dotWeight, bossTick) : null;
+      const category = Number.isInteger(moveIndex) && moveIndex >= 0 ? scores.moves?.[moveIndex]?.category : null;
+      const dealt = direct === 0 || category === 'physical' || category === 'special'
+        ? [
+          ['physical', t('category.physical'), category === 'physical' ? direct : 0],
+          ['special', t('category.special'), category === 'special' ? direct : 0],
+        ]
+        : [['direct', t('bossRecap.direct'), direct]];
+      dealt.push(['dot', t('bossRecap.dot'), dot]);
+
+      // These are the terms of perRoundDamage in lib/score-bosses.cjs.
+      // The exported burstMult already includes teamSize / rageHits.
+      const normal = known(normalHit, teamSize, lock, confusionSelfHit, confused) && teamSize > 0
+        ? ((1 - lock) * (1 - confusionSelfHit * confused) * normalHit) / teamSize : null;
+      const counter = known(counterHit, counterMult, lock, paraBlock, para)
+        ? Math.max(0, 1 - lock - paraBlock * para) * counterMult * counterHit : null;
+      const burst = known(burstHit, burstMult) ? burstMult * burstHit : null;
+      const taken = [
+        ['normal', t('bossRecap.normal'), normal],
+        ['counter', t('bossRecap.counter'), counter],
+        ['burst', t('bossRecap.burst'), burst],
+      ];
+      const effects = [
+        [t('bossRecap.statusMoves'), statusShare, t('bossRecap.statusMovesEffect')],
+        [t('status.paralysis'), para, t('bossRecap.paralysisEffect')],
+        [t('bossRecap.lock'), lock, t('bossRecap.lockEffect')],
+        [t('status.confusion'), confused, t('bossRecap.confusionEffect')],
+      ];
+      const missing = [...dealt, ...taken].some(([, , amount]) => !Number.isFinite(amount))
+        || effects.some(([, value]) => !Number.isFinite(value));
+      return start
+        + `<p class="boss-recap-note">${escapeHtml(t('bossRecap.scope'))}</p>`
+        + '<div class="boss-recap-damage">'
+        + bossRecapDamageHtml('dealt', t('bossRecap.dealt'), t('bossRecap.dealtUnit'), dealt)
+        + bossRecapDamageHtml('taken', t('bossRecap.taken'), t('bossRecap.takenUnit'), taken)
+        + '</div>'
+        + `<p class="boss-recap-note">${escapeHtml(t('bossRecap.bars'))}</p>`
+        + '<section class="boss-recap-status" aria-labelledby="boss-recap-status">'
+        + `<h5 id="boss-recap-status">${escapeHtml(t('bossRecap.status'))}</h5>`
+        + `<p class="boss-recap-note">${escapeHtml(t('bossRecap.statusScope'))}</p>`
+        + `<dl>${effects.map(([label, value, description]) => (
+          `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(bossRecapValue(value))}</dd>`
+          + `<dd class="boss-recap-note">${escapeHtml(description)}</dd></div>`
+        )).join('')}</dl></section>`
+        + (missing ? `<p class="boss-recap-note">${escapeHtml(t('bossRecap.missing'))}</p>` : '')
+        + '</section>';
+    }
+
     function bossFormulaHtml() {
       const index = dialogState.index;
       const bossList = (scores.bosses || []).map((boss, i) => ({ boss, i }));
@@ -2189,6 +2279,7 @@
       return `<div class="formula-subcard">`
         + `<div class="formula-select"><label class="detail-select-label">${escapeHtml(t('detail.selectBoss'))}`
         + `<select data-detail-select="boss">${options}</select></label></div>`
+        + bossRecapHtml(tuple)
         + formulaGrid(rows)
         + `<p class="formula-note">${escapeHtml(t('formula.boss.med', {
           o: formatNumber(boss.med && boss.med.o, 4),
