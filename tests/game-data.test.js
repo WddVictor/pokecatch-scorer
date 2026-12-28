@@ -337,10 +337,40 @@ test(
     assert.deepEqual(validation.warnings, []);
     assert.ok(real.pokemon.length > 600);
     assert.ok(real.bosses.length > 40);
-    assert.equal(real.biomes.length, 6);
+    assert.ok(real.biomes.length >= 6);
     assert.equal(real.tower.bossEvery, 10);
     assert.equal(real.tower.rankCurve[0][0], 35);
     assert.ok(real.league.length > 20);
     assert.equal(real.regions.length, 6);
+    if (real.meta.clientVersion !== '0.6.35') return;
+
+    assert.deepEqual(real.biomes.map(({ id }) => id), [
+      'flooded', 'volcanic', 'crystal', 'dark', 'ancient', 'galleries',
+      'lush', 'industrial', 'frozen', 'ossuary', 'hideout', 'meteor',
+    ]);
+    assert.equal(real.pokemon.length, 879);
+    assert.equal(real.moves.length, 672);
+    assert.equal(real.league.length, 31);
+    assert.equal(real.bosses.length, 68);
+    const pokemon = new Map(real.pokemon.map((entry) => [entry.id, entry]));
+    for (const [id, move] of [
+      [99, 'hammer-arm'], [110, 'heat-wave'], [389, 'wood-hammer'], [468, 'aura-sphere'],
+      [475, 'leaf-blade'], [74751, 'leaf-blade'], [503, 'megahorn'],
+      [491, 'dark-void'], [72001, 'hyperspace-fury'],
+      [67801, 'scratch'], [68101, 'metal-sound'],
+    ]) {
+      assert.ok(pokemon.get(id).moves.includes(move), `Pokémon ${id} should learn ${move}`);
+    }
+    assert.ok(!pokemon.get(491).moves.includes('hypnosis'));
+    assert.equal(pokemon.get(73031).stats.atk, 147);
+    assert.equal(pokemon.get(73081).stats.atk, 140);
+    for (const [id, hp, power] of [[717, 6, 0.58], [71502, 3.6, 0.87]]) {
+      const boss = real.bosses.find((entry) => entry.id === id);
+      assert.ok(Math.abs(boss.hpMult - hp) < 1e-9, 'Elite V HP multiplier for ' + id);
+      assert.ok(Math.abs(boss.powerMult - power) < 1e-9, 'Elite V damage multiplier for ' + id);
+    }
+    assert.equal(real.moves.find((move) => move.id === 'hyperspace-fury').power, 105);
+    const darkVoid = real.moves.find((move) => move.id === 'dark-void');
+    assert.deepEqual([darkVoid.status, darkVoid.statusChance], ['sleep', 0.6]);
   },
 );

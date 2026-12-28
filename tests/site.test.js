@@ -2018,3 +2018,16 @@ test('scripts/serve.cjs serves docs files with correct MIME types and blocks tra
     else await new Promise((resolve) => started.server.close(resolve));
   }
 });
+
+test('the Underground heading counts the biomes loaded with the current rankings', async () => {
+  const site = localSite('#tab=biomes');
+  const initializing = site.init();
+  site.complete(/^scores\/biomes-/);
+  site.complete(/^locales\/en\.ui\.js$/);
+  site.complete(/^locales\/en\.names\.js$/);
+  await initializing;
+  const count = site.win.SCORES.biomes.length;
+  const html = site.containers.boards.innerHTML;
+  assert.ok(html.includes('<h3>' + count + ' biomes</h3>'));
+  assert.equal((html.match(/class="board-column"/g) || []).length, count);
+});

@@ -1682,7 +1682,7 @@ test('runUpdate leaves existing output untouched when validation or scoring fail
   });
   assert.throws(
     () => runUpdate({ ...brokenPaths, out, now: NOW }),
-    /Missing a\.LegendZones=/,
+    /Missing client export LegendZones/,
   );
   assert.deepEqual(fs.readFileSync(out), sentinel);
   assert.deepEqual(fs.readdirSync(path.dirname(out)), ['scores.js']);
@@ -1743,7 +1743,7 @@ test('runUpdate validateOnly checks inputs without scoring or writing', (t) => {
   });
   assert.throws(
     () => runUpdate({ ...brokenPaths, out, validateOnly: true, now: NOW }),
-    /Missing a\.LegendZones=/,
+    /Missing client export LegendZones/,
   );
   assert.equal(fs.readFileSync(out, 'utf8'), 'keep me\n');
 });
@@ -1876,4 +1876,34 @@ test('generated scores omit Giant Chasm and expose boolean mega flags', () => {
   assert.ok(scores.pokemon.every((entry) => Number.isFinite(entry.hp5) && entry.hp5 >= 0));
   assert.equal(scores.pokemon.some((entry) => entry.mega), true);
   assert.equal(scores.pokemon.some((entry) => entry.mega === false), true);
+});
+
+test('strict score validation accepts twelve biomes and detects missing or substituted client themes', () => {
+  const data = createGameData({ ...makeStrictSources(), now: NOW });
+  data.biomes.push(...data.biomes.map((b) => ({ ...b, id: b.id + '-extra' })));
+  const scored = makeStrictScored(data, { now: NOW });
+  const { SCORES } = exportScores(data, scored.scores, scored.meta);
+  const options = { strict: true, biomeIds: data.biomes.map((b) => b.id) };
+  assert.deepEqual(validateScores(SCORES, options), { warnings: [] });
+  SCORES.biomes[11].id = 'unknown';
+  assert.throws(() => validateScores(SCORES, options), /biome/i);
+  SCORES.biomes.splice(6);
+  assert.throws(() => validateScores(SCORES, options), /biome/i);
+});
+
+test('all published Underground teams have three members and no A/B member is reused', () => {
+  const { scores } = readScoreBundle(path.join(__dirname, '..', 'docs', 'scores.js'));
+  const assigned = new Set();
+  for (const biome of scores.biomes) {
+    assert.equal(biome.teams.length, 2, biome.id);
+    for (const team of [biome.best, ...biome.teams]) {
+      assert.equal(team.length, 3, biome.id);
+      assert.equal(new Set(team).size, 3, biome.id);
+      assert.ok(team.filter((index) => scores.pokemon[index].mega).length <= 1, biome.id);
+    }
+    for (const index of biome.teams.flat()) {
+      assert.ok(!assigned.has(index), 'duplicate team member in ' + biome.id);
+      assigned.add(index);
+    }
+  }
 });

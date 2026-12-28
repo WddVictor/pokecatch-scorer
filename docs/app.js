@@ -1874,7 +1874,7 @@
 
     function renderBiomeBoards(candidates) {
       const biomes = scores.biomes || [];
-      const head = boardsHead(t('boards.biomes.title'), t('boards.biomes.sub'), '');
+      const head = boardsHead(t('boards.biomes.title', { count: biomes.length }), t('boards.biomes.sub'), '');
       const columns = biomes.map((biome, biomeIndex) => {
         const biomeName = localizedBiomeName(biome);
         const rows = rankEntity(scores, State, biome, candidates);

@@ -64,7 +64,9 @@ function buildScored(gameData = {}, options = {}) {
   };
 
   const modeOptions = { underground: undergroundOptions, tower: towerOptions };
-  const tastes = scoreTastes(gameData, rules, { ...modeOptions, parallel: input.parallelTastes });
+  const tastes = scoreTastes(gameData, rules, {
+    ...modeOptions, parallel: input.parallelTastes, publishedTastes: input.publishedTastes,
+  });
 
   return {
     scores: { ...buildFullScores(gameData, rules, tastes, modeOptions), tastes },

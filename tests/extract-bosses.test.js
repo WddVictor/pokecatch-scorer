@@ -96,7 +96,7 @@ test('fails loudly when an explicit boss move does not exist', () => {
 
 test('fails loudly when the LegendZones anchor is missing', () => {
   const source = fixture.clientSource.replace('a.LegendZones={', 'a.BrokenZones={');
-  assert.throws(() => buildBosses(source), /Missing a\.LegendZones=/);
+  assert.throws(() => buildBosses(source), /Missing client export LegendZones/);
 });
 
 test('fails loudly when the client Elite adjustment table is missing', () => {
@@ -160,7 +160,7 @@ test(
         en: fs.readFileSync(enPath, 'utf8'),
       },
     });
-    const verifiedVersions = ['0.6.25', '0.6.251', '0.6.252', '0.6.292'];
+    const verifiedVersions = ['0.6.25', '0.6.251', '0.6.252', '0.6.292', '0.6.35'];
     if (!verifiedVersions.includes(real.meta.clientVersion)) {
       return context.skip('Mewtwo reference is for clients ' + verifiedVersions.join(', '));
     }

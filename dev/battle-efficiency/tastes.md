@@ -145,7 +145,7 @@ node --expose-internals dev/battle-efficiency/tastes.cjs > dev/local/taste-scan.
 node --expose-internals dev/battle-efficiency/taste-duels.cjs dev/local/taste-scan.json > dev/local/taste-duels.json
 ```
 
-[单味试算](tastes.cjs)核对客户端、语言包和形态顺序，并在 `neutral` 写出未舍入的 R5 中性分。`picks.current/default/all/dominant` 对应历史、默认、含联盟与四项均不退步的方案。历史配方取自固定的 [published-tastes.json](../../lib/published-tastes.json)。若未来有新增形态，旧试算中的 `picks.current` 用旧版选择算法补齐，阈值复核将该形态计为无历史配方。`locked` 按讨厌项列出默认总览最优配方、距理想值的差距、一次重抽改善概率和期望变化。[单挑复核](taste-duels.cjs)按楼层和承伤倍率分别输出新旧配方的胜率与各随机种子结果。
+[单味试算](tastes.cjs)核对客户端、语言包和形态顺序，并在 `neutral` 写出未舍入的 R5 中性分。`picks.current/default/all/dominant` 对应历史、默认、含联盟与四项均不退步的方案。历史配方取自固定的 [tastes-v0.7.0.json](tastes-v0.7.0.json)。若未来有新增形态，旧试算中的 `picks.current` 用旧版选择算法补齐，阈值复核将该形态计为无历史配方。`locked` 按讨厌项列出默认总览最优配方、距理想值的差距、一次重抽改善概率和期望变化。[单挑复核](taste-duels.cjs)按楼层和承伤倍率分别输出新旧配方的胜率与各随机种子结果。
 
 [专精阈值复核](taste-thresholds.cjs)独立重放推荐规则。复算 2026-12-17 的上表时，旧版试算文件需另传中性分文件。重新扫描后可直接复用扫描内的中性分。可选的 `--site` 会单独对照站点配方和按发布精度取整的增益，历史参照始终固定。它要求站点与试算的客户端、语言包、形态顺序一致。
 

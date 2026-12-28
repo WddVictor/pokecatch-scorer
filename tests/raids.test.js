@@ -168,18 +168,33 @@ test('market rush returns an empty window without falling back to a lower tier',
   assert.deepEqual(marketSchedule(Date.parse('2026-12-25T04:00:00+08:00')), []);
 });
 
-test('weather preview shows all simultaneous encounters and the next nonempty hour', () => {
+function setTimezone(t, zone) {
+  const previous = process.env.TZ;
+  process.env.TZ = zone;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TZ;
+    else process.env.TZ = previous;
+  });
+}
+
+function activeWeatherIds(time) {
+  return raids.weatherSchedule(Date.parse(time)).find(slot => slot.active)?.events.map(event => event.id) ?? [];
+}
+
+test('weather preview shows all simultaneous encounters and the next nonempty hour', t => {
+  setTimezone(t, 'Asia/Shanghai');
   const at = Date.parse('2026-12-18T14:00:00+08:00');
   const next = at + 7200000;
   const lineup = ms => raids.weatherSchedule(ms).map(slot => [
     slot.start, slot.active, slot.events.map(event => event.id),
   ]);
-  assert.deepEqual(lineup(at - 1), [[at, false, [73591, 73341, 73621]]]);
-  assert.deepEqual(lineup(at), [[at, true, [73591, 73341, 73621]], [next, false, [71301, 73191]]]);
+  assert.deepEqual(lineup(at - 1), [[at - 3600000, true, [70801]], [at, false, [73591, 73341, 73621, 73191]]]);
+  assert.deepEqual(lineup(at), [[at, true, [73591, 73341, 73621, 73191]], [next, false, [71301, 73191]]]);
   assert.deepEqual(lineup(at + 3600000), [[next, false, [71301, 73191]]]);
 });
 
-test('weather forecast lists every nonempty batch in the next 24 hours', () => {
+test('weather forecast lists every nonempty batch in the next 24 hours', t => {
+  setTimezone(t, 'Asia/Shanghai');
   const at = Date.parse('2026-12-18T14:00:00+08:00');
   const lineup = ms => raids.weatherForecast(ms).map(slot => [
     slot.start, slot.active, slot.events.map(event => event.id),
@@ -190,35 +205,79 @@ test('weather forecast lists every nonempty batch in the next 24 hours', () => {
     '2026-12-18T09:00:00.000Z',
     '2026-12-18T11:00:00.000Z',
     '2026-12-18T12:00:00.000Z',
+    '2026-12-18T15:00:00.000Z',
     '2026-12-18T16:00:00.000Z',
     '2026-12-18T18:00:00.000Z',
     '2026-12-18T19:00:00.000Z',
     '2026-12-18T20:00:00.000Z',
     '2026-12-18T21:00:00.000Z',
     '2026-12-18T22:00:00.000Z',
+    '2026-12-18T23:00:00.000Z',
     '2026-12-19T00:00:00.000Z',
     '2026-12-19T02:00:00.000Z',
     '2026-12-19T03:00:00.000Z',
+    '2026-12-19T04:00:00.000Z',
     '2026-12-19T05:00:00.000Z',
   ];
   const full = lineup(at);
   assert.deepEqual(full.map(([start]) => new Date(start).toISOString()), expectedStarts);
   assert.equal(full[0][1], true);
-  assert.deepEqual(full[0][2], [73591, 73341, 73621]);
+  assert.deepEqual(full[0][2], [73591, 73341, 73621, 73191]);
   assert.equal(full[1][1], false);
   assert.deepEqual(full[1][2], [71301, 73191]);
+  // Slowbro qualifies through both the Mega event and natural rain in this hour.
+  assert.deepEqual(full.find(([start]) => start === Date.parse('2026-12-18T11:00Z'))[2], [70801]);
   assert.ok(full.every(([start]) => start >= at && start <= at + 24 * 3600000));
 
   const before = lineup(at - 1);
-  assert.equal(before[0][0], at);
-  assert.equal(before[0][1], false);
+  assert.deepEqual(before[0], [at - 3600000, true, [70801]]);
+  assert.deepEqual(before[1], [at, false, full[0][2]]);
   assert.equal(before.at(-1)[0], full.at(-1)[0]);
 });
 
-test('weather events do not repeat across consecutive successful hourly rolls', () => {
+test('the Mega event roll skips the second hour of a Gyarados streak', t => {
+  setTimezone(t, 'Asia/Shanghai');
   const schedule = raids.weatherSchedule(Date.parse('2026-12-19T06:45:00+08:00'));
   assert.deepEqual(schedule[0].events.map(event => event.id), [71301]);
-  assert.equal(schedule[1].start, Date.parse('2026-12-19T08:00:00+08:00'));
+  assert.equal(schedule[1].start, Date.parse('2026-12-19T07:00:00+08:00'));
+  assert.deepEqual(schedule[1].events.map(event => event.id), [70801]);
+});
+
+test('chapter rain adds Slowbro and Sharpedo and summit snow adds Glalie', t => {
+  setTimezone(t, 'Asia/Shanghai');
+  assert.deepEqual(activeWeatherIds('2026-12-28T02:00:00+08:00'), [70801, 71301, 73621, 73191]);
+  // The next snow slot has no successful Mega event roll for Glalie.
+  assert.deepEqual(activeWeatherIds('2026-12-28T04:00:00+08:00'), [70801, 73621]);
+});
+
+test('Slowbro can appear in neighboring natural rain and Mega event slots', t => {
+  setTimezone(t, 'Asia/Shanghai');
+  const now = Date.parse('2026-12-28T12:00:00+08:00');
+  assert.deepEqual(raids.weatherSchedule(now).map(slot => [
+    slot.start, slot.active, slot.events.map(event => event.id),
+  ]), [
+    [now, true, [70801, 73621]],
+    [Date.parse('2026-12-28T13:00:00+08:00'), false, [70801]],
+  ]);
+  assert.deepEqual(activeWeatherIds('2026-12-28T14:00:00+08:00'), [73591, 70181]);
+});
+
+test('natural weather removes sun at night using the viewer’s local time', t => {
+  setTimezone(t, 'Asia/Shanghai');
+  assert.deepEqual(activeWeatherIds('2026-12-28T04:00Z'), [70801, 73621]);
+  process.env.TZ = 'UTC';
+  assert.deepEqual(activeWeatherIds('2026-12-28T04:00Z'), [70801, 73621, 73191]);
+});
+
+test('the active slot changes weather at local sunrise and nightfall in a half-hour zone', t => {
+  setTimezone(t, 'Asia/Kolkata');
+  const sunriseSlot = Date.parse('2027-01-06T02:00Z');
+  const upcoming = raids.weatherForecast(Date.parse('2027-01-06T01:59Z')).find(slot => slot.start === sunriseSlot);
+  assert.deepEqual(upcoming?.events.map(event => event.id), [73191]);
+  assert.deepEqual(activeWeatherIds('2027-01-06T02:29Z'), [73191]);
+  assert.deepEqual(activeWeatherIds('2027-01-06T02:30Z'), []);
+  assert.deepEqual(activeWeatherIds('2027-01-14T14:29Z'), []);
+  assert.deepEqual(activeWeatherIds('2027-01-14T14:30Z'), [73191]);
 });
 
 test('weather encounters use the in-game map numbers and localized chapter names', () => {
@@ -239,4 +298,9 @@ test('weather encounters use the in-game map numbers and localized chapter names
       assert.ok(labels[`raid.place.${key}`], locale + ' ' + key);
     }
   }
+});
+
+test('Kanto rain uses the lake, prairie and forest weights in chapter five', () => {
+  // Rain has weight 8 and storms have weight 2. This slot rolls 0.78846.
+  assert.ok(activeWeatherIds('2027-01-04T07:00Z').includes(70801));
 });

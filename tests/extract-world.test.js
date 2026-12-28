@@ -237,7 +237,7 @@ test(
     });
 
     assert.ok(real.pokemon.length > 600);
-    assert.equal(biomes.length, 6);
+    assert.ok(biomes.length >= 6);
     assert.ok(biomes.every((biome) => biome.guardIds.length > 0));
     assert.equal(tower.bossEvery, 10);
     assert.deepEqual(tower.rankCurve[0], [35, 0]);

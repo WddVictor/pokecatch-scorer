@@ -187,7 +187,7 @@
 
     'boards.bosses.title': 'Boss columns',
     'boards.bosses.sub': '{region} · {count} bosses · ranked by each boss’s mean offense/defense',
-    'boards.biomes.title': 'Six biomes',
+    'boards.biomes.title': '{count} biomes',
     'boards.biomes.sub': 'Each biome shows its best trio, Team A/B strips, and filtered per-Pokémon rankings',
     'boards.league.title': 'Trainer columns',
     'boards.league.sub': '{region} · {count} trainers · at most one Legendary/Mythical per team',

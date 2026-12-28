@@ -598,10 +598,12 @@ function validateScores(scores, options = {}) {
         `Strict validation requires more than 40 bosses (got ${scores.bosses.length})`,
       );
     }
-    if (scores.biomes.length !== 6) {
-      throw new Error(
-        `Strict validation requires exactly 6 biomes (got ${scores.biomes.length})`,
-      );
+    const expected = options.biomeIds;
+    if (scores.biomes.length < 6 || (expected && (
+      scores.biomes.length !== expected.length
+      || scores.biomes.some((biome, i) => biome.id !== expected[i])
+    ))) {
+      throw new Error('Strict validation requires all Underground biomes in client order');
     }
     if (tower.opponents <= 200) {
       throw new Error(
@@ -673,4 +675,4 @@ function validateLocaleNames(locales, scores) {
   return { warnings: [] };
 }
 
-module.exports = { validateScores, validateLocaleNames };
+module.exports = { validateScores, validateLocaleNames, validateTastePair };

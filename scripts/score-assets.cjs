@@ -236,6 +236,7 @@ function readScoreBundle(outputPath) {
 }
 
 module.exports = {
+  writeAtomic,
   createScoreAssets,
   localeAssetText,
   writeScoreAssets,

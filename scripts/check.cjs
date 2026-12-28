@@ -6,6 +6,7 @@ const { CLIENT_PACK_LOCALES, LOCALE_CODES } = require('../docs/i18n.js');
 const { runUpdate } = require('./update.cjs');
 const { validateScores } = require('./validate.cjs');
 const { readScoreBundle } = require('./score-assets.cjs');
+const { validateHistory } = require('./published-tastes.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const SITE_REQUIRED_FILES = [
@@ -102,6 +103,9 @@ function runCheck(options = {}) {
   const outputPath = input.outputPath
     ? path.resolve(input.outputPath)
     : path.join(docsDir, 'scores.js');
+  if (outputPath === path.join(ROOT, 'docs', 'scores.js')) {
+    validateHistory(require('../lib/published-tastes.json'), require('../package.json').version);
+  }
 
   const bundlePath = input.bundle
     ? path.resolve(input.bundle)

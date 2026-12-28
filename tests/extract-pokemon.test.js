@@ -73,6 +73,63 @@ test('reads statically appended evolution links for form learnsets', () => {
   assert.ok(form.moves.includes('poison-sting'));
 });
 
+test('reads evolution links written to the backing object of the export proxy', () => {
+  const clientSource = 'const box = new Proxy({}, {get:function(obj,key){if (own(key)) return storage[key];}});\n'
+    + fixture.clientSource.replace(/\ba\.(?=\w+=)/g, 'box.')
+    + '\nstorage.EVOLUTIONS[2]=[...storage.EVOLUTIONS[2]||[],{to:202,level:30}];';
+  const result = extractPokemon({ ...fixture, clientSource });
+  assert.ok(result.pokemon.find((entry) => entry.id === 202).moves.includes('poison-sting'));
+});
+
+test('omits the underground record date while keeping scoring fields strict', () => {
+  const clientSource = fixture.clientSource.replace('UNDERGROUND:{', 'UNDERGROUND:{RECORD_FROM:Date.UTC(2026,11,8),');
+  const { constants } = extractPokemon({ ...fixture, clientSource });
+  assert.equal(Object.hasOwn(constants.underground, 'RECORD_FROM'), false);
+  assert.equal(constants.underground.GUARD_POOL, 10);
+  assert.throws(
+    () => extractPokemon({ ...fixture, clientSource: clientSource.replace('GUARD_POOL:10', 'GUARD_POOL:runGame()') }),
+    /Unsupported data expression/,
+  );
+});
+
+function withRuntimeLearnRules(exclusions, overrides) {
+  return fixture.clientSource.replace('[1,"ember"],[15,"flamethrower"]', '[1,"ember"],[15,"flamethrower"],[20,"hypnosis"]') + `
+    !function(){
+      const exclude=${exclusions}, levels=${overrides};
+      const getLearn=mon=>{
+        const known=mon.learn.filter(row=>!exclude[mon.id]?.includes(row[1])).map(row=>[...row]);
+        for(const [move,level] of Object.entries(levels[mon.id]||levels[mon.mega?a.FORMS?.baseOf?.(mon.id):0]||{})){
+          const row=known.find(entry=>entry[1]===move);
+          row?mon.mega||(row[0]=level):known.push([level,move,mon.id]);
+        }
+        return known;
+      };
+      for(const mon of a.POKEDEX){
+        let cached;
+        Object.defineProperty(mon,"learnAll",{get:()=>cached||=getLearn(mon)});
+      }
+      throw new Error("Client runtime must stay unexecuted");
+    }();
+  `;
+}
+
+test('applies runtime learnset overrides with Mega fallback and the level cap', () => {
+  const clientSource = withRuntimeLearnRules('{2:["hypnosis"]}', '{2:{inferno:49,flamethrower:101}}');
+  const result = extractPokemon({ ...fixture, clientSource });
+  const pokemon = new Map(result.pokemon.map((entry) => [entry.id, entry]));
+  assert.ok(pokemon.get(2).moves.includes('inferno'));
+  assert.ok(!pokemon.get(2).moves.includes('flamethrower'));
+  assert.ok(!pokemon.get(2).moves.includes('hypnosis'));
+  assert.ok(pokemon.get(701).moves.includes('inferno'));
+  assert.ok(pokemon.get(701).moves.includes('flamethrower'));
+  assert.ok(pokemon.get(202).moves.includes('hypnosis'));
+});
+
+test('rejects a call in a runtime learnset table', () => {
+  const clientSource = withRuntimeLearnRules('{}', '{2:{inferno:runGame()}}');
+  assert.throws(() => extractPokemon({ ...fixture, clientSource }), /Unsupported data expression/);
+});
+
 test('derives rarity, shiny eligibility, and mode eligibility', () => {
   const one = byId(1);
   const two = byId(2);
@@ -211,7 +268,7 @@ test('fails loudly when a required client or language anchor is missing', () => 
       ...fixture,
       clientSource: fixture.clientSource.replace('a.POKEDEX=', 'a.POKEDXX='),
     }),
-    /Missing a\.POKEDEX=/,
+    /Missing client export POKEDEX/,
   );
   assert.throws(
     () => extractPokemon({

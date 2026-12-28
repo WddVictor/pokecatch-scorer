@@ -187,7 +187,7 @@
 
     'boards.bosses.title': 'Boss 分栏',
     'boards.bosses.sub': '{region} · {count} 个 Boss · 按各 Boss 的攻防平均分排序',
-    'boards.biomes.title': '六大生态',
+    'boards.biomes.title': '{count} 个生态',
     'boards.biomes.sub': '每个生态展示最佳三人队、A/B 队与过滤后的单只排名',
     'boards.league.title': '训练家分栏',
     'boards.league.sub': '{region} · {count} 位训练家 · 每队最多一只传说/幻之宝可梦',

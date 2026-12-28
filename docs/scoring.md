@@ -41,9 +41,9 @@ Boss 战、地下、竞技塔、联盟分别占 **2、2、1、1 份**。默认�
 - 能力横条默认显示满配数值。可分别切换 R5 和推荐口味来预览能力变化，闪光加成保持不变。预览不影响评分和排名。排名、闪光和口味倍率相乘，最后向下取整。HP 只受排名和闪光影响。例如满配闪光个体喜欢的能力在 R5 基础上乘 1.2 × 1.2，讨厌的能力乘 1.2 × 0.8。
 - 口味收益的对照组和试验组都使用满配榜的闪光条件。联盟也重新计算满配闪光条件下的 R5 中性口味对局中位数。
 - **一只形态，一套配方。** 离线枚举 20 组不同的喜欢项与讨厌项。每组沿用完整 R5 中性阵容的对局中位数，逐玩法减去同一形态的 R5 中性分。口味综合收益固定按 Boss 战、地下、竞技塔、联盟 2∶2∶1∶1 计算，只计有数据的玩法。切换玩法、地区或筛选条件都不会改变推荐。
-- **先选通用配方。** 在各玩法都不低于中性的组合中，选综合收益最高的一组。若每组都有掉分，先把最差一项的损失降到最低，再比综合收益，不再调整强项。综合收益相同优先原配方，再按固定枚举顺序选择。
+- **先选通用配方。** 在各玩法都不低于中性的组合中，选综合收益最高的一组。若每组都有掉分，先把最差一项的损失降到最低，再比综合收益，不再调整强项。综合收益相同优先上次正式发布的配方，再按固定枚举顺序选择。
 - **兼顾强项。** 看各玩法 R5 中性分在未筛选的上榜形态中排第几，同分并列。最佳名次唯一时，取该玩法分数最高的合格配方，同分优先综合收益高者。合格要求各项都不低于中性，且相对通用配方综合少不超过 0.25 分、任一玩法少不超过 1 分。强项至少多得 0.25 分才采用这项调整。并列强项和未上榜形态跳过调整。
-- **减少重复培养。** 历史配方也符合上述条件，且强项比拟选方案落后不足 0.25 分时，优先保留历史配方。没有唯一强项时也保留合格的历史配方。两个损失上限的比较对象是本次通用配方，旧版本的分差可能更大。
+- **减少重复培养。** 按形态 ID 查找上一次正式发布的推荐。旧配方符合上述条件，且强项比拟选方案落后不足 0.25 分时，优先保留。没有唯一强项时也保留合格的旧配方。新增形态跳过保留步骤。两个损失上限的比较对象是本次通用配方，旧版本的分差可能更大。
 - **读懂浮窗和详情。** 两列收益都以该形态的 R5 中性口味为基准。浮窗和详情页「概览」都用绿色表示喜欢、红色表示讨厌。「推荐收益」显示推荐组合在该玩法的预计加减分。推荐组合在 20 组中得分最高或并列最高时，「最优组合」栏只显示「已最优」。其他情况下会列出最优组合及其收益，喜欢在前，讨厌在后。例如两列分别为 +2.32 和 +3.04，专练该玩法预计能再多得 0.72 分。单项最优可能降低其他玩法的分数，满配榜仍采用综合推荐。
 
 ### Bosses（Boss 战）
@@ -57,10 +57,10 @@ Boss 战、地下、竞技塔、联盟分别占 **2、2、1、1 份**。默认�
 
 ### Underground（地下）
 
-- 当前客户端有六个生态（水淹、火山、晶洞、幽暗、远古、回廊），每个生态有野生池与守卫池。野生池由客户端标记可作地下对手、与生态属性有交集、且非传说、非幼年、已完全进化的基础形态组成，双属性只会记一次；每 10 场普通战后出现一次守卫（占 1/11 权重），守卫全属性 ×2。
-- 单个生态的原始值为：进攻 = `1 / 加权几何平均回合数`，防守 = `有效 HP / 加权几何平均承伤`。两项分别按完整候选名单归一化，取平均后再对六个生态汇总；单只生态评分使用生态对手池，不叠加层数缩放。
+- 每个生态包含三种属性，每种属性出现在两个生态中。每个生态都有野生池和守卫池。野生池由客户端标记可作地下对手、与生态属性有交集、且非传说、非幼年、已完全进化的基础形态组成，双属性只会记一次；每 10 场普通战后出现一次守卫（占 1/11 权重），守卫全属性 ×2。
+- 单个生态的原始值为：进攻 = `1 / 加权几何平均回合数`，防守 = `有效 HP / 加权几何平均承伤`。两项分别按完整候选名单归一化，取平均后再对全部生态汇总；单只生态评分使用生态对手池，不叠加层数缩放。
 - 队伍连战模拟从第 100 层开始并模拟到第 500 层，受客户端 FLOORS 上限约束。对手从 100 层起每 50 层提升 1 个排名，最高排名 5。超过 350 层后，在 ×1.15⁵ 之上再乘 1 + 0.01 × (层数 − 350)。按 EXTRA_FIGHTS 在第 250 层后逐步增加野战，400 层起每层增加两场。额外野战先于营地回血和守卫战。非守卫层以 17% 概率出现营地，守卫战前回满 HP。HP 跨战斗继承，状态、速度、命中和属性都会影响消耗。
-- 每队 3 只，最多一只 Mega，同时遵守客户端 single 形态互斥和 teamApart 约束。六个生态的 A 队先分配以最大化总层数，B 队从剩余宝可梦中选出。每个生态展示最佳三人队与 A/B 队。
+- 每队 3 只，最多一只 Mega，同时遵守客户端 single 形态互斥和 teamApart 约束。先为全部生态分配 A 队，目标是让总层数尽可能高，再从剩余宝可梦中分配 B 队。所有生态的 A/B 队成员互不重复。每个生态展示最佳三人队与 A/B 队。
 
 ### Tower（竞技塔）
 
@@ -130,9 +130,9 @@ Select at least one mode. Only selected modes with a score contribute their shar
 - Stat bars show the max build by default. Preview R5 and the recommended tastes independently with a fixed Shiny bonus. Preview settings leave scores and ranks unchanged. Rank, Shiny and taste multipliers apply before rounding down. HP scales with rank and Shiny status only. For example, at max build a Shiny Pokémon's liked stat gets a multiplier of 1.2 × 1.2 on top of R5, and the disliked stat gets 1.2 × 0.8.
 - Both sides of each taste comparison use the max-build Shiny assumptions. League also recomputes its neutral R5 matchup medians with those bonuses.
 - **One pair per form.** Evaluate all 20 distinct liked and disliked pairs offline using the full neutral R5 roster's matchup medians. Subtract the same form's neutral R5 grade in each mode. Overall taste gain always weights Bosses, Underground, Tower and League by 2, 2, 1 and 1, using all available modes. Changing modes, regions or filters leaves the pair unchanged.
-- **Choose a general pair first.** Maximize overall gain among pairs that hold or improve every mode versus neutral. If every pair loses points somewhere, minimize the loss in the worst mode, then maximize overall gain and skip specialization. Break equal overall gains by preferring the historical pair, then fixed enumeration order.
+- **Choose a general pair first.** Maximize overall gain among pairs that hold or improve every mode versus neutral. If every pair loses points somewhere, minimize the loss in the worst mode, then maximize overall gain and skip specialization. Break equal overall gains by preferring the pair from the last published release, then fixed enumeration order.
 - **Consider the strongest mode.** Rank each neutral R5 mode score among unfiltered public forms, sharing ranks on ties. For a unique best rank, prefer the highest score in that mode among eligible pairs, breaking ties by overall gain. Eligible pairs hold every mode versus neutral and trail the general pair by at most 0.25 points overall and 1 point in any mode. Specialize only for a gain of at least 0.25 points in the strongest mode. Skip this step for tied best ranks and unranked forms.
-- **Limit retraining.** Keep an eligible historical pair when it trails the proposed pair by less than 0.25 points in the strongest mode or there is no unique strongest mode. The loss limits refer to the current general pair. Differences from a previous release can be larger.
+- **Limit retraining.** Look up the last published recommendation by form ID. Keep it if eligible and less than 0.25 points behind the proposed pair in the strongest mode, or if eligible with no unique strongest mode. New forms skip this step. The loss limits refer to the current general pair. Differences from a previous release can be larger.
 - **Reading the comparison.** The popover and details compare both pairs against the same form's neutral R5 score. When the recommended pair ranks first or ties for first among all 20 pairs in a mode, both views show its gain and “Already optimal”. Otherwise, both show the best pair and its gain, with the liked flavor first in green and the disliked flavor second in red. For example, gains of +2.32 and +3.04 mean specializing could add another 0.72 points in that mode. Other modes may lose points, so the max-build board keeps the overall recommendation.
 
 ### Bosses
@@ -146,10 +146,10 @@ Boss recap shows the selected form’s expected results per round against one bo
 
 ### Underground
 
-- The current client has six biomes (Flooded, Volcanic, Crystal, Shadowy, Ancient, Galleries), each with a wild pool and a guard pool. The wild pool contains client-flagged Underground opponents that share a biome type and are non-Legendary, non-baby, fully evolved base species; dual-type species appear once. Every 10 normal fights triggers a guard (1/11 weight), and guards get ×2 to all stats.
-- For one biome, raw offense = `1 / weighted geometric mean rounds`, and raw defense = `effective HP / weighted geometric mean incoming`. Both are normalized over the full candidate roster and averaged, then aggregated across the six biomes. Individual biome scores use the biome opponent pool without floor scaling.
+- Each biome covers three types and has a wild pool and a guard pool. Each type appears in two biomes. The wild pool contains client-flagged Underground opponents that share a biome type and are non-Legendary, non-baby, fully evolved base species; dual-type species appear once. Every 10 normal fights triggers a guard (1/11 weight), and guards get ×2 to all stats.
+- For one biome, raw offense = `1 / weighted geometric mean rounds`, and raw defense = `effective HP / weighted geometric mean incoming`. Both are normalized over the full candidate roster and averaged, then aggregated across all biomes. Individual biome scores use the biome opponent pool without floor scaling.
 - Team endurance runs from floor 100 through floor 500, subject to the client’s FLOORS limit. Opponents gain one rank per 50 floors after floor 100, up to rank 5. Above floor 350, the rank-5 multiplier is further scaled by 1 + 0.01 × (floor − 350). EXTRA_FIGHTS adds more wild encounters after floor 250, reaching two extra fights per floor from floor 400. Extra fights precede camp healing and guard fights. Non-guard floors have a 17% chance of a camp, and guard fights start at full HP. HP carries between encounters, with status, speed, accuracy, and types affecting the cost.
-- Teams have 3 members and at most one Mega, subject to the client’s single form exclusivity and teamApart restrictions. A teams are assigned first across all six biomes to maximize total depth. B teams come from the remaining roster. Each biome displays its best trio and its A and B teams.
+- Teams have 3 members and at most one Mega, subject to the client’s single form exclusivity and teamApart restrictions. Team A is chosen across all biomes with the goal of maximizing total depth. Team B uses the remaining roster. No member repeats across any A or B team. Each biome displays its best trio and its A and B teams.
 
 ### Tower
 

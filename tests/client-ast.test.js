@@ -3,11 +3,19 @@ const assert = require('node:assert/strict');
 const { parse } = require('internal/deps/acorn/acorn/dist/acorn');
 const {
   bindingsAt,
+  extractClientExport,
   extractLiteral,
   extractNode,
   readLiteral,
   sha256,
 } = require('../lib/client-ast.cjs');
+
+test('extractClientExport reads an assignment under a renamed export identifier', () => {
+  const source = 'if (cache.CONFIG == other) throw new Error(); $data2.CONFIG = {value:2};';
+  const { owner, node } = extractClientExport(source, 'CONFIG');
+  assert.equal(owner, '$data2');
+  assert.deepEqual(readLiteral(node, source), { value: 2 });
+});
 
 test('extractLiteral reads declarative object literals', () => {
   const source = 'a.X={a:1,b:!0,c:-2,d:`hi`};';

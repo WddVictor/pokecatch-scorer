@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { MODES, MODE_WEIGHTS } = require('../../docs/state.js');
-const publishedTastes = require('../../lib/published-tastes.json');
+const publishedTastes = require('./tastes-v0.7.0.json');
 const { readScoreBundle } = require('../../scripts/score-assets.cjs');
 
 const DEFAULT_CAPS = { overall: 0.25, mode: 1 };

@@ -4,7 +4,7 @@ const { availableParallelism } = require('node:os');
 const { createRules, TASTE_STATS } = require('../../lib/rules.cjs');
 const { createTasteContext, pickTaste } = require('../../lib/score-tastes.cjs');
 const { evaluateInWorkers } = require('../../lib/taste-workers.cjs');
-const publishedTastes = require('../../lib/published-tastes.json');
+const publishedTastes = require('./tastes-v0.7.0.json');
 const { readInputs } = require('./replay.cjs');
 const { MODES, DEFAULT_FIELDS, MODE_WEIGHTS } = require('../../docs/state.js');
 

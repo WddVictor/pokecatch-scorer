@@ -187,7 +187,7 @@
 
     'boards.bosses.title': 'Boss 欄位',
     'boards.bosses.sub': '{region} · {count} 個 Boss · 按各 Boss 的攻防平均分排序',
-    'boards.biomes.title': '六大生態',
+    'boards.biomes.title': '{count} 個生態',
     'boards.biomes.sub': '每個生態展示最佳三人隊、A/B 隊與篩選後的單隻排名',
     'boards.league.title': '訓練家欄位',
     'boards.league.sub': '{region} · {count} 位訓練家 · 每隊最多一隻傳說/幻之寶可夢',

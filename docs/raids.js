@@ -26,6 +26,15 @@
     { key: 'sharpedonite', id: 73191, region: 'hoenn', chapter: 9 },
   ];
 
+  // 0.6.35 MegaChapters adds natural rain and snow for these routes.
+  // WEATHER.roll uses the global chapter index and sums the region-adjusted
+  // weights of the chapter's routes. Keep the client's insertion order.
+  const naturalWeather = {
+    slowbronite: { seed: 'ch4', when: 'rain', weights: { rain: 8, storm: 2 } }, // Route 12-13
+    glalitite: { seed: 'ch38', when: 'snow', weights: { rain: 8, sun: 5, storm: 2, fog: 3, snow: 1 } }, // Mt. Pyre summit
+    sharpedonite: { seed: 'ch39', when: 'rain', weights: { rain: 6, sun: 5, storm: 1.5 } }, // Route 124
+  };
+
   function fnv1a(seed) {
     let hash = 2166136261;
     for (const char of seed) {
@@ -34,27 +43,51 @@
     return hash >>> 0;
   }
 
-  function weatherRoll(key, slot) {
+  function weatherRoll(seed) {
     // WEATHER.chance uses FNV-1a followed by the MurmurHash3 finalizer.
-    let hash = fnv1a('mraid:' + key + '|' + slot);
+    let hash = fnv1a(seed);
     hash = Math.imul(hash ^ (hash >>> 16), 2246822507);
     hash = Math.imul(hash ^ (hash >>> 13), 3266489909);
     return ((hash ^ (hash >>> 16)) >>> 0) / 4294967296;
+  }
+
+  function passesWeatherRoll(seed, slot, threshold, limit) {
+    // Each client roll enables alternate hours within its own streak.
+    let streak = 0;
+    while (streak < limit && weatherRoll(seed + '|' + (slot - streak)) < threshold) streak++;
+    return streak % 2 === 1;
+  }
+
+  function isNight(date) {
+    const localHour = date.getHours();
+    return localHour < 8 || localHour >= 20;
+  }
+
+  function hasNaturalWeather(config, slot, night) {
+    if (!config || !passesWeatherRoll(config.seed, slot, 0.54, 64)) return false;
+    const weights = Object.entries(config.weights).filter(([weather]) => weather !== 'sun' || !night);
+    const total = weights.reduce((sum, [, weight]) => sum + weight, 0);
+    let roll = weatherRoll(slot + '|' + config.seed) * total;
+    // The target routes support their required weather directly. The client's
+    // fallbacks for other results cannot produce the required weather here.
+    for (const [weather, weight] of weights) {
+      roll -= weight;
+      if (roll <= 0) return weather === config.when;
+    }
+    return false;
   }
 
   function weatherSchedule(now, { all = false } = {}) {
     const current = Math.floor(now / hour);
     const slots = [];
     for (let slot = current; slot <= current + 24; slot++) {
-      const events = encounters.filter(({ key }) => {
-        // Within a streak the client enables alternate hours, starting with the first.
-        let streak = 0;
-        while (streak < 16 && weatherRoll(key, slot - streak) < 0.075) streak++;
-        return streak % 2 === 1;
-      });
+      const active = slot === current;
+      const night = isNight(new Date(active ? now : slot * hour));
+      const events = encounters.filter(({ key }) => passesWeatherRoll('mraid:' + key, slot, 0.075, 16)
+        || hasNaturalWeather(naturalWeather[key], slot, night));
       if (!events.length) continue;
-      slots.push({ start: slot * hour, active: slot === current, events });
-      if (!all && slot > current) break;
+      slots.push({ start: slot * hour, active, events });
+      if (!all && !active) break;
     }
     return slots;
   }
@@ -196,6 +229,7 @@
     let forecastHour;
     let forecastOffset;
     let forecastDate;
+    let forecastNight;
 
     function slotLabel(range, active) {
       const row = doc.createElement('div');
@@ -352,13 +386,16 @@
       const local = new Date(now);
       const offset = local.getTimezoneOffset();
       const offsetChanged = forecastOffset !== undefined && forecastOffset !== offset;
-      // Local midnight can fall between UTC hours in half-hour and quarter-hour zones.
-      if (forecastHour !== slot || offsetChanged || forecastDate !== local.getDate()) {
+      const night = isNight(local);
+      const forecastChanged = forecastHour !== slot || offsetChanged || forecastDate !== local.getDate();
+      // Local midnight and weather's day/night transitions can fall between UTC hours.
+      if (forecastChanged || forecastNight !== night) {
         renderWeather(now);
-        if (marketSection) renderMarket(now);
+        if (marketSection && forecastChanged) renderMarket(now);
         forecastHour = slot;
         forecastOffset = offset;
         forecastDate = local.getDate();
+        forecastNight = night;
       }
       if (now >= end || (offsetChanged && !legendary.hidden)) refresh(parisDay(now));
     }

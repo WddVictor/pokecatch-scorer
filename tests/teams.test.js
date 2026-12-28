@@ -831,3 +831,33 @@ test('buildUndergroundTeams fails loudly when B cannot be disjoint from A', () =
     /Unable to assign disjoint Underground B teams/,
   );
 });
+
+test('disjoint team search resolves contested members across twelve biomes by total depth', () => {
+  const { selectDisjointTeams } = require('../lib/teams.cjs');
+  const lists = Array.from({ length: 12 }, (_, i) => [
+    { team: [0, 1, 2], depth: 100 + i },
+    { team: [3 + i * 3, 4 + i * 3, 5 + i * 3], depth: 99 },
+  ]);
+  const expected = lists.map((list, i) => list[i === 11 ? 0 : 1].team);
+  assert.deepEqual(selectDisjointTeams(lists), expected);
+  assert.equal(selectDisjointTeams(lists.map((list) => list.slice(0, 1))), null);
+});
+
+test('disjoint team search keeps the earliest choice in biome order for a tie', () => {
+  const { selectDisjointTeams } = require('../lib/teams.cjs');
+  const lists = [
+    [{ team: [0, 1, 2], depth: 15 }, { team: [3, 4, 5], depth: 10 }],
+    [{ team: [0, 6, 7], depth: 14 }, { team: [8, 9, 10], depth: 9 }],
+  ];
+  assert.deepEqual(selectDisjointTeams(lists), [[0, 1, 2], [8, 9, 10]]);
+});
+
+test('disjoint team search rejects oversubscribed members even with plenty of reserves', () => {
+  const { selectDisjointTeams } = require('../lib/teams.cjs');
+  // Six teams must all use one of the same five members. Private reserves
+  // make the roster large enough but cannot solve the conflict.
+  const lists = Array.from({ length: 6 }, (_, i) => Array.from({ length: 5 }, (_, m) => ({
+    team: [m, 10 + 2 * i, 11 + 2 * i], depth: 100 - m,
+  })));
+  assert.equal(selectDisjointTeams(lists), null);
+});
