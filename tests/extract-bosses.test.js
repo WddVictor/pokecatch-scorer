@@ -160,7 +160,7 @@ test(
         en: fs.readFileSync(enPath, 'utf8'),
       },
     });
-    const verifiedVersions = ['0.6.25', '0.6.251', '0.6.252', '0.6.292', '0.6.35'];
+    const verifiedVersions = ['0.6.25', '0.6.251', '0.6.252', '0.6.292', '0.6.35', '0.6.351', '0.6.353'];
     if (!verifiedVersions.includes(real.meta.clientVersion)) {
       return context.skip('Mewtwo reference is for clients ' + verifiedVersions.join(', '));
     }

@@ -489,8 +489,13 @@ p {
 }
 
 .weather-list,
-.weather-list + .forecast-slot {
+.weather-list + .forecast-slot,
+.weather-hint {
   grid-column: 1 / -1;
+}
+
+.weather-hint {
+  margin: 3px 0 0;
 }
 
 .weather-list + .forecast-slot::before {

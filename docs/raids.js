@@ -77,17 +77,45 @@
     return false;
   }
 
+  function weatherEvents(slot, night) {
+    return encounters.filter(({ key }) => passesWeatherRoll('mraid:' + key, slot, 0.075, 16)
+      || hasNaturalWeather(naturalWeather[key], slot, night));
+  }
+
+  function weatherIntervals(slot) {
+    const start = slot * hour;
+    const end = start + hour;
+    const night = isNight(new Date(start));
+    const events = weatherEvents(slot, night);
+    if (night === isNight(new Date(end - 1))) return [{ start, end, events }];
+
+    const later = weatherEvents(slot, !night);
+    if (later.length === events.length && later.every((event, i) => event === events[i])) {
+      return [{ start, end, events }];
+    }
+
+    // In some time zones 08:00 or 20:00 local time falls inside a UTC hour.
+    let low = start;
+    let high = end - 1;
+    while (high - low > 1) {
+      const mid = Math.floor((low + high) / 2);
+      if (isNight(new Date(mid)) === night) low = mid;
+      else high = mid;
+    }
+    return [{ start, end: high, events }, { start: high, end, events: later }];
+  }
+
   function weatherSchedule(now, { all = false } = {}) {
     const current = Math.floor(now / hour);
     const slots = [];
     for (let slot = current; slot <= current + 24; slot++) {
-      const active = slot === current;
-      const night = isNight(new Date(active ? now : slot * hour));
-      const events = encounters.filter(({ key }) => passesWeatherRoll('mraid:' + key, slot, 0.075, 16)
-        || hasNaturalWeather(naturalWeather[key], slot, night));
-      if (!events.length) continue;
-      slots.push({ start: slot * hour, active, events });
-      if (!all && !active) break;
+      for (const interval of weatherIntervals(slot)) {
+        const { start, end, events } = interval;
+        if (!events.length || end <= now || start > now + 24 * hour) continue;
+        const active = start <= now;
+        slots.push({ ...interval, active });
+        if (!all && !active) return slots;
+      }
     }
     return slots;
   }
@@ -119,9 +147,9 @@
   const localDate = value => value.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit' });
   const timeOptions = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
 
-  function forecastTime(start, now, t) {
+  function forecastTime(start, now, t, end = start + hour) {
     const from = new Date(start);
-    const to = new Date(start + hour);
+    const to = new Date(end);
     const today = new Date(now);
     const tomorrow = new Date(now);
     tomorrow.setDate(today.getDate() + 1);
@@ -218,6 +246,7 @@
     let generation = 0;
 
     const weather = doc.getElementById('weather-megas');
+    const weatherHint = doc.getElementById('weather-hint');
     const weatherMore = doc.getElementById('weather-more');
     const weatherPopover = doc.getElementById('weather-popover');
     const weatherForecastList = doc.getElementById('weather-forecast');
@@ -269,7 +298,7 @@
     function renderWeatherEntries(container, slots, now, grouped = false) {
       container.replaceChildren();
       for (const slot of slots) {
-        const { day, range } = forecastTime(slot.start, now, t);
+        const { day, range } = forecastTime(slot.start, now, t, slot.end);
         const label = slotLabel(range, slot.active);
         label.prepend(day);
         const list = doc.createElement('div');
@@ -524,6 +553,7 @@
       doc.getElementById('raid-label').textContent = t('raid.label');
       doc.getElementById('raid-title').textContent = t('raid.title');
       doc.getElementById('weather-title').textContent = t('raid.weather');
+      if (weatherHint) weatherHint.textContent = t('raid.weatherHint');
       if (weatherMore) {
         weatherMore.title = t('raid.more');
         weatherMore.setAttribute?.('aria-label', t('raid.more'));

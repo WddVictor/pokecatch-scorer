@@ -269,15 +269,39 @@ test('natural weather removes sun at night using the viewer’s local time', t =
   assert.deepEqual(activeWeatherIds('2026-12-28T04:00Z'), [70801, 73621, 73191]);
 });
 
-test('the active slot changes weather at local sunrise and nightfall in a half-hour zone', t => {
+test('the forecast ends a natural encounter at sunrise inside a UTC hour', t => {
   setTimezone(t, 'Asia/Kolkata');
   const sunriseSlot = Date.parse('2027-01-06T02:00Z');
+  const sunrise = Date.parse('2027-01-06T02:30Z');
   const upcoming = raids.weatherForecast(Date.parse('2027-01-06T01:59Z')).find(slot => slot.start === sunriseSlot);
   assert.deepEqual(upcoming?.events.map(event => event.id), [73191]);
+  assert.equal(upcoming.end, sunrise);
+  assert.equal(raids.forecastTime(upcoming.start, sunriseSlot, key => key, upcoming.end).range, '07:30–08:00');
   assert.deepEqual(activeWeatherIds('2027-01-06T02:29Z'), [73191]);
   assert.deepEqual(activeWeatherIds('2027-01-06T02:30Z'), []);
+});
+
+test('the forecast includes encounters starting at nightfall inside a UTC hour', t => {
+  setTimezone(t, 'Asia/Kolkata');
+  const now = Date.parse('2027-01-14T14:29Z');
+  const nightfall = Date.parse('2027-01-14T14:30Z');
+  for (const schedule of [raids.weatherSchedule, raids.weatherForecast]) {
+    const first = schedule(now)[0];
+    assert.deepEqual([first.start, first.end, first.active, first.events.map(event => event.id)], [
+      nightfall, Date.parse('2027-01-14T15:00Z'), false, [73191],
+    ]);
+  }
   assert.deepEqual(activeWeatherIds('2027-01-14T14:29Z'), []);
   assert.deepEqual(activeWeatherIds('2027-01-14T14:30Z'), [73191]);
+});
+
+test('identical weather lineups stay together across a day-night boundary', t => {
+  setTimezone(t, 'Asia/Kolkata');
+  const at = Date.parse('2026-12-19T02:00Z');
+  const [slot, next] = raids.weatherSchedule(at);
+  assert.deepEqual(slot.events.map(event => event.id), [70181, 73341]);
+  assert.equal(slot.end, Date.parse('2026-12-19T03:00Z'));
+  assert.equal(next.start, slot.end);
 });
 
 test('weather encounters use the in-game map numbers and localized chapter names', () => {
@@ -296,6 +320,20 @@ test('weather encounters use the in-game map numbers and localized chapter names
     const labels = require(`../docs/locales/${locale}.ui.js`);
     for (const key of entries.keys()) {
       assert.ok(labels[`raid.place.${key}`], locale + ' ' + key);
+    }
+  }
+});
+
+test('weather locations name the specific game routes in each language', () => {
+  const expected = {
+    'zh-Hans': ['12-13号道路', '送神山山顶', '124号道路'],
+    'zh-Hant': ['12-13號道路', '送神山山頂', '124號道路'],
+    en: ['Route 12-13', 'Mt. Pyre Summit', 'Route 124'],
+  };
+  for (const [code, locations] of Object.entries(expected)) {
+    const labels = require('../docs/locales/' + code + '.ui.js');
+    for (const [i, key] of ['slowbronite', 'glalitite', 'sharpedonite'].entries()) {
+      assert.ok(labels['raid.place.' + key].includes(locations[i]), code + ' ' + key);
     }
   }
 });
