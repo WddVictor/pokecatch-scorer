@@ -238,6 +238,7 @@
     'detail.learnset': '招式与属性',
     'detail.overview': '概览',
     'detail.matchupsShort': '对局表现',
+    'detail.backToOverall': '返回总览明细',
     'detail.selectedBiomes': '所选生态',
     'detail.movesShort': '招式',
     'detail.close': '关闭',

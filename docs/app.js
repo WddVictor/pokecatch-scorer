@@ -805,7 +805,7 @@
       }
       if (!dialogState) return;
       for (const section of ['stats', 'moves', 'formula', 'matchups']) {
-        if (detailScoreKeys(section).includes(key)) refreshDetailSection(section);
+        if (detailScoreKeys(section).includes(key)) refreshDetailSection(section, key);
       }
     }
 
@@ -2693,81 +2693,37 @@
         + '</div>';
     }
 
-    function renderOverallMatchups() {
-      const index = dialogState.index;
-      const bestItems = [];
-      const worstItems = [];
-      for (const mode of selectedModes()) {
-        if (mode === 'bosses') {
-          const entries = entityMatchups(
-            scores.bosses,
-            index,
-            (boss) => pokemonName(scores.pokemon[boss.mon]),
-          );
-          if (entries.length) {
-            bestItems.push(`${t('mode.short.bosses')} · ${entries[0].name} (${formatScore(entries[0].score)})`);
-            const last = entries[entries.length - 1];
-            worstItems.push(`${t('mode.short.bosses')} · ${last.name} (${formatScore(last.score)})`);
-          }
-        } else if (mode === 'biomes') {
-          const entries = entityMatchups(
-            scores.biomes,
-            index,
-            (biome) => localizedBiomeName(biome),
-          );
-          if (entries.length) {
-            bestItems.push(`${t('mode.short.biomes')} · ${entries[0].name} (${formatScore(entries[0].score)})`);
-            const last = entries[entries.length - 1];
-            worstItems.push(`${t('mode.short.biomes')} · ${last.name} (${formatScore(last.score)})`);
-          }
-        } else if (mode === 'league') {
-          const entries = entityMatchups(
-            scores.league,
-            index,
-            (trainer) => localizedTrainerName(trainer),
-          );
-          if (entries.length) {
-            bestItems.push(`${t('mode.short.league')} · ${entries[0].name} (${formatScore(entries[0].score)})`);
-            const last = entries[entries.length - 1];
-            worstItems.push(`${t('mode.short.league')} · ${last.name} (${formatScore(last.score)})`);
-          }
-        } else if (mode === 'tower') {
-          const tower = scores.tower || {};
-          const tuple = Array.isArray(tower.x) && Array.isArray(tower.x[index])
-            ? tower.x[index]
-            : [];
-          const hardest = tuple[5]?.[0];
-          const slowest = Array.isArray(tuple[2]) && tuple[2][0] ? tuple[2][0] : null;
-          if (hardest) {
-            const mon = scores.pokemon[hardest[0]];
-            worstItems.push(`${t('mode.short.tower')} · ${mon ? pokemonName(mon) : `#${hardest[0]}`} (${formatCostPercent(hardest[1])} HP)`);
-          }
-          if (slowest) {
-            const mon = scores.pokemon[slowest[0]];
-            worstItems.push(`${t('mode.short.tower')} · ${mon ? pokemonName(mon) : `#${slowest[0]}`} (${t('unit.roundsValue', { value: formatNumber(slowest[1], 2) })})`);
-          }
-        }
+    function overallMatchupDependency(mode) {
+      if (mode === 'tower') return mode;
+      if (mode === 'league' && (scores.league || []).some(trainer => !Array.isArray(trainer.costs))) {
+        return mode;
       }
-      if (bestItems.length === 0 && worstItems.length === 0) {
-        return `<p class="muted">${escapeHtml(t('detail.noMatchups'))}</p>`;
-      }
-      const list = (items) => (
-        items.length
-          ? `<ul class="matchup-list">${items.map((item) => `<li class="matchup-item"><span class="matchup-name">${escapeHtml(item)}</span></li>`).join('')}</ul>`
-          : `<p class="muted small">${escapeHtml(t('detail.noMatchups'))}</p>`
-      );
-      return `<div class="matchup-columns">`
-        + `<div class="matchup-column"><h4>${escapeHtml(t('detail.best'))}</h4>${list(bestItems)}</div>`
-        + `<div class="matchup-column"><h4>${escapeHtml(t('detail.worst'))}</h4>${list(worstItems)}</div>`
-        + '</div>';
+      return null;
     }
 
-    function buildMatchupsHtml() {
-      if (dialogState.tab === 'bosses') return renderBossMatchups();
-      if (dialogState.tab === 'biomes') return renderBiomeMatchups();
-      if (dialogState.tab === 'league') return renderLeagueMatchups();
-      if (dialogState.tab === 'overall') return renderOverallMatchups();
-      if (dialogState.tab === 'tower') {
+    function renderOverallMatchupMode(mode) {
+      const scoreNotice = scoreStatusHtml([matrixKey(mode)]);
+      if (scoreNotice) return scoreNotice;
+      const dependency = overallMatchupDependency(mode);
+      matchupLoader.load(dependency);
+      return matchupStatusHtml(dependency) || renderModeMatchups(mode);
+    }
+
+    function renderOverallMatchups() {
+      const sections = State.MODES.map((mode) => (
+        `<section class="overall-matchup-group" aria-labelledby="overall-matchup-${mode}">`
+        + `<h3 id="overall-matchup-${mode}">${escapeHtml(modeLabel(mode))}</h3>`
+        + `<div data-overall-matchup-mode="${mode}">${renderOverallMatchupMode(mode)}</div>`
+        + '</section>'
+      ));
+      return `<div class="overall-matchups">${sections.join('')}</div>`;
+    }
+
+    function renderModeMatchups(mode) {
+      if (mode === 'bosses') return renderBossMatchups();
+      if (mode === 'biomes') return renderBiomeMatchups();
+      if (mode === 'league') return renderLeagueMatchups();
+      if (mode === 'tower') {
         const index = dialogState.index;
         const tower = scores.tower || {};
         const tuple = Array.isArray(tower.x) && Array.isArray(tower.x[index])
@@ -2908,7 +2864,6 @@
     }
 
     function detailFormulaHtml(tab) {
-      if (tab === 'overall') return overallFormulaHtml();
       if (tab === 'bosses') return bossFormulaHtml();
       if (tab === 'biomes') return biomeFormulaHtml();
       if (tab === 'tower') return towerFormulaHtml();
@@ -2916,12 +2871,13 @@
       return '';
     }
 
+    function detailMode(section) {
+      return section === 'formula' ? dialogState.formulaMode : dialogState.tab;
+    }
+
     function detailDependency(section) {
-      const { tab } = dialogState;
-      if (tab === 'overall') {
-        const mode = section === 'formula' ? 'league' : 'tower';
-        return state.fields.includes(mode) ? mode : null;
-      }
+      const tab = detailMode(section);
+      if (tab === 'overall') return null;
       return section === 'formula' || tab === 'tower' || tab === 'league' ? tab : null;
     }
 
@@ -2939,8 +2895,11 @@
     function detailScoreKeys(section) {
       if (section === 'stats') return ['pokemon-details'];
       if (section === 'moves') return ['pokemon-details', 'moves'];
-      const { tab } = dialogState;
-      if (tab === 'overall') return section === 'matchups' ? selectedModes().map((mode) => matrixKey(mode)) : [];
+      const tab = detailMode(section);
+      if (tab === 'overall') {
+        if (section === 'matchups') return MATRIX_MODES;
+        return state.fields.includes('league') ? ['league'] : [];
+      }
       if (tab === 'bosses' && section === 'formula') return [matrixKey(tab), 'moves'];
       return [matrixKey(tab)];
     }
@@ -2956,9 +2915,19 @@
     }
 
     function detailMatchupContent(section) {
+      const mode = detailMode(section);
+      if (mode === 'overall') {
+        return section === 'matchups' ? renderOverallMatchups() : overallFormulaHtml();
+      }
       const notice = scoreStatusHtml(detailScoreKeys(section)) || matchupStatusHtml(detailDependency(section));
-      if (notice) return notice;
-      return section === 'formula' ? detailFormulaHtml(dialogState.tab) : buildMatchupsHtml();
+      return notice || (section === 'matchups' ? renderModeMatchups(mode) : detailFormulaHtml(mode));
+    }
+
+    function detailFormulaContextHtml() {
+      const { tab, formulaMode } = dialogState;
+      if (tab !== 'overall' || formulaMode === 'overall') return '';
+      return `<h3>${escapeHtml(modeLabel(formulaMode))}</h3>`
+        + `<button type="button" class="button" data-overall-breakdown>${escapeHtml(t('detail.backToOverall'))}</button>`;
     }
 
     function detailMovesTitle(pokemon) {
@@ -2971,7 +2940,14 @@
       return scoreStatusHtml(detailScoreKeys('moves')) || movesTableHtml(pokemon);
     }
 
-    function refreshDetailSection(section) {
+    function refreshDetailSection(section, mode) {
+      if (mode && section === 'matchups' && dialogState.tab === 'overall') {
+        const group = els.dialogBody?.querySelector(`[data-overall-matchup-mode="${mode}"]`);
+        if (group) {
+          group.innerHTML = renderOverallMatchupMode(mode);
+          return;
+        }
+      }
       const name = section === 'stats' || section === 'moves'
         ? 'data-detail-' + section : 'data-matchup-content="' + section + '"';
       const content = els.dialogBody?.querySelector('[' + name + ']');
@@ -2995,8 +2971,11 @@
     function refreshMatchupViews(mode) {
       if (!dialogState || !els.dialogBody) return;
       for (const section of ['formula', 'matchups']) {
-        if (detailDependency(section) !== mode) continue;
-        refreshDetailSection(section);
+        const dependency = section === 'matchups' && dialogState.tab === 'overall'
+          ? overallMatchupDependency(mode) : detailDependency(section);
+        const refreshOverallCosts = section === 'formula' && dialogState.formulaMode === 'overall'
+          && mode === 'league' && state.fields.includes(mode);
+        if (dependency === mode || refreshOverallCosts) refreshDetailSection(section, mode);
       }
     }
 
@@ -3008,7 +2987,7 @@
       if (key === matrixKey(state.tab)) renderResults();
       if (dialogState) {
         for (const section of ['stats', 'moves', 'formula', 'matchups']) {
-          if (detailScoreKeys(section).includes(key)) refreshDetailSection(section);
+          if (detailScoreKeys(section).includes(key)) refreshDetailSection(section, key);
         }
       }
       return true;
@@ -3193,6 +3172,7 @@
     }
 
     function detailHtml(pokemon) {
+      const formulaContext = detailFormulaContextHtml();
       const panel = (key, content) => (
         `<section id="detail-${key}" class="detail-panel" role="tabpanel" aria-labelledby="detail-tab-${key}"`
         + ` tabindex="0"${key === dialogState.panel ? '' : ' hidden'}>${content}</section>`
@@ -3206,6 +3186,7 @@
         + panel('matchups', `<h3 class="sr-only">${escapeHtml(t('detail.matchupsShort'))}</h3>`
           + `<div class="detail-matchup-content" data-matchup-content="matchups">${detailMatchupContent('matchups')}</div>`)
         + panel('formula', `<h3 class="sr-only">${escapeHtml(t('detail.breakdown'))}</h3>`
+          + `<div class="detail-formula-context" data-formula-context${formulaContext ? '' : ' hidden'}>${formulaContext}</div>`
           + `<div class="detail-matchup-content" data-matchup-content="formula">${detailMatchupContent('formula')}</div>`);
     }
 
@@ -3223,16 +3204,18 @@
       }
     }
 
+    function requestDetailAssets(section) {
+      for (const key of detailScoreKeys(section)) scoreLoader.load(key);
+      if (section === 'formula' || section === 'matchups') matchupLoader.load(detailDependency(section));
+    }
+
     function renderDetail({ scoresOnly = false } = {}) {
       if (!dialogState || !els.dialogBody) return;
       const pokemon = scores.pokemon[dialogState.index];
       if (!pokemon) return;
       for (const section of ['stats', 'moves', 'formula', 'matchups']) {
-        for (const key of detailScoreKeys(section)) scoreLoader.load(key);
+        requestDetailAssets(section);
       }
-      const loader = matchupLoader;
-      loader.load(detailDependency('formula'));
-      loader.load(detailDependency('matchups'));
       renderDetailHeader(pokemon);
       if (scoresOnly) {
         refreshDetailSection('formula');
@@ -3279,6 +3262,7 @@
       dialogState = {
         index,
         tab: state.tab,
+        formulaMode: state.tab,
         panel: 'overview',
         focusBoss: Number.isInteger(ctx.bossIndex) ? ctx.bossIndex : null,
         focusBiome: Number.isInteger(ctx.biomeIndex) ? ctx.biomeIndex
@@ -3325,6 +3309,11 @@
     function onDetailClick(event) {
       if (!dialogState) return;
       if (retryScoreAssets(event) || retryMatchups(event)) return;
+      if (event.target.closest('[data-overall-breakdown]')) {
+        showDetailFormula('overall');
+        byId('detail-formula')?.focus({ preventScroll: true });
+        return;
+      }
       const button = event.target.closest('[data-focus-entity]');
       if (button) focusDetailEntity(button.dataset.focusEntity, Number(button.dataset.entityIndex));
     }
@@ -3335,10 +3324,24 @@
       else if (kind === 'biome') dialogState.focusBiome = value;
       else if (kind === 'trainer') dialogState.focusTrainer = value;
       else return;
-      selectDetailPanel('formula');
-      refreshDetailSection('formula');
+      const mode = { boss: 'bosses', biome: 'biomes', trainer: 'league' }[kind];
+      showDetailFormula(mode);
       const select = els.dialogBody.querySelector(`[data-detail-select="${kind}"]`);
       (select || byId('detail-formula'))?.focus({ preventScroll: true });
+    }
+
+    function showDetailFormula(mode) {
+      if (dialogState.formulaMode !== mode) {
+        dialogState.formulaMode = mode;
+        const context = els.dialogBody.querySelector('[data-formula-context]');
+        if (context) {
+          context.innerHTML = detailFormulaContextHtml();
+          context.hidden = !context.innerHTML;
+        }
+      }
+      requestDetailAssets('formula');
+      selectDetailPanel('formula');
+      refreshDetailSection('formula');
     }
 
     function onAppClick(event) {

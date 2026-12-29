@@ -1177,6 +1177,59 @@ test('matchup selections open the corresponding score breakdown and keep the for
   }
 });
 
+test('Overall reuses all four matchup views and opens their corresponding breakdown', async () => {
+  const site = localSite('#tab=overall&q=445&fields=bosses,biomes,tower,league');
+  const { tabs } = installDetailNavigation(site);
+  site.containers['detail-formula'].focus = () => {};
+  const dialogScore = site.containers['dialog-score'] = {};
+  const matchups = {};
+  const formula = {};
+  const context = {};
+  site.detailSections.set('[data-matchup-content="matchups"]', matchups);
+  site.detailSections.set('[data-matchup-content="formula"]', formula);
+  site.detailSections.set('[data-formula-context]', context);
+  const starting = site.init();
+  site.complete(/^locales\/en\.ui/);
+  site.complete(/^locales\/en\.names/);
+  await starting;
+  const index = site.win.SCORES.pokemon.findIndex(mon => mon.id === 445);
+  const detail = site.openDetail(index);
+  const overallScore = dialogScore.innerHTML;
+  const modes = [...detail.matchAll(/data-overall-matchup-mode="([a-z]+)"/g)].map(match => match[1]);
+  assert.deepEqual(modes, ['bosses', 'biomes', 'tower', 'league']);
+
+  site.complete(/^scores\/bosses-/);
+  assert.match(matchups.innerHTML, /data-focus-entity="boss"/);
+  assert.doesNotMatch(matchups.innerHTML, /data-focus-entity="trainer"/);
+  site.complete(/^scores\/biomes-/);
+  site.complete(/^matchups\/tower-/);
+  site.complete(/^scores\/league-/);
+  site.scripts.find(script => /^matchups\/league-/.test(script.src))?.onerror();
+  assert.match(matchups.innerHTML, /data-focus-entity="biome"/);
+  assert.match(matchups.innerHTML, /data-focus-entity="trainer"/);
+  assert.match(matchups.innerHTML, /class="matchup-mini-list"/);
+
+  const boss = extractTags(matchups.innerHTML, 'button').find(tag => readAttr(tag, 'data-focus-entity') === 'boss');
+  const entityIndex = readAttr(boss, 'data-entity-index');
+  site.events.get('detail:click')({
+    target: { closest: selector => selector === '[data-focus-entity]'
+      ? { dataset: { focusEntity: 'boss', entityIndex } } : null },
+  });
+  assert.equal(tabs[3]['aria-selected'], 'true');
+  assert.equal(dialogScore.innerHTML, overallScore);
+  site.complete(/^scores\/moves-/);
+  site.complete(/^matchups\/bosses-/);
+  assert.match(context.innerHTML, /data-overall-breakdown/);
+  assert.ok(formula.innerHTML.includes('<option value="' + entityIndex + '" selected>'));
+  site.events.get('detail:click')({
+    target: { closest: selector => selector === '[data-overall-breakdown]' ? {} : null },
+  });
+  assert.doesNotMatch(formula.innerHTML, /data-detail-select="boss"/);
+  assert.match(formula.innerHTML, /class="component-grid"/);
+  assert.equal(context.hidden, true);
+  assert.ok(site.scripts.every(script => !/^matchups\/league-/.test(script.src)));
+});
+
 async function openBossRecap(tuples, locale = 'en', constants = {}) {
   const site = localSite('#tab=bosses&q=445', locale);
   const { win, detailSections, events } = site;

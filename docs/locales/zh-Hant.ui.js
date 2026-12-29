@@ -238,6 +238,7 @@
     'detail.learnset': '招式與屬性',
     'detail.overview': '概覽',
     'detail.matchupsShort': '對局表現',
+    'detail.backToOverall': '返回總覽明細',
     'detail.selectedBiomes': '所選生態',
     'detail.movesShort': '招式',
     'detail.close': '關閉',

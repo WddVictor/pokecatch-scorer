@@ -238,6 +238,7 @@
     'detail.learnset': 'Moves & types',
     'detail.overview': 'Overview',
     'detail.matchupsShort': 'Matchups',
+    'detail.backToOverall': 'Back to Overall breakdown',
     'detail.selectedBiomes': 'Selected biomes',
     'detail.movesShort': 'Moves',
     'detail.close': 'Close',

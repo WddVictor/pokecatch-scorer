@@ -18,6 +18,8 @@ PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯�
 
 打开详情，先在「概览」比较口味收益和能力值。「招式与属性」提供招式表和可展开的属性克制表。在「对局表现」中点选 Boss，可在「Boss 复盘」查看预计输出、承伤和状态作用。点选生态或训练家可查看「评分明细」。展开「计算说明」可查看公式。
 
+从总览打开详情时，「对局表现」按 Boss 战、地下、竞技塔和联盟分组展示。点选 Boss、生态或训练家可直接查看对应评分明细，再用「返回总览明细」查看各玩法的加权计算。
+
 首页会同时请求满配汇总分和当前语言包。首屏绘制后，支持预取的浏览器会在空闲时逐个缓存尚未请求的评分包，不预取详情。开启流量节省或使用 2G 连接时继续按需加载。
 
 - 所有分数都由当前公开游戏客户端离线计算。脚本从 `https://pokecatch-online.pages.dev/boot.js` 解析当前入口，下载公开客户端 bundle 与 `en`、`zh-Hans`、`zh-Hant` 三个语言包，只解析声明式字面量，不执行游戏客户端代码。
@@ -122,6 +124,8 @@ All rankings use max builds with R5 and the recommended tastes. Tower scores use
 Ranking cards mark liked flavors with a green ▲ and disliked flavors with a red ▼, raising the liked stat by 20% and lowering the disliked stat by 20%. Recommendations balance all four modes and consider the form's strongest mode and its last published pair when gains are close. Hover over, focus or tap the flavors on a card to see the affected stats and each mode's best pair and compare its gain with the recommended pair's gain. Both use neutral R5 with the same max-build Shiny assumptions as the baseline for taste gains. Leaderboards show final evolutions from each branch and Mega forms.
 
 Details open on Overview with taste gains and stat previews. Moves & types contains the learnset and an expandable type chart. Select a boss under Matchups to see estimated damage dealt, damage taken and status effects in Boss recap. Biome and trainer breakdowns open under Scores. Expand “How scoring works” to see the formulas.
+
+Matchups opened from Overall includes a section for Bosses, Underground, Tower, and League. Select a boss, biome, or trainer to open its score breakdown. Use “Back to Overall breakdown” to see the weighted calculation.
 
 The home page requests the max-build summary alongside the active locale. After the first rankings paint, browsers that support prefetch cache the remaining scoring files one at a time. They do not prefetch detail files. Data Saver and 2G connections keep on-demand loading.
 
