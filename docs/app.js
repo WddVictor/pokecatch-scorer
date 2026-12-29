@@ -23,6 +23,11 @@
   const STAT_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
   const SPRITE_SIZES = ['xs', 'sm', 'md', 'lg', 'xl'];
   const MATRIX_MODES = ['bosses', 'biomes', 'league'];
+  const BIOME_ICONS = new Map([
+    ['flooded', '🌊'], ['volcanic', '🌋'], ['crystal', '💎'], ['dark', '🌘'],
+    ['ancient', '🗿'], ['galleries', '⛏️'], ['lush', '🌿'], ['industrial', '⚙️'],
+    ['frozen', '❄️'], ['ossuary', '🦴'], ['hideout', '🕳️'], ['meteor', '☄️'],
+  ]);
   const ASSET_REVISION = /^[a-f0-9]{24}$/;
 
   function formatNumber(value, digits) {
@@ -568,6 +573,10 @@
       region: byId('region'),
       regionWrap: byId('region-wrap'),
       regionLabel: byId('region-label'),
+      biomeChips: byId('biome-chips'),
+      biomeAll: byId('biome-all'),
+      biomeWrap: byId('biome-wrap'),
+      biomeLabel: byId('biome-label'),
       fields: byId('fields'),
       fieldsWrap: byId('fields-wrap'),
       fieldsLabel: byId('fields-label'),
@@ -672,11 +681,11 @@
     }
 
     let theme = detectTheme();
+    const biomes = scores.biomes || [];
+    const biomeIds = biomes.map((biome) => biome.id);
 
-    function normalizeState(source) {
-      const next = source && typeof source === 'object'
-        ? source
-        : State.parseHash('', scores.regions);
+    function parseViewState(hash) {
+      const next = State.parseHash(hash, scores.regions, biomes);
       if (next.tab !== 'bosses' && next.tab !== 'league') next.region = '';
       const fieldSet = new Set(Array.isArray(next.fields) ? next.fields : []);
       next.fields = State.MODES.filter((mode) => fieldSet.has(mode));
@@ -690,10 +699,7 @@
       return next;
     }
 
-    let state = normalizeState(State.parseHash(
-      win.location ? win.location.hash : '',
-      scores.regions,
-    ));
+    let state = parseViewState(win.location?.hash);
     const boost = formatPercent(scores.constants?.tasteCap ?? 0.2, 2);
     const penalty = formatPercent(scores.constants?.tasteDislike ?? 0.2, 2);
     const fullShinyBonus = scores.constants?.fullShinyBonus ?? 0;
@@ -730,19 +736,26 @@
       return MATRIX_MODES.includes(mode) ? mode : null;
     }
 
-    function regionalMode() {
+    function selectedBiomes() {
+      return biomes.filter((biome) => state.biomes.includes(biome.id));
+    }
+
+    function biomeScoreLabel() {
+      if (state.biomes.length === 0) return t('tabs.biomes');
+      if (state.biomes.length === 1) return localizedBiomeName(biomes.find((biome) => biome.id === state.biomes[0]));
+      return t('score.biomesCombined');
+    }
+
+    function scopedMode() {
+      if (state.tab === 'biomes' && state.biomes.length) return 'biomes';
       return state.region && (state.tab === 'bosses' || state.tab === 'league') ? state.tab : null;
     }
 
-    function regionalScoreKeys() {
-      const mode = regionalMode();
-      return mode ? [mode] : [];
-    }
-
     function scopedGrades() {
-      const mode = regionalMode();
+      const mode = scopedMode();
       if (!mode) return globalGrades;
-      const opponents = scores[mode].filter((entry) => entry.region === state.region);
+      const opponents = mode === 'biomes' ? selectedBiomes()
+        : scores[mode].filter((entry) => entry.region === state.region);
       return { ...globalGrades, [mode]: State.meanGrades(opponents) };
     }
 
@@ -781,7 +794,7 @@
         }
       }
       if (!initialRenderReady) return;
-      if (key === regionalMode()) {
+      if (key === scopedMode()) {
         render();
         renderDetail({ scoresOnly: true });
         return;
@@ -1147,6 +1160,7 @@
       setAttr(els.megaToggle, 'aria-label', t('filters.megaLabel'));
       if (els.megaToggle) els.megaToggle.title = t('filters.megaHint');
       setText(els.regionLabel, t('filters.regionLabel'));
+      setText(els.biomeLabel, t('filters.biomeLabel'));
       setText(els.fieldsLabel, t('filters.fieldsLabel'));
       setText(els.reset, t('filters.reset'));
       setText(els.filterToggleLabel, t('filters.toggle'));
@@ -1199,6 +1213,19 @@
       els.region.value = valid ? state.region : '';
     }
 
+    function syncBiomeChips() {
+      setText(els.biomeAll, t('filters.biomeAll'));
+      setAttr(els.biomeAll, 'aria-pressed', String(state.biomes.length === 0));
+      if (!els.biomeChips) return;
+      for (const [index, button] of Array.from(els.biomeChips.children).entries()) {
+        const biome = biomes[index];
+        const icon = BIOME_ICONS.get(biome.id) || '◆';
+        button.setAttribute('aria-pressed', String(state.biomes.includes(biome.id)));
+        button.innerHTML = `<span class="biome-chip-name"><span aria-hidden="true">${icon}</span>${escapeHtml(localizedBiomeName(biome))}</span>`
+          + `<span class="type-row">${typeBadgesForTypes(biome.types, false)}</span>`;
+      }
+    }
+
     function syncControls() {
       applyTheme();
       applyStaticLabels();
@@ -1248,6 +1275,8 @@
       if (els.regionWrap) {
         els.regionWrap.hidden = !(state.tab === 'bosses' || state.tab === 'league');
       }
+      if (els.biomeWrap) els.biomeWrap.hidden = state.tab !== 'biomes';
+      if (state.tab === 'biomes') syncBiomeChips();
       if (els.fieldsWrap) els.fieldsWrap.hidden = state.tab !== 'overall';
       if (els.search && els.search.value !== state.q) els.search.value = state.q;
       if (els.searchClear) els.searchClear.hidden = !state.q;
@@ -1307,6 +1336,7 @@
       }
       state.tab = tab;
       if (tab !== 'bosses' && tab !== 'league') state.region = '';
+      if (tab !== 'biomes') state.biomes = [];
       resetUiLimits();
       persistHash();
       render();
@@ -1320,6 +1350,17 @@
     }
 
     function buildChips() {
+      if (els.biomeChips) {
+        for (const id of biomeIds) {
+          const button = doc.createElement('button');
+          button.type = 'button';
+          button.className = 'chip biome-chip';
+          button.id = `biome-${id}`;
+          button.dataset.biome = id;
+          button.addEventListener('click', () => toggleFilter('biomes', id, biomeIds));
+          els.biomeChips.appendChild(button);
+        }
+      }
       if (els.types) {
         els.types.textContent = '';
         for (const type of State.TYPES) {
@@ -1379,6 +1420,7 @@
       state.types = [];
       state.rarity = [];
       state.region = '';
+      state.biomes = [];
       state.fields = State.DEFAULT_FIELDS.slice();
       state.mega = true;
       if (els.search) els.search.value = '';
@@ -1386,6 +1428,13 @@
       persistHash();
       render();
       if (resetHadFocus && els.search) els.search.focus();
+    }
+
+    function replaceBiomeSelection(ids) {
+      state.biomes = ids;
+      resetUiLimits();
+      persistHash();
+      render();
     }
 
     function setFiltersOpen(open) {
@@ -1431,7 +1480,7 @@
       renderResults();
     }
 
-    function subtitleForTab() {
+    function subtitleForTab(selected) {
       const tab = state.tab;
       if (tab === 'overall') return '';
       const counts = modeEntityCounts(scores, state);
@@ -1441,9 +1490,9 @@
         });
       }
       if (tab === 'biomes') {
-        return t('results.sub.biomes', {
-          biomes: (scores.biomes || []).length,
-        });
+        if (selected.length === 1) return t('boards.biomeOpponents', { count: selected[0].opponents });
+        if (selected.length > 1) return t('results.sub.biomesSelected', { count: selected.length });
+        return t('results.sub.biomes', { biomes: biomes.length });
       }
       if (tab === 'tower') {
         return t('results.sub.tower', {
@@ -1463,13 +1512,28 @@
 
     function renderResults() {
       closeTastePopover();
+      const selected = selectedBiomes();
       if (els.resultsPanel) els.resultsPanel.dataset.mode = state.tab;
-      setText(els.title, t(`results.title.${state.tab}`));
+      const title = selected.length === 1 ? t('results.title.biome', { name: localizedBiomeName(selected[0]) })
+        : t(`results.title.${state.tab}`);
+      const subtitle = subtitleForTab(selected);
+      setText(els.title, title);
+      els.title?.classList?.toggle('sr-only', state.tab !== 'biomes');
       if (els.sub) {
-        els.sub.textContent = subtitleForTab();
+        els.sub.textContent = subtitle;
         els.sub.hidden = !els.sub.textContent;
       }
-      const rankingStatus = scoreStatusHtml(regionalScoreKeys());
+      const extraFilters = state.types.length
+        + state.rarity.length
+        + (state.mega === false ? 1 : 0);
+      setText(els.filterCount, extraFilters);
+      if (els.filterCount) els.filterCount.hidden = extraFilters === 0;
+      if (els.reset) {
+        const customModes = state.fields.length !== State.DEFAULT_FIELDS.length
+          || state.fields.some((mode, index) => mode !== State.DEFAULT_FIELDS[index]);
+        els.reset.hidden = !(state.q || extraFilters || state.region || state.biomes.length || customModes);
+      }
+      const rankingStatus = scoreStatusHtml([scopedMode()]);
       if (rankingStatus) {
         if (els.top) els.top.innerHTML = rankingStatus;
         if (els.boards) els.boards.innerHTML = '';
@@ -1490,20 +1554,10 @@
       const summary = ranked.length === total
         ? t('results.population', { count: total })
         : t('results.matches', { count: ranked.length, total });
-      const extraFilters = state.types.length
-        + state.rarity.length
-        + (state.mega === false ? 1 : 0);
-      setText(els.filterCount, extraFilters);
-      if (els.filterCount) els.filterCount.hidden = extraFilters === 0;
-      if (els.reset) {
-        const customModes = state.fields.length !== State.DEFAULT_FIELDS.length
-          || state.fields.some((mode, index) => mode !== State.DEFAULT_FIELDS[index]);
-        els.reset.hidden = !(state.q || extraFilters || state.region || customModes);
-      }
       if (els.boardsJump) {
         const labels = {
           bosses: 'boards.jumpBosses',
-          biomes: 'boards.jumpBiomes',
+          biomes: selected.length ? 'boards.jumpBiomeTeams' : 'boards.jumpBiomes',
           league: 'boards.jumpLeague',
         };
         const label = labels[state.tab];
@@ -1515,7 +1569,7 @@
         els.top.innerHTML = renderTop(ranked, candidates.length, rankingRanks);
       }
       if (els.boards) els.boards.innerHTML = renderBoards(candidates);
-      const statusText = `${t(`tabs.${state.tab}`)} · ${summary}`;
+      const statusText = selected.length > 1 ? `${title} · ${subtitle} · ${summary}` : `${title} · ${summary}`;
       if (els.status && els.status.textContent !== statusText) {
         els.status.textContent = statusText;
       }
@@ -1531,6 +1585,7 @@
         || state.types.length
         || state.rarity.length
         || state.mega === false
+        || state.biomes.length
         || ((state.tab === 'bosses' || state.tab === 'league') && state.region),
       );
       if (candidateCount === 0) {
@@ -1718,7 +1773,7 @@
       const aria = t('card.aria', {
         rank,
         name,
-        tab: t(`tabs.${state.tab}`),
+        tab: state.tab === 'biomes' ? biomeScoreLabel() : t(`tabs.${state.tab}`),
         score: formatScore(row.score),
       });
       const taste = cardTasteButton(activeTaste(row.index), row.index, name);
@@ -1760,7 +1815,7 @@
 
     function boardsHead(title, sub, countText) {
       return `<div class="boards-head">`
-        + `<div><h3>${escapeHtml(title)}</h3><p>${escapeHtml(sub)}</p></div>`
+        + `<div><h3>${escapeHtml(title)}</h3>${sub ? `<p>${escapeHtml(sub)}</p>` : ''}</div>`
         + (countText ? `<span class="boards-count">${escapeHtml(countText)}</span>` : '')
         + '</div>';
     }
@@ -1873,14 +1928,16 @@
     }
 
     function renderBiomeBoards(candidates) {
-      const biomes = scores.biomes || [];
-      const head = boardsHead(t('boards.biomes.title', { count: biomes.length }), t('boards.biomes.sub'), '');
-      const columns = biomes.map((biome, biomeIndex) => {
+      const selected = selectedBiomes();
+      const allBiomes = selected.length === 0;
+      const head = allBiomes
+        ? boardsHead(t('boards.biomes.title', { count: biomes.length }), t('boards.biomes.sub'), '')
+        : boardsHead(selected.length === 1
+          ? t('boards.biomes.teamsTitle', { name: localizedBiomeName(selected[0]) })
+          : t('boards.biomes.selectedTeams'), '', '');
+      const columns = (allBiomes ? biomes : selected).map((biome) => {
+        const biomeIndex = biomes.indexOf(biome);
         const biomeName = localizedBiomeName(biome);
-        const rows = rankEntity(scores, State, biome, candidates);
-        const key = `biome:${biome.id}`;
-        const rowLimit = ui.columnRowLimits[key] || COLUMN_ROW_INITIAL;
-        const shownRows = rows.slice(0, rowLimit);
         const rowAttrs = `data-biome-index="${biomeIndex}"`;
         const teamRows = [];
         if (Array.isArray(biome.best) && biome.best.length > 0) {
@@ -1907,6 +1964,15 @@
             + '</div>'
           )).join('')}</div>`
           : '';
+        if (!allBiomes) {
+          const heading = selected.length > 1 ? `<h4>${escapeHtml(biomeName)}</h4>` : '';
+          return `<section class="board-column biome-team-board" aria-label="${escapeHtml(biomeName)}">${heading}`
+            + (teamHtml || `<p class="muted small">${escapeHtml(t('detail.noData'))}</p>`) + '</section>';
+        }
+        const rows = rankEntity(scores, State, biome, candidates);
+        const key = `biome:${biome.id}`;
+        const rowLimit = ui.columnRowLimits[key] || COLUMN_ROW_INITIAL;
+        const shownRows = rows.slice(0, rowLimit);
         const rowsHtml = shownRows.length
           ? shownRows.map((row, offset) => {
             const pokemon = scores.pokemon[row.index];
@@ -1940,11 +2006,15 @@
           + `<div class="type-row">${typeBadgesForTypes(biome.types, true)}</div>`
           + `<p class="column-meta">${escapeHtml(t('boards.biomeOpponents', { count: biome.opponents }))} · ${escapeHtml(guardText)}</p>`
           + '</div></header>'
+          + `<button type="button" class="button biome-board-link" data-action="view-biome" data-biome-id="${escapeHtml(biome.id)}">`
+          + `${escapeHtml(t('boards.viewBiome', { name: biomeName }))}</button>`
           + teamHtml
           + `<div class="column-rows">${rowsHtml}</div>`
           + more
           + '</section>';
       }).join('');
+      if (selected.length === 1) return head + columns;
+      if (selected.length > 1) return `${head}<div class="biome-team-boards">${columns}</div>`;
       return `${head}<div class="board-columns" role="list">${columns}</div>`;
     }
 
@@ -2329,11 +2399,19 @@
         `<option value="${i}"${i === biomeIndex ? ' selected' : ''}>`
         + `${escapeHtml(localizedBiomeName(entry))}</option>`
       )).join('');
-      const meanO = modeGrades.biomes.o && modeGrades.biomes.o[index];
-      const meanD = modeGrades.biomes.d && modeGrades.biomes.d[index];
-      const meanScore = State.scoreFromGrades(modeGrades.biomes, index);
+      const meanO = globalGrades.biomes.o && globalGrades.biomes.o[index];
+      const meanD = globalGrades.biomes.d && globalGrades.biomes.d[index];
+      const meanScore = State.scoreFromGrades(globalGrades.biomes, index);
       const thisScore = State.scoreFromGrades(biome, index);
+      const combined = modeGrades.biomes;
+      const combinedNote = state.biomes.length > 1
+        ? `<p class="formula-note">${escapeHtml(t('score.biomesCombined'))} · ${escapeHtml(t('detail.offenseDefense', {
+          o: formatScore(combined.o?.[index]),
+          d: formatScore(combined.d?.[index]),
+        }))} · ${escapeHtml(t('score.score'))} ${escapeHtml(formatScore(State.scoreFromGrades(combined, index)))}</p>`
+        : '';
       return `<div class="formula-subcard">`
+        + combinedNote
         + `<div class="formula-select"><label class="detail-select-label">${escapeHtml(t('detail.selectBiome'))}`
         + `<select data-detail-select="biome">${options}</select></label></div>`
         + formulaGrid(rows)
@@ -2573,16 +2651,20 @@
 
     function renderBiomeMatchups() {
       const index = dialogState.index;
+      const selected = state.biomes;
       const entries = entityMatchups(
-        scores.biomes,
+        biomes,
         index,
         (biome) => localizedBiomeName(biome),
         (biome) => t('detail.offenseDefense', {
           o: formatScore(biome.o && biome.o[index]),
           d: formatScore(biome.d && biome.d[index]),
         }),
-      );
+      ).filter(({ entity }) => selected.length === 0 || selected.includes(entity.id));
       if (entries.length === 0) return `<p class="muted">${escapeHtml(t('detail.noMatchups'))}</p>`;
+      if (selected.length) {
+        return renderEntityMatchupColumn(t('detail.selectedBiomes'), entries, 'biome');
+      }
       const best = entries.slice(0, 3);
       const worst = entries.slice(-3).reverse();
       return `<div class="matchup-columns">`
@@ -3091,6 +3173,7 @@
       const otherName = alternateName('pokemon', index, name);
       const rarity = pokemon.rarity || 'common';
       const currentScore = scoreForTab(modeGrades, State, { tab, fields: state.fields }, index);
+      const scopeLabel = tab === 'biomes' ? biomeScoreLabel() : t(`tabs.${tab}`);
       setText(els.dialogTitle, name);
       setText(els.dialogEyebrow, [t('detail.dex', { dex: pokemon.dex }), regionName(pokemon.region)].join(' · '));
       if (els.dialogSprite) {
@@ -3102,7 +3185,9 @@
           + (otherName && otherName !== name ? `<span class="detail-alt">${escapeHtml(otherName)}</span>` : '');
       }
       if (els.dialogScore) {
-        els.dialogScore.innerHTML = `<span class="muted small">${escapeHtml(t('score.current', { tab: t(`tabs.${tab}`) }))}</span>`
+        const scoreLabel = tab === 'biomes' && state.biomes.length > 1
+          ? scopeLabel : t('score.current', { tab: scopeLabel });
+        els.dialogScore.innerHTML = `<span class="muted small">${escapeHtml(scoreLabel)}</span>`
           + `<strong class="detail-score score-text-${scoreBand(currentScore)}">${escapeHtml(currentScore == null ? '—' : formatScore(currentScore))}</strong>`;
       }
     }
@@ -3196,7 +3281,8 @@
         tab: state.tab,
         panel: 'overview',
         focusBoss: Number.isInteger(ctx.bossIndex) ? ctx.bossIndex : null,
-        focusBiome: Number.isInteger(ctx.biomeIndex) ? ctx.biomeIndex : null,
+        focusBiome: Number.isInteger(ctx.biomeIndex) ? ctx.biomeIndex
+          : biomes.findIndex((biome) => biome.id === state.biomes[0]),
         focusTrainer: Number.isInteger(ctx.trainerIndex) ? ctx.trainerIndex : null,
         statPreview: {
           r5: true,
@@ -3272,6 +3358,14 @@
         const action = actionEl.dataset.action;
         if (action === 'reset-filters') {
           resetFilters();
+          return;
+        }
+        if (action === 'view-biome') {
+          const id = actionEl.dataset.biomeId;
+          if (biomeIds.includes(id)) {
+            replaceBiomeSelection([id]);
+            jumpTo(byId('biome-' + id));
+          }
           return;
         }
         if (action === 'more-top') {
@@ -3392,6 +3486,9 @@
           render();
         });
       }
+      if (els.biomeAll) {
+        els.biomeAll.addEventListener('click', () => replaceBiomeSelection([]));
+      }
       if (els.reset) els.reset.addEventListener('click', resetFilters);
       if (els.filterToggle) {
         els.filterToggle.addEventListener('click', () => setFiltersOpen(Boolean(els.filterOptions?.hidden)));
@@ -3488,10 +3585,7 @@
           const currentHash = win.location ? win.location.hash : '';
           if (isReservedInPageHash(currentHash)) return;
           if (dialogState) closeDetail();
-          state = normalizeState(State.parseHash(
-            currentHash,
-            scores.regions,
-          ));
+          state = parseViewState(currentHash);
           resetUiLimits();
           render();
         });
@@ -3510,6 +3604,8 @@
       }
     }
 
+    const currentHash = win.location?.hash;
+    if (!isReservedInPageHash(currentHash)) state = parseViewState(currentHash);
     const raids = win.PokeCatchRaids?.mount({
       doc, regions: scores.regions.map(region => region.key),
       market: scores.market,

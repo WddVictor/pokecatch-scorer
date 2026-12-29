@@ -122,8 +122,14 @@
       <nav id="tabs" class="tabs" role="tablist" aria-label="玩法" aria-orientation="horizontal"></nav>
       <main id="main" class="app-shell" tabindex="-1">
         <div id="results-panel" class="results-panel" role="tabpanel" aria-labelledby="tab-overall" tabindex="-1">
-          <h2 id="overall-title" class="sr-only">综合排行榜</h2>
           <section class="filters" aria-label="筛选条件">
+            <div class="filter-group biome-filters" id="biome-wrap" hidden>
+              <div class="biome-filter-head">
+                <div id="biome-label" class="filter-label">生态（可多选）</div>
+                <button type="button" id="biome-all" class="chip" aria-pressed="true">全部生态（均分）</button>
+              </div>
+              <div id="biome-chips" class="biome-chips" role="group" aria-labelledby="biome-label"></div>
+            </div>
             <div class="filter-row">
               <div class="filter-field filter-search">
                 <label for="search" id="search-label" class="sr-only">搜索宝可梦</label>
@@ -173,7 +179,10 @@
                 <div class="filter-label" id="fields-label">总览权重</div>
                 <div id="fields" class="chip-row" role="group" aria-labelledby="fields-label"></div>
               </div>
-              <p id="overall-sub" class="muted" hidden></p>
+              <div class="ranking-context">
+                <h2 id="overall-title" class="sr-only">综合排行榜</h2>
+                <p id="overall-sub" class="muted" hidden></p>
+              </div>
               <div class="ranking-actions">
                 <p id="filter-summary" class="filter-summary"></p>
                 <button id="reset" class="button ghost" type="button" hidden>重置筛选</button>

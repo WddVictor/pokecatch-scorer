@@ -10,6 +10,8 @@ PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯�
 
 ### 评分与构建元数据
 
+「地下」页顶部可自由勾选生态。主榜按所选生态的等权平均分排序，每个生态分为进攻与防守分的平均值。清空选择会回到全部生态均分榜。详情显示当前榜单分数，也可直接查看各个所选生态的推荐队伍。分享链接示例 `#tab=biomes&biome=flooded,volcanic`。
+
 所有榜单统一按满配计算。竞技塔采用第 200 层的对手强度，总览和口味推荐同步使用这一层的分数。每个形态使用 R5 和推荐口味，可获得闪光的形态（含传说宝可梦）另享地区闪光图鉴满进度加成，六项能力各 +20%。世界首领阿尔宙斯及其石板形态和所有模拟对手按非闪光计算。
 
 排名卡片用绿色 ▲ 表示喜欢的口味，用红色 ▼ 表示讨厌的口味，对应的能力分别提升和降低 20%。推荐兼顾四种玩法，综合收益接近时会考虑该形态的强项和上次正式发布的配方。悬停、聚焦或轻触卡片上的口味，可查看对应的能力和各玩法的最优口味组合，并对比它和推荐组合相对 R5 中性口味的收益。两者使用相同的满配闪光条件。榜单展示各进化分支的最终形态和 Mega。
@@ -112,6 +114,8 @@ PokeCatch Scorer is a public, trilingual (Simplified Chinese, Traditional Chines
 The static site loads max-build mode averages and ranking data from `docs/scores.js` in parallel with the active language's UI dictionary and names. Per-opponent grades load from `docs/scores/`. Base stats, available moves, and matchup details load on demand when a detail dialog opens. GitHub Pages serves `/docs` from `main` with no build step or runtime dependencies. It does not read saves, sign in, connect an account, require a backend or game API for scoring, or provide box integration or cloud sync; matchup grades are precomputed and the page aggregates them for the selected mode and region. Daily overview next to the site title shows market and weather forecasts first, followed by six shiny raids in two columns and the legendary Mega. Opening it fetches and caches the public daily data for the Paris date. On Tuesdays in Paris it shows that day’s legendary event. Afterward it shows the next announced event and its start time in the device time zone. Weather Mega raids are calculated locally; the overview shows the next group, and the More arrow opens a popover with every group within the next 24 hours in device time, with region, map number and chapter name. Market rush 2.5× lists all active and upcoming hours of faster shiny trades over the next 24 hours in device time. The list updates on the hour. Closing Pokémon details returns to the overview. Natural rain can also trigger Mega Slowbro and Mega Sharpedo, and natural snow can trigger Mega Glalie. Forecasts show the chapter and exact route in the viewer’s time zone. Slots split when a local day or night transition changes the lineup. Story progress and roaming Pokémon in the same chapter affect availability. Rowap Berries can extend chapter Mega raids. A failed request can be retried without affecting the weather or market forecasts or rankings. Optional GoatCounter analytics only records page views; see Analytics below.
 
 ### Scoring and build metadata
+
+Select any combination of biomes at the top of the Underground tab. Each biome score averages its offense and defense grades, and the ranking weights each selected biome equally. Clear the selection to see the all-biome average. Score details, team recommendations, and share links reflect your selection, as in `#tab=biomes&biome=flooded,volcanic`.
 
 All rankings use max builds with R5 and the recommended tastes. Tower scores use floor 200 for rankings, Overall scores and taste recommendations. Eligible forms, including Legendaries, also receive +20% to all six stats from a complete regional Shiny Dex. World Boss Arceus, its plate forms and all simulated opponents use non-Shiny stats.
 

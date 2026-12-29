@@ -143,6 +143,7 @@ function makeState(overrides = {}) {
   return {
     tab: 'overall',
     region: '',
+    biomes: [],
     rarity: [],
     types: [],
     q: '',
@@ -199,6 +200,7 @@ test('parseHash parses the reference Overall share link', () => {
     {
       tab: 'overall',
       region: '',
+      biomes: [],
       rarity: ['legendary', 'rare'],
       types: ['ice'],
       q: '',
@@ -218,6 +220,7 @@ test('parseHash defaults missing values and ignores invalid filter entries', () 
   assert.deepEqual(parseHash(''), {
     tab: 'overall',
     region: '',
+    biomes: [],
     rarity: [],
     types: [],
     q: '',
@@ -232,6 +235,7 @@ test('parseHash defaults missing values and ignores invalid filter entries', () 
     {
       tab: 'overall',
       region: '',
+      biomes: [],
       rarity: ['rare'],
       types: ['dragon', 'ice'],
       q: 'Bulba',
@@ -252,6 +256,21 @@ test('parseHash validates region only when a region list is provided', () => {
   assert.equal(parseHash('#tab=bosses&region=johto', REGIONS).region, 'johto');
   assert.equal(parseHash('#tab=bosses&region=kalos', REGIONS).region, '');
   assert.equal(parseHash('#tab=bosses', REGIONS).region, '');
+});
+
+test('Underground share links keep the selected biomes in client order', () => {
+  const biomes = [{ id: 'flooded' }, { id: 'volcanic' }, { id: 'crystal' }];
+  const hash = 'tab=biomes&biome=volcanic&types=water';
+  const state = parseHash(hash, REGIONS, biomes);
+  assert.deepEqual(state.biomes, ['volcanic']);
+  assert.equal(serializeHash(state), hash);
+  const combined = parseHash('tab=biomes&biome=volcanic,missing,flooded&biome=volcanic', REGIONS, biomes);
+  assert.deepEqual(combined.biomes, ['flooded', 'volcanic']);
+  assert.equal(serializeHash(combined), 'tab=biomes&biome=flooded,volcanic');
+  assert.deepEqual(parseHash('tab=biomes&biome=missing', REGIONS, biomes).biomes, []);
+  assert.deepEqual(parseHash('tab=biomes', REGIONS, biomes).biomes, []);
+  assert.deepEqual(parseHash('tab=bosses&biome=volcanic', REGIONS, biomes).biomes, []);
+  assert.equal(serializeHash({ ...combined, tab: 'tower' }), 'tab=tower');
 });
 
 test('parseHash returns fresh default field arrays', () => {

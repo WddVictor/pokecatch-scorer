@@ -1024,6 +1024,68 @@ button.raid-boss:is(:hover, :focus-visible) strong {
   border-color: var(--type-color);
 }
 
+.biome-filter-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.biome-chips {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.biome-chip {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  height: auto;
+  min-height: 46px;
+  min-width: 0;
+  padding: 5px 7px;
+  text-align: start;
+}
+
+.biome-chip::before {
+  display: none;
+}
+
+.biome-chip-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.biome-chip-name > span {
+  font-size: 14px;
+}
+
+.biome-chip .type-row {
+  gap: 3px;
+}
+
+.biome-chip .type-badge {
+  padding: 0 3px;
+  font-size: 10px;
+}
+
+@media (max-width: 960px) {
+  .biome-chips {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 645px) {
+  .biome-chips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .ranking-head,
 .ranking-actions {
   display: flex;
@@ -1038,6 +1100,22 @@ button.raid-boss:is(:hover, :focus-visible) strong {
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.ranking-context {
+  display: contents;
+}
+
+.results-panel[data-mode="biomes"] .ranking-context {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.ranking-context h2 {
+  color: var(--text);
+  font-size: 18px;
 }
 
 .ranking-actions {
@@ -1603,6 +1681,23 @@ button.raid-boss:is(:hover, :focus-visible) strong {
   padding: 12px;
   box-shadow: var(--shadow-soft);
   scroll-snap-align: start;
+}
+
+.boards > .biome-team-board {
+  flex-basis: auto;
+  width: min(100%, 420px);
+}
+
+.biome-team-boards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+}
+
+.biome-board-link {
+  align-self: flex-start;
+  min-height: 32px;
+  font-size: 12px;
 }
 
 .column-head {

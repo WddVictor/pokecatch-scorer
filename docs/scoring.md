@@ -57,6 +57,7 @@ Boss 战、地下、竞技塔、联盟分别占 **2、2、1、1 份**。默认�
 
 ### Underground（地下）
 
+- 地下主榜对勾选的生态等权取平均。每个生态分为该生态的进攻分和防守分的平均值。清空选择时使用全部生态的均分。名称和图鉴编号搜索保留当前榜单名次。
 - 每个生态包含三种属性，每种属性出现在两个生态中。每个生态都有野生池和守卫池。野生池由客户端标记可作地下对手、与生态属性有交集、且非传说、非幼年、已完全进化的基础形态组成，双属性只会记一次；每 10 场普通战后出现一次守卫（占 1/11 权重），守卫全属性 ×2。
 - 单个生态的原始值为：进攻 = `1 / 加权几何平均回合数`，防守 = `有效 HP / 加权几何平均承伤`。两项分别按完整候选名单归一化，取平均后再对全部生态汇总；单只生态评分使用生态对手池，不叠加层数缩放。
 - 队伍连战模拟从第 100 层开始并模拟到第 500 层，受客户端 FLOORS 上限约束。对手从 100 层起每 50 层提升 1 个排名，最高排名 5。超过 350 层后，在 ×1.15⁵ 之上再乘 1 + 0.01 × (层数 − 350)。按 EXTRA_FIGHTS 在第 250 层后逐步增加野战，400 层起每层增加两场。额外野战先于营地回血和守卫战。非守卫层以 17% 概率出现营地，守卫战前回满 HP。HP 跨战斗继承，状态、速度、命中和属性都会影响消耗。
@@ -146,6 +147,7 @@ Boss recap shows the selected form’s expected results per round against one bo
 
 ### Underground
 
+- The Underground ranking weights each selected biome equally. Each biome score averages its offense and defense grades. Clear the selection to rank by the average across all biomes. Searching by name or Pokédex number preserves positions in the current ranking.
 - Each biome covers three types and has a wild pool and a guard pool. Each type appears in two biomes. The wild pool contains client-flagged Underground opponents that share a biome type and are non-Legendary, non-baby, fully evolved base species; dual-type species appear once. Every 10 normal fights triggers a guard (1/11 weight), and guards get ×2 to all stats.
 - For one biome, raw offense = `1 / weighted geometric mean rounds`, and raw defense = `effective HP / weighted geometric mean incoming`. Both are normalized over the full candidate roster and averaged, then aggregated across all biomes. Individual biome scores use the biome opponent pool without floor scaling.
 - Team endurance runs from floor 100 through floor 500, subject to the client’s FLOORS limit. Opponents gain one rank per 50 floors after floor 100, up to rank 5. Above floor 350, the rank-5 multiplier is further scaled by 1 + 0.01 × (floor − 350). EXTRA_FIGHTS adds more wild encounters after floor 250, reaching two extra fights per floor from floor 400. Extra fights precede camp healing and guard fights. Non-guard floors have a 17% chance of a camp, and guard fights start at full HP. HP carries between encounters, with status, speed, accuracy, and types affecting the cost.

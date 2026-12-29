@@ -98,11 +98,15 @@
       && left.every((value, index) => value === right[index]);
   }
 
-  function parseHash(hash, regions) {
+  function parseHash(hash, regions, biomes) {
     const source = hash == null ? '' : String(hash);
     const params = new URLSearchParams(source.replace(/^[#?]/, ''));
     const rawTab = params.get('tab');
     const tab = TABS.includes(rawTab) ? rawTab : 'overall';
+    const requestedBiomes = selectedValues(params.getAll('biome').join(','));
+    const biomeIds = Array.isArray(biomes) ? biomes.map((entry) => entry?.id) : requestedBiomes;
+    const biomeFilters = tab === 'biomes'
+      ? normalizeList(requestedBiomes, biomeIds, { canonicalOrder: true }) : [];
 
     const rawRegion = params.get('region') ?? '';
     let region = rawRegion;
@@ -130,6 +134,7 @@
     return {
       tab,
       region,
+      biomes: biomeFilters,
       rarity,
       types,
       q: params.get('q') ?? '',
@@ -141,6 +146,7 @@
   function serializeHash(state) {
     const source = state && typeof state === 'object' ? state : {};
     const tab = TABS.includes(source.tab) ? source.tab : 'overall';
+    const biomes = [...new Set(selectedValues(source.biomes))];
     const rarity = normalizeList(source.rarity, RARITIES);
     const types = normalizeList(source.types, TYPES, { lowercase: true });
     const fields = normalizeList(source.fields, MODES, {
@@ -155,6 +161,9 @@
     if (source.mega === false) params.set('mega', '0');
     if ((tab === 'bosses' || tab === 'league') && region) {
       params.set('region', region);
+    }
+    if (tab === 'biomes' && biomes.length > 0) {
+      params.set('biome', biomes.join(','));
     }
     if (rarity.length > 0) params.set('rarity', rarity.join(','));
     if (types.length > 0) params.set('types', types.join(','));

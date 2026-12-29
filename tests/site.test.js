@@ -2031,3 +2031,94 @@ test('the Underground heading counts the biomes loaded with the current rankings
   assert.ok(html.includes('<h3>' + count + ' biomes</h3>'));
   assert.equal((html.match(/class="board-column"/g) || []).length, count);
 });
+
+test('Underground uses the latest ranking link after loading its language', async () => {
+  for (const [hash, expected] of [['#tab=biomes&biome=flooded', 'flooded'], ['#main', 'volcanic']]) {
+    const site = localSite('#tab=biomes&biome=volcanic');
+    const starting = site.init();
+    site.win.location.hash = hash;
+    site.complete(/^locales\/en\.ui\.js$/);
+    site.complete(/^locales\/en\.names\.js$/);
+    const app = await starting;
+    assert.deepEqual(app.getState().biomes, [expected]);
+  }
+});
+
+test('a biome link scopes Underground cards, search, team recommendations and details', async () => {
+  const { rankEntity } = require('../docs/app.js');
+  const site = localSite('#tab=biomes&biome=volcanic');
+  const heading = site.containers['overall-title'] = {};
+  const dialogScore = site.containers['dialog-score'] = {};
+  const filterCount = site.containers['filter-count'] = { hidden: true };
+  const reset = site.containers.reset = { hidden: true, addEventListener() {} };
+  const formula = {};
+  site.detailSections.set('[data-matchup-content="formula"]', formula);
+  const starting = site.init();
+  site.complete(/^locales\/en\.ui\.js$/);
+  site.complete(/^locales\/en\.names\.js$/);
+  const app = await starting;
+  assert.doesNotMatch(site.containers.top.innerHTML, /class="rank-card /);
+  site.setHash('#tab=biomes&biome=volcanic&types=fire&mega=0');
+  assert.equal(reset.hidden, false);
+  assert.equal(filterCount.hidden, false);
+  assert.equal(String(filterCount.textContent), '2');
+  site.setHash('#tab=biomes&biome=volcanic');
+  site.complete(/^scores\/biomes-/);
+
+  const scores = site.win.SCORES;
+  const State = site.win.PokeCatchScorerState;
+  const biomeIndex = scores.biomes.findIndex(({ id }) => id === 'volcanic');
+  const biome = scores.biomes[biomeIndex];
+  const candidates = State.filterIndices(scores.pokemon, app.getState(), scores.regions);
+  const rows = rankEntity(scores, State, biome, candidates);
+  const targetRank = 4;
+  const { index, score } = rows[targetRank - 1];
+  const name = require('../docs/locales/en.names.js').names.pokemon[index];
+  const nameOfBiome = require('../docs/locales/en.names.js').names.biomes.volcanic;
+  assert.ok(heading.textContent.includes(nameOfBiome));
+  assert.equal(readAttr(extractTags(site.containers.top.innerHTML, 'button')[0], 'data-pokemon-index'), String(rows[0].index));
+  assert.match(site.containers.boards.innerHTML, /data-biome-index="\d+"/);
+  assert.doesNotMatch(site.containers.boards.innerHTML, /class="column-row"/);
+
+  site.setHash('#tab=biomes&biome=volcanic&q=' + encodeURIComponent(name));
+  const card = site.containers.top.innerHTML.split('<li class="rank-item">')
+    .find((html) => html.includes('data-pokemon-index="' + index + '"'));
+  assert.match(card, /class="rank-badge">#04</);
+  site.openDetail(index);
+  const displayScore = score.toFixed(1).replace(/\.0$/, '');
+  assert.ok(dialogScore.innerHTML.includes(nameOfBiome));
+  assert.ok(dialogScore.innerHTML.includes('>' + displayScore + '</strong>'));
+  site.complete(/^matchups\/biomes-/);
+  assert.ok(formula.innerHTML.includes('<option value="' + biomeIndex + '" selected>'));
+});
+
+test('Underground combines selected biomes with equal weight for rankings and details', async () => {
+  const ids = ['flooded', 'volcanic'];
+  const site = localSite('#tab=biomes&biome=' + ids.join(','));
+  const dialogScore = site.containers['dialog-score'] = {};
+  const starting = site.init();
+  site.complete(/^locales\/en\.ui\.js$/);
+  site.complete(/^locales\/en\.names\.js$/);
+  await starting;
+  assert.ok(!site.containers.top.innerHTML.includes('class="rank-card '));
+  site.complete(/^scores\/biomes-/);
+
+  const scores = site.win.SCORES;
+  const biomes = scores.biomes.filter(({ id }) => ids.includes(id));
+  const expectedScore = candidate => {
+    const [flooded, volcanic] = biomes;
+    return (flooded.o[candidate] + volcanic.o[candidate] + flooded.d[candidate] + volcanic.d[candidate]) / 4;
+  };
+  const bestScore = Math.max(...scores.pokemon.flatMap((mon, index) => mon.ranked === false ? [] : [expectedScore(index)]));
+  const firstCard = extractTags(site.containers.top.innerHTML, 'button')[0];
+  const index = Number(readAttr(firstCard, 'data-pokemon-index'));
+  assert.ok(Math.abs(expectedScore(index) - bestScore) < 1e-8);
+  const detail = site.openDetail(index);
+  assert.ok(dialogScore.innerHTML.includes('>' + bestScore.toFixed(1).replace(/\.0$/, '') + '</strong>'));
+  assert.equal((site.containers.boards.innerHTML.match(/class="team-section"/g) || []).length, 2);
+  const matchupIndices = extractTags(detail, 'button')
+    .filter(button => readAttr(button, 'data-focus-entity') === 'biome')
+    .map(button => Number(readAttr(button, 'data-entity-index')))
+    .sort((a, b) => a - b);
+  assert.deepEqual(matchupIndices, ids.map(id => scores.biomes.findIndex(biome => biome.id === id)));
+});
