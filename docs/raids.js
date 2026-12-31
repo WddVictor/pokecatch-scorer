@@ -168,12 +168,6 @@
     return nextMidnight(previousDay);
   }
 
-  const legendaryGroups = [[71501, 71502], [77191], [73801, 73811], [73821, 73831, 73841]];
-
-  function legendaryBosses(boss) {
-    return legendaryGroups.find(group => group.includes(boss))?.slice() ?? [boss];
-  }
-
   // The event lasts one Paris calendar day. Once Tuesday ends, show the next one.
   function weeklyMega(day, ...candidates) {
     const date = new Date(day + 'T00:00:00Z');
@@ -261,7 +255,6 @@
     const marketSection = market && doc.getElementById('market-section');
     const marketSlots = doc.getElementById('market-slots');
     const legendary = doc.getElementById('legendary-mega');
-    const legendaryTime = doc.getElementById('legendary-time');
     let forecastHour;
     let forecastOffset;
     let forecastDate;
@@ -402,24 +395,15 @@
       status.textContent = '';
       grid.innerHTML = regions.map(region => renderBoss(data.ids[region], regionName(region), true)).join('');
       const active = data.mega?.week === day;
+      legendary.classList.toggle('is-active', active);
       if (data.mega) {
         const { week, boss } = data.mega;
         const start = new Date(legendaryStart(week));
         const state = active ? ' · ' + t('raid.now') : ' ' + start.toLocaleTimeString('en-GB', timeOptions);
-        const caption = localDate(start) + state;
-        if (legendaryTime) {
-          legendaryTime.classList.toggle('is-active', active);
-          legendaryTime.title = week + ' · ' + (active ? t('raid.open') : t('raid.upcoming'));
-          legendaryTime.textContent = caption;
-        }
-        legendary.innerHTML = legendaryBosses(boss)
-          .map((id, index) => renderBoss(id, !legendaryTime && index === 0 ? caption : ''))
-          .join('');
+        legendary.title = week + ' · ' + (active ? t('raid.open') : t('raid.upcoming'));
+        legendary.innerHTML = renderBoss(boss, localDate(start) + state);
       } else {
-        if (legendaryTime) {
-          legendaryTime.title = '';
-          legendaryTime.textContent = '';
-        }
+        legendary.title = '';
         legendary.textContent = t('raid.unavailable');
       }
       legendary.hidden = false;
@@ -595,7 +579,7 @@
   }
 
   const api = {
-    mount, createLoader, weeklyMega, legendaryStart, legendaryBosses, weatherSchedule, weatherForecast, marketSchedule, forecastTime, parisDay, nextMidnight,
+    mount, createLoader, weeklyMega, legendaryStart, weatherSchedule, weatherForecast, marketSchedule, forecastTime, parisDay, nextMidnight,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.PokeCatchRaids = api;

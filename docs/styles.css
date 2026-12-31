@@ -385,7 +385,8 @@ p {
   box-shadow: var(--shadow);
 }
 
-#raid-panel header {
+#raid-panel header,
+.legendary-section {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -443,7 +444,7 @@ p {
 
 .forecast-slot.is-active,
 .forecast-slot.is-active strong,
-#legendary-time.is-active {
+#legendary-mega.is-active .raid-region {
   color: var(--accent);
   font-weight: 650;
 }
@@ -569,6 +570,12 @@ button.raid-boss:is(:hover, :focus-visible) strong {
 
 .legendary-section:has([hidden]) {
   display: none;
+}
+
+#legendary-mega {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
 }
 
 #weather-popover {

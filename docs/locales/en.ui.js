@@ -32,7 +32,7 @@
     'raid.retry': 'Retry',
 
     'raid.weather': 'Weather Mega',
-    'raid.weatherHint': 'Story progress and roaming Pokémon in the chapter affect encounters. A Rowap Berry extends a raid by one hour, followed by at least one hour off.',
+    'raid.weatherHint': 'Story progress and roaming Pokémon in the chapter affect encounters. Rowap Berries can extend raids.',
     'raid.more': 'More weather Mega raids',
     'raid.market': 'Market rush 2.5×',
     'raid.marketWindow': 'Next 24 hours',
@@ -59,7 +59,7 @@
     'help.scale': 'Each metric uses a 0–200 scale. The full roster median scores 100, twice the median scores 150 and half scores 50.',
     'help.median': 'Overall weights the selected modes. Bosses and Underground count twice each, Tower and League once each.',
     'help.filters': 'Search, type, rarity and the Mega toggle filter the roster. Region selects matchups. Mode toggles determine the scores and weights used in Overall.',
-    'help.full': 'All rankings use max builds with R5 and the recommended tastes ({up} to the liked stat, {down} to the disliked stat). Eligible forms, including Legendaries, get {shiny} to all six stats from a complete regional Shiny Dex. This multiplier stacks with tastes. Arceus also gets the collection bonus for all 18 forms at R5. Opponents are always non-Shiny.',
+    'help.full': 'All rankings use max builds with R5 and the recommended tastes ({up} to the liked stat, {down} to the disliked stat). Eligible forms, including Legendaries, get {shiny} to all six stats from a complete regional Shiny Dex. This multiplier stacks with tastes. Opponents are always non-Shiny.',
     'help.offline': 'Ratings are precomputed offline from the public game client. Opening Daily overview loads the public daily file. No save access or sign-in is needed.',
     'help.regionNote': 'Bosses and League use opponents in the selected region for rankings and matchup columns.',
     'help.link': 'Read the full scoring guide (scoring.md, Chinese/English)',

@@ -47,13 +47,6 @@ test('the stat preview applies the full shiny bonus before rounding, independent
   assert.equal(full.max, 906);
 });
 
-test('the stat preview keeps the collection bonus when previewing an unranked form', () => {
-  const options = { shinyBonus: 0.2, collectionBonus: 0.2 };
-  const base = { hp: 350, atk: 245 };
-  assert.equal(detailStatPreview(base, null, 1.15, options).values.hp, 504);
-  assert.equal(detailStatPreview(base, null, 1.15, { ...options, r5: true }).values.hp, 1013);
-});
-
 test('detail bars keep their scale across all rank and taste combinations', () => {
   const base = { hp: 266, atk: 265, def: 227, spa: 265, spd: 175, spe: 205 };
   const taste = { up: 'atk', down: 'spa', delta: 3.1 };

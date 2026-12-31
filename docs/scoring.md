@@ -2,7 +2,7 @@
 
 ## 简体中文
 
-PokeCatch Scorer 在首屏加载 `docs/scores.js` 中离线预计算的满配汇总分，按需加载 `docs/scores/` 中的玩法分栏、形态详情和招式表，以及 `docs/matchups/` 中的对局明细。完整榜单由当前公开游戏客户端重新计算，不读取存档、不登录、不接账号，也不调用游戏 API。站名旁的「今日速览」按需读取游戏公开的每日文件，并按客户端规则在本地计算天气 Mega 和未来 24 小时的市场火爆时段（异色交换速度 2.5×）。周二的传说 Mega 团体战会列出当周全部可选对手。活动数据不参与评分。
+PokeCatch Scorer 在首屏加载 `docs/scores.js` 中离线预计算的满配汇总分，按需加载 `docs/scores/` 中的玩法分栏、形态详情和招式表，以及 `docs/matchups/` 中的对局明细。完整榜单由当前公开游戏客户端重新计算，不读取存档、不登录、不接账号，也不调用游戏 API。站名旁的「今日速览」按需读取游戏公开的每日文件，并按客户端规则在本地计算天气 Mega 和未来 24 小时的市场火爆时段（异色交换速度 2.5×）。活动数据不参与评分。
 
 ### 0–200 归一化
 
@@ -17,7 +17,7 @@ PokeCatch Scorer 使用 **0–200** 相对评分。对每场对局，先在该�
 
 ### 候选假设与公共数值
 
-- 所有榜单均采用等级 100、排名 5（R5）和推荐口味。所有可获得闪光的形态（包括传说、幻之和 Mega）按所属地区闪光图鉴满进度计算。阿尔宙斯及其石板形态享受闪光加成，另乘 18 种形态均达 R5 时的收集倍率（当前 ×1.2）。模拟对手均为非闪光。
+- 所有榜单均采用等级 100、排名 5（R5）和推荐口味。所有可获得闪光的形态（包括传说、幻之和 Mega）按所属地区闪光图鉴满进度计算。世界首领阿尔宙斯及其石板形态按非闪光计算。模拟对手均为非闪光。
 - 目前地区闪光图鉴每完成 10%，该地区的闪光个体六项能力各提升 2%，满进度为 +20%（`SHINY_DEX.MAX`）。Mega 使用原物种的地区。传说、幻之及任务宝可梦不计入收集进度，其闪光个体仍享受加成。站内统一采用上述榜单假设，实际加成取决于玩家的地区收集进度。
 - 主榜和各对局分栏展示每条进化分支的最终形态和 Mega，包括原始回归、无进化的物种和独立最终形态。完整候选池用于归一化和模拟。没有可用伤害招式的宝可梦（如百变怪）、事件专用副本和 27 个外观型未知图腾字母形态（ID 20101–20127）均在候选池和对手池之外。基础未知图腾保留。
 - 竞技塔与地下按客户端原始进化图，从符合各玩法条件的完全进化基础形态取样。多边兽（ID 137）因原始进化图含 137 → 233 而排除。榜单收录还考虑家族关系，如多边兽２型仍可作为对手。
@@ -38,7 +38,7 @@ Boss 战、地下、竞技塔、联盟分别占 **2、2、1、1 份**。默认�
 
 ### 详情能力与推荐口味
 
-- 能力横条默认显示满配数值。可分别切换 R5 和推荐口味来预览能力变化，闪光与阿尔宙斯的收集加成保持不变。预览不影响评分和排名。排名、闪光、收集和口味倍率相乘，最后向下取整。口味不影响 HP。例如满配闪光个体喜欢的能力在 R5 基础上乘 1.2 × 1.2，讨厌的能力乘 1.2 × 0.8。
+- 能力横条默认显示满配数值。可分别切换 R5 和推荐口味来预览能力变化，闪光加成保持不变。预览不影响评分和排名。排名、闪光和口味倍率相乘，最后向下取整。HP 只受排名和闪光影响。例如满配闪光个体喜欢的能力在 R5 基础上乘 1.2 × 1.2，讨厌的能力乘 1.2 × 0.8。
 - 口味收益的对照组和试验组都使用满配榜的闪光条件。联盟也重新计算满配闪光条件下的 R5 中性口味对局中位数。
 - **一只形态，一套配方。** 离线枚举 20 组不同的喜欢项与讨厌项。每组沿用完整 R5 中性阵容的对局中位数，逐玩法减去同一形态的 R5 中性分。口味综合收益固定按 Boss 战、地下、竞技塔、联盟 2∶2∶1∶1 计算，只计有数据的玩法。切换玩法、地区或筛选条件都不会改变推荐。
 - **先选通用配方。** 在各玩法都不低于中性的组合中，选综合收益最高的一组。若每组都有掉分，先把最差一项的损失降到最低，再比综合收益，不再调整强项。综合收益相同优先上次正式发布的配方，再按固定枚举顺序选择。
@@ -50,7 +50,7 @@ Boss 战、地下、竞技塔、联盟分别占 **2、2、1、1 份**。默认�
 
 「Boss 复盘」解释选中形态对当前 Boss 的每回合估算。输出按 Boss 战斗 HP 的百分比显示，直伤按最佳招式归为物理或特殊，并扣除状态招式占用的行动。承伤按每回合的 HP 点数显示，已计入普攻分摊、反击倍率和爆发频率。两条色带分别以这只宝可梦的预计总输出和总承伤为 100%。复盘使用已生成的对局明细，不读取玩家战报，切换 Boss 不影响排名。
 
-- 覆盖当前客户端地区与传说 Mega 的精英 5 阶 Boss。Boss 能力按 R5 计算。六人战的 Boss HP 为 R5 单体战斗 HP × (1 + enemyHpPerAlly × 5) × 对应精英 HP 倍率。普攻、反击和爆发共用对应的精英伤害倍率。普攻平均每 6 次落到候选一次，反击倍率为 ×0.3，估算按六名队员均在场计算，每 8 次有效受击触发全队爆发。目标免疫指定爆发招式时，估算会选能打中目标的招式。
+- 覆盖当前客户端全部精英 5 阶 Boss。Boss 能力按 R5 计算。六人战的 Boss HP 为 R5 单体战斗 HP × (1 + enemyHpPerAlly × 5) × 对应精英 HP 倍率。普攻、反击和爆发共用对应的精英伤害倍率。普攻平均每 6 次落到候选一次，反击倍率为 ×0.3，每 8 次受击触发全队爆发。目标免疫指定爆发招式时，估算会选能打中目标的招式。
 - AI 每回合以 30% 概率重新选择最后一个当前可施加的状态招式，否则使用期望伤害最高的攻击招式。主要状态（灼伤、中毒、麻痹、睡眠、冰冻）同时只能存在一种，混乱可叠加；属性免疫按客户端规则。一般规则下，麻痹持续 3 回合，每回合有 25% 概率跳过行动（`FULL_PARA_CHANCE = 0.25`）；Boss 评分改用独立的当前客户端常量 `BOSS_STATUS.PARA_BLOCK = 0.2`，即麻痹中的 Boss 有 20% 概率无法反击，不使用 25% 的反击格挡。灼伤/中毒每回合造成 1/8 最大 HP 伤害并持续 5 回合，Boss 为每回合 1/60、持续 4 回合；睡眠持续 1–3 回合；冰冻每回合 20% 解冻；混乱持续 2–5 回合并有 33% 自伤。
 - 精英 5 阶 Boss 的所有状态概率再 ×0.6（`ELITE.RESIST`）；Boss 身上重复施加的睡眠、冰冻或麻痹按客户端 `STATUS_RESIST` / `BOSS_STATUS.FADE` 衰减。睡眠/冰冻与混乱折减 Boss 普通攻击，睡眠/冰冻与麻痹按 `BOSS_STATUS.PARA_BLOCK = 0.2` 折减反击；全队爆发按固定频率结算。
 - 进攻原始值 = 每回合直接伤害占 Boss 最大 HP 的比例 × `(1 − 状态招式占比)` + 持续伤害权重 × Boss tick（当前 1/60）；防守原始值 = 候选有效 HP / 每回合期望承伤。每个 Boss 在完整候选名单上分别归一化进攻与防守；Bosses 模式分是全部 Boss 的归一化进攻均分与防守均分的平均。
@@ -87,13 +87,12 @@ Boss 战、地下、竞技塔、联盟分别占 **2、2、1、1 份**。默认�
 
 - 不读取存档或盒子，不提供按盒子评分、账号、登录、云同步或扩展联动。
 - 这是期望值模型。以当前客户端常量、平均命中和伤害浮动估算表现。性格、好友加成、玩家操作和逐场随机波动均在模型范围之外。
-- 招式按固定威力估算。根据异常状态或剩余 HP 变化的威力、队员倒下后的怒气加速，以及阿尔宙斯在战斗中的自动换形态与世界团体战专属机制均在模型范围之外。
 - 游戏更新可能改变属性、招式、Boss、生态、竞技塔或联盟数据，从而改变分数和排名；不同构建日期的分数不保证可比，请先对齐页头的构建日期、客户端版本与客户端 SHA。
 - 覆盖范围取决于当前客户端：某个地区在某模式没有数据时不会出现在该模式；界面与游戏内名称支持简体中文、繁体中文与英文，并按当前语言按需加载。本项目仅参考公开站点的功能与评分口径，不复用其源码或生成数据。
 
 ## English
 
-PokeCatch Scorer loads precomputed max-build averages from `docs/scores.js`. It loads per-opponent grades, form details, and move data from `docs/scores/` and matchup details from `docs/matchups/` as needed. All rankings are recomputed from the current public game client. Rankings do not require saves, sign-in, account access, or game APIs. The Daily overview popover fetches the public daily file on demand and locally calculates weather Mega encounters and market rush hours (2.5× shiny trade speed) for the next 24 hours. The Tuesday Legendary Mega section lists every opponent available that week. This data does not affect scores.
+PokeCatch Scorer loads precomputed max-build averages from `docs/scores.js`. It loads per-opponent grades, form details, and move data from `docs/scores/` and matchup details from `docs/matchups/` as needed. All rankings are recomputed from the current public game client. Rankings do not require saves, sign-in, account access, or game APIs. The Daily overview popover fetches the public daily file on demand and locally calculates weather Mega encounters and market rush hours (2.5× shiny trade speed) for the next 24 hours. This data does not affect scores.
 
 ### 0–200 normalization
 
@@ -108,7 +107,7 @@ PokeCatch Scorer uses a relative **0–200** scale. For each matchup, the median
 
 ### Candidate assumptions and shared values
 
-- All rankings use level 100, rank 5 (R5), the recommended tastes and a complete regional Shiny Dex for every available Shiny form, including Legendary, Mythical and Mega Pokémon. Arceus and its plate forms also receive the collection multiplier for all 18 forms at R5 (currently ×1.2). All opponents are non-Shiny.
+- All rankings use level 100, rank 5 (R5), the recommended tastes and a complete regional Shiny Dex for every available Shiny form, including Legendary, Mythical and Mega Pokémon. The World Boss Arceus and its plate forms use ordinary stats. All opponents are non-Shiny.
 - Each 10% of regional Shiny Dex completion currently adds 2% to all six stats of that region's Shiny Pokémon, up to +20% (`SHINY_DEX.MAX`). A Mega uses its base species' region. Legendary, Mythical and quest Pokémon are excluded from the completion count, but their Shiny forms receive the bonus. Actual bonuses depend on the player's progress in each region.
 - Public leaderboards and matchup columns show the final form of every evolution branch and Mega forms, including Primal forms, standalone species, and distinct final forms. Normalization and simulation use the complete candidate roster. The roster and opponent pools exclude Pokémon without a usable damaging move (such as Ditto), event-only entries, and the 27 cosmetic Unown letter forms (IDs 20101–20127). Base Unown remains.
 - Tower and Underground draw from eligible fully evolved base species in the raw client evolution graph. Porygon (ID 137) is excluded from both pools because the graph includes 137 → 233. Public ranking eligibility also considers family links, so Porygon2 remains available as an opponent.
@@ -129,7 +128,7 @@ Select at least one mode. Only selected modes with a score contribute their shar
 
 ### Detail stats and recommended tastes
 
-- Stat bars show the max build by default. Preview R5 and the recommended tastes independently with fixed Shiny and Arceus collection bonuses. Preview settings leave scores and ranks unchanged. Rank, Shiny, collection and taste multipliers apply before rounding down. Tastes leave HP unchanged. For example, at max build a Shiny Pokémon's liked stat gets a multiplier of 1.2 × 1.2 on top of R5, and the disliked stat gets 1.2 × 0.8.
+- Stat bars show the max build by default. Preview R5 and the recommended tastes independently with a fixed Shiny bonus. Preview settings leave scores and ranks unchanged. Rank, Shiny and taste multipliers apply before rounding down. HP scales with rank and Shiny status only. For example, at max build a Shiny Pokémon's liked stat gets a multiplier of 1.2 × 1.2 on top of R5, and the disliked stat gets 1.2 × 0.8.
 - Both sides of each taste comparison use the max-build Shiny assumptions. League also recomputes its neutral R5 matchup medians with those bonuses.
 - **One pair per form.** Evaluate all 20 distinct liked and disliked pairs offline using the full neutral R5 roster's matchup medians. Subtract the same form's neutral R5 grade in each mode. Overall taste gain always weights Bosses, Underground, Tower and League by 2, 2, 1 and 1, using all available modes. Changing modes, regions or filters leaves the pair unchanged.
 - **Choose a general pair first.** Maximize overall gain among pairs that hold or improve every mode versus neutral. If every pair loses points somewhere, minimize the loss in the worst mode, then maximize overall gain and skip specialization. Break equal overall gains by preferring the pair from the last published release, then fixed enumeration order.
@@ -141,7 +140,7 @@ Select at least one mode. Only selected modes with a score contribute their shar
 
 Boss recap shows the selected form’s expected results per round against one boss. Damage dealt is a percentage of the boss’s battle HP. The best attack determines the physical or special category, with time spent on status moves deducted. Incoming damage is measured in HP per round and accounts for targeting, counter strength and burst frequency. Each bar adds up to 100% of that Pokémon’s own damage dealt or taken. The recap uses precomputed matchup data. It reads no player history, and changing the boss leaves ranks unchanged.
 
-- Covers the client’s Elite tier-5 regional and Legendary Mega bosses. Boss stats use rank 5. In a six-member fight, boss HP is its rank-5 battle HP × (1 + enemyHpPerAlly × 5) × the applicable Elite HP multiplier. The Elite damage multiplier applies to normal attacks, counters, and bursts. A normal attack reaches the candidate on average once per six hits, counters use a ×0.3 multiplier, and every eight eligible hits triggers a full-team burst with all six allies active. When the target is immune to the scripted burst, the estimate uses an attack that can hit it.
+- Covers every elite tier-5 boss in the current client. Boss stats use rank 5. In a six-member fight, boss HP is its rank-5 battle HP × (1 + enemyHpPerAlly × 5) × the applicable Elite HP multiplier. The Elite damage multiplier applies to normal attacks, counters, and bursts. A normal attack reaches the candidate on average once per six hits, counters use a ×0.3 multiplier, and every eight hits triggers a full-team burst. When the target is immune to the scripted burst, the estimate uses an attack that can hit it.
 - Each turn the AI has a 30% chance to re-pick the last currently applicable status move; otherwise it uses the attack with the highest expected damage. Major statuses (burn, poison, paralysis, sleep, freeze) are mutually exclusive while confusion can stack; type immunities follow client rules. Under the general rules, paralysis lasts 3 turns and has a 25% chance per turn to skip the action (`FULL_PARA_CHANCE = 0.25`); Boss scoring instead uses the separate current-client constant `BOSS_STATUS.PARA_BLOCK = 0.2`, giving a paralysed boss a 20% chance to fail its counter, not a 25% counter block. Burn and poison deal 1/8 max HP per round for 5 rounds, or 1/60 per round for 4 rounds on bosses; sleep lasts 1–3 rounds; freeze has a 20% thaw chance per round; confusion lasts 2–5 rounds with a 33% self-hit chance.
 - Elite tier-5 bosses multiply all status chances by 0.6 (`ELITE.RESIST`); repeated sleep, freeze, or paralysis on a boss fades according to client `STATUS_RESIST` / `BOSS_STATUS.FADE`. Sleep/freeze and confusion reduce the boss's normal attacks, sleep/freeze and paralysis (`BOSS_STATUS.PARA_BLOCK = 0.2`) reduce counters, and the full-team burst resolves at a fixed frequency.
 - Raw offense = per-round direct damage share of the boss's maximum HP × `(1 − status move share)` + damage-over-time weight × boss tick (currently 1/60). Raw defense = candidate effective HP / expected incoming damage per round. Each boss normalizes offense and defense separately over the full candidate roster; the Bosses mode score averages the all-boss normalized offense mean and defense mean.
@@ -178,6 +177,5 @@ Boss recap shows the selected form’s expected results per round against one bo
 
 - It does not read saves or boxes and offers no box-based advice, account, login, cloud sync, or extension integration.
 - This expected-value model estimates performance from current client constants and average accuracy and damage rolls. Natures, friendship bonuses, player skill, and individual battle rolls are outside the model.
-- Rankings use fixed move power. Power changes based on status or remaining HP, faster rage gain after allies faint, automatic Arceus form switching, and the separate Arceus World Boss mechanics are outside the model.
 - Game updates can change types, moves, bosses, biomes, Tower floors, or League data, which changes grades and rankings. Scores from different build dates are not guaranteed comparable; match the build date, client version, and client SHA shown in the header first.
 - Coverage depends on the current client: a region without data for a mode is omitted from that mode. The UI and in-game names support Simplified Chinese, Traditional Chinese, and English, loaded on demand for the active language. This project references the public site only for feature parity and scoring conventions and does not reuse its source code or generated data.

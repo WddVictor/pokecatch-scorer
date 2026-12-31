@@ -340,12 +340,10 @@
 
   function detailStatPreview(stats, taste, rankStat = 1.15, {
     r5 = false, useTaste = false, tasteCap = 0.2, tasteDislike = 0.2, shinyBonus = 0,
-    collectionBonus = 0,
   } = {}) {
     const fullRankScale = rankStat ** 5;
-    const baseScale = (1 + shinyBonus) * (1 + collectionBonus);
-    const statScale = baseScale * (r5 ? fullRankScale : 1);
-    const maxScale = baseScale * Math.max(1, fullRankScale);
+    const statScale = (1 + shinyBonus) * (r5 ? fullRankScale : 1);
+    const maxScale = (1 + shinyBonus) * Math.max(1, fullRankScale);
     const boosts = tasteBoosts(taste, tasteCap);
     const values = {};
     let max = 1;

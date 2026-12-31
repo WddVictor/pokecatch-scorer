@@ -160,22 +160,18 @@ test(
         en: fs.readFileSync(enPath, 'utf8'),
       },
     });
-    const rebalancedVersions = ['0.6.40', '0.6.401'];
-    const verifiedVersions = ['0.6.25', '0.6.251', '0.6.252', '0.6.292', '0.6.35', '0.6.351', '0.6.353', ...rebalancedVersions];
+    const verifiedVersions = ['0.6.25', '0.6.251', '0.6.252', '0.6.292', '0.6.35', '0.6.351', '0.6.353'];
     if (!verifiedVersions.includes(real.meta.clientVersion)) {
       return context.skip('Mewtwo reference is for clients ' + verifiedVersions.join(', '));
     }
     const { bosses } = real;
     const mewtwo = bosses.find((boss) => boss.id === 150);
-    const rebalanced = rebalancedVersions.includes(real.meta.clientVersion);
-    assert.deepEqual([mewtwo.rank, mewtwo.hpMult, mewtwo.powerMult], rebalanced
-      ? [5, 2.7 * 0.718, 2.141]
-      : [5, 6, 0.60]);
+    assert.deepEqual([mewtwo.rank, mewtwo.hpMult, mewtwo.powerMult], [5, 6, 0.60]);
     const gameData = { ...real, bosses: [mewtwo] };
     const umbreon = real.pokemon.find((mon) => mon.id === 197);
     const { bosses: [scored] } = scoreBosses(gameData, createRules(gameData), { candidates: [umbreon] });
     assert.equal(scored.hp, 1617);
-    assert.equal(scored.bhp, rebalanced ? 14106.2229 : 43659);
+    assert.equal(scored.bhp, 43659);
     assert.equal(real.moves[scored.burst].id, 'psystrike');
     assert.equal(real.moves[scored.x[0][9]].id, 'aura-sphere');
     assert.ok(scored.x[0][10] > 0);

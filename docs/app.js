@@ -3104,7 +3104,6 @@
       const { rankStat, tasteCap, tasteDislike } = scores.constants ?? {};
       const { values, max } = State.detailStatPreview(pokemon.stats, taste, rankStat, {
         ...selection, tasteCap, tasteDislike, shinyBonus: activeShinyBonus(pokemon),
-        collectionBonus: pokemon.collectionBonus,
       });
       const rank = selection.r5 ? 'R5' : 'R0';
       const tasteLabel = selection.useTaste
