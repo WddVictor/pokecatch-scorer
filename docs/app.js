@@ -337,7 +337,10 @@
         }
       };
       script.onerror = () => finish('error');
-      const timeout = win.setTimeout(script.onerror, 30000);
+      // The graduation Boss file includes detailed team and solo matchup data.
+      // Give its larger transfer more time on slow connections.
+      const waitMs = mode === 'bosses' && usesGraduation(scores) ? 90_000 : 30_000;
+      const timeout = win.setTimeout(script.onerror, waitMs);
       doc.head.appendChild(script);
     }
 

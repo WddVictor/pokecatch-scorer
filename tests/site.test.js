@@ -630,7 +630,8 @@ test('matchup scripts load on demand, deduplicate requests, and can retry after 
     },
     head: { appendChild: (script) => scripts.push(script) },
   };
-  const win = { setTimeout: (callback) => callback, clearTimeout() {} };
+  const waits = [];
+  const win = { setTimeout: (callback, delay) => { waits.push(delay); return callback; }, clearTimeout() {} };
   const revision = 'a'.repeat(24);
   const scores = { pokemon: [{}], bosses: [{}], matchups: { bosses: revision } };
   const loader = createMatchupLoader(doc, win, scores, (mode) => updates.push(loader.status(mode)));
@@ -656,7 +657,16 @@ test('matchup scripts load on demand, deduplicate requests, and can retry after 
   assert.equal(loader.status('bosses'), 'ready');
   assert.ok(scripts.every((script) => script.removed));
   assert.deepEqual(updates, ['error', 'ready']);
+  assert.deepEqual(waits, [30000, 30000]);
   assert.equal(createMatchupLoader(doc, win, {}, () => {}).status('bosses'), 'ready');
+
+  const graduation = createMatchupLoader(doc, win, {
+    ...scores, graduation: { model: 'graduation-v1' }, matchups: { bosses: revision, biomes: revision },
+    biomes: [{}],
+  }, () => {});
+  graduation.load('bosses');
+  graduation.load('biomes');
+  assert.deepEqual(waits.slice(2), [90000, 30000]);
 });
 
 test('background prefetch waits for paint, prioritizes score packs, and skips active requests', () => {
