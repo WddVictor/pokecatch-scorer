@@ -996,7 +996,7 @@ test('search results keep their position in the current ranking', async () => {
   scores.moves = [];
   scores.tower = { opponents: 0, o: [], d: [], s: [] };
   scores.aggregates = {
-    bosses: { o: [100, 300, 200], d: [100, 300, 200] },
+    bosses: { g: [100, 190, 160], o: [100, 190, 160], d: [100, 190, 160] },
   };
 
   const starting = site.init();
@@ -1367,8 +1367,10 @@ test('Overall details show the same weighted calculation as the ranking and skip
   const site = localSite('#q=445', 'zh-Hans');
   const scores = site.win.SCORES;
   const index = scores.pokemon.findIndex(p => p.id === 445);
-  scores.aggregates.bosses = { o: scores.pokemon.map(() => 120) };
-  scores.aggregates.biomes = { o: scores.pokemon.map(() => 110) };
+  const bossGrades = scores.pokemon.map(() => 120);
+  const biomeGrades = scores.pokemon.map(() => 110);
+  scores.aggregates.bosses = { g: bossGrades, o: bossGrades };
+  scores.aggregates.biomes = { g: biomeGrades, o: biomeGrades };
   scores.tower.efficiency = scores.pokemon.map(() => 160);
   const starting = site.init();
   site.complete(/^locales\/zh-Hans\.ui\.js$/);
@@ -1381,9 +1383,10 @@ test('Overall details show the same weighted calculation as the ranking and skip
   assert.match(site.openDetail(index), /120 × 2 \+ 110 × 2\) ÷ 4 ≈ 115/);
 });
 
-test('Tower shows smoothed HP cost before loading opponent details', async () => {
+test('archived Tower scores show smoothed HP cost before loading opponent details', async () => {
   const site = localSite('#tab=tower&q=445', 'zh-Hans');
   const scores = site.win.SCORES;
+  delete scores.graduation;
   site.containers['overall-sub'] = {};
   scores.tower.floor = 207;
   scores.tower.costs = scores.pokemon.map(() => 1.25);
@@ -1402,7 +1405,7 @@ test('ranking cards and details show one shared taste across modes', async () =>
   const scores = site.win.SCORES;
   const index = scores.pokemon.findIndex((pokemon) => pokemon.id === 445);
   scores.pokemon[index].taste = {
-    up: 'atk', down: 'spa', delta: 0.8,
+    up: 'atk', down: 'spa', overall: 0.8,
     deltas: { bosses: -0.004, biomes: 0, tower: 4, league: -2.5 },
     gaps: { bosses: -1, biomes: 0, tower: 0, league: -2.5 },
   };
@@ -1435,18 +1438,20 @@ test('ranking cards and details show one shared taste across modes', async () =>
   checkTastes();
 
   const detail = site.openDetail(index);
-  assert.match(detail, /默认总览预估净收益 \+0\.8 分/);
-  assert.match(detail, /相对 R5 中性口味/);
-  assert.match(detail, /−0\.004 分/);
+  assert.match(detail, scores.graduation ? /默认总览相对中性口味 · \+0\.8 分/ : /四项综合收益 \+0\.8 分/);
+  assert.match(detail, scores.graduation ? /满配口味比较/ : /相对 R5 中性口味/);
+  assert.match(detail, scores.graduation ? /<th scope="row">Boss 战<\/th><td>0 分<\/td>/ : /−0\.004 分/);
   assert.match(detail, /<th scope="row">地下<\/th><td>0 分<\/td><\/tr>/);
   assert.match(detail, /<th scope="row">竞技塔<\/th><td>\+4 分<\/td>/);
   assert.match(detail, /<th scope="row">联盟<\/th><td>−2.5 分<\/td>/);
-  assert.match(detail, /<th scope="col">推荐收益<\/th>/);
+  assert.match(detail, scores.graduation ? /通用口味 · 相对中性收益/ : /<th scope="col">推荐收益<\/th>/);
   assert.doesNotMatch(detail, /最优组合|距单项最优/);
 });
 
 async function recommendedTasteSite(createElement, language = 'en', hasTower = false) {
   const site = localSite('#q=445', language, createElement);
+  // This fixture exercises the original pair display on saved older builds.
+  delete site.win.SCORES.graduation;
   const index = site.win.SCORES.pokemon.findIndex((pokemon) => pokemon.id === 445);
   site.win.SCORES.pokemon[index].taste = {
     up: 'atk', down: 'spa', overall: 0.17,
@@ -1663,7 +1668,7 @@ test('regional Bosses and League boards rank candidates against the selected reg
   }
 });
 
-test('League keeps its HP-cost summary without fetching matchup details until a card opens', async () => {
+test('League ranks without fetching matchup details until a card opens', async () => {
   const site = localSite('#tab=league');
   const starting = site.init();
   site.complete(/^locales\/en\.ui\.js$/);
@@ -1672,7 +1677,11 @@ test('League keeps its HP-cost summary without fetching matchup details until a 
   assert.match(site.containers.top.innerHTML, /class="rank-card/);
   assert.ok(site.scripts.every(({ src }) => !src.startsWith('matchups/')));
   site.complete(/^scores\/league-/);
-  assert.match(site.containers.top.innerHTML, /class="metric-chip"[^>]*>[^<]+%/);
+  if (site.win.SCORES.graduation) {
+    assert.doesNotMatch(site.containers.top.innerHTML, /class="metric-chip"/);
+  } else {
+    assert.match(site.containers.top.innerHTML, /class="metric-chip"[^>]*>[^<]+%/);
+  }
   const index = Number(readAttr(extractTags(site.containers.top.innerHTML, 'button')[0], 'data-pokemon-index'));
   assert.ok(Number.isInteger(index));
   site.openDetail(index);
@@ -2131,7 +2140,12 @@ test('a biome link scopes Underground cards, search, team recommendations and de
   assert.ok(heading.textContent.includes(nameOfBiome));
   assert.equal(readAttr(extractTags(site.containers.top.innerHTML, 'button')[0], 'data-pokemon-index'), String(rows[0].index));
   assert.match(site.containers.boards.innerHTML, /data-biome-index="\d+"/);
-  assert.doesNotMatch(site.containers.boards.innerHTML, /class="column-row"/);
+  if (scores.graduation) {
+    assert.match(site.containers.boards.innerHTML, /class="column-row"/);
+    assert.match(site.containers.boards.innerHTML, /Reference teams/);
+  } else {
+    assert.doesNotMatch(site.containers.boards.innerHTML, /class="column-row"/);
+  }
 
   site.setHash('#tab=biomes&biome=volcanic&q=' + encodeURIComponent(name));
   const card = site.containers.top.innerHTML.split('<li class="rank-item">')
@@ -2160,6 +2174,7 @@ test('Underground combines selected biomes with equal weight for rankings and de
   const biomes = scores.biomes.filter(({ id }) => ids.includes(id));
   const expectedScore = candidate => {
     const [flooded, volcanic] = biomes;
+    if (scores.graduation) return (flooded.g[candidate] + volcanic.g[candidate]) / 2;
     return (flooded.o[candidate] + volcanic.o[candidate] + flooded.d[candidate] + volcanic.d[candidate]) / 4;
   };
   const bestScore = Math.max(...scores.pokemon.flatMap((mon, index) => mon.ranked === false ? [] : [expectedScore(index)]));
@@ -2174,4 +2189,170 @@ test('Underground combines selected biomes with equal weight for rankings and de
     .map(button => Number(readAttr(button, 'data-entity-index')))
     .sort((a, b) => a - b);
   assert.deepEqual(matchupIndices, ids.map(id => scores.biomes.findIndex(biome => biome.id === id)));
+});
+
+function graduationSite(hash, locale = 'en', lazy = false, createElement) {
+  const site = localSite(hash, locale, createElement);
+  const pokemon = [
+    { id: 25, dex: 25, types: ['electric'] },
+    { id: 493, dex: 493, types: ['normal'], forms: [1, 2], tasteChange: { up: 'spe', down: 'def', gain: 0.5 },
+      taste: { up: 'atk', down: 'spa', overall: 1.25, deltas: { bosses: 1, biomes: 2, tower: 0, league: -3 },
+        gaps: { bosses: 0, biomes: 0, tower: 0, league: -6.5 },
+        bestByMode: { league: { up: 'spe', down: 'def', delta: 3.5 } } } },
+    { id: 49301, dex: 493, types: ['fire'], owner: 1, ranked: false, stats: { hp: 150 } },
+  ].map((entry) => ({ rarity: 'legendary', region: 'kanto', stats: { hp: 100 }, mv: [], ...entry }));
+  const boss = (region, g, stats) => ({
+    mon: 0, region, hp: 200, bhp: 1000, o: [10, 180, 190], d: [10, 180, 190], g,
+    x: [null, [null, 0.1, [], 0.2, 0.3, null, 21, null, 22, null, 23, 3, 0.01, 0.1, 0.05, 0.04, stats], null],
+  });
+  const bosses = [
+    boss('kanto', [160, 80, null], { win: 0.7, reference: 0.5, efficiency: -0.05, winGrade: 90, efficiencyGrade: 56.7 }),
+    boss('johto', [120, 140, null], { win: 0.6, reference: 0.5, efficiency: 0.1, winGrade: 140, efficiencyGrade: 140 }),
+  ];
+  Object.assign(site.win.SCORES, {
+    graduation: { model: 'graduation-v1' },
+    pokemon, moves: [], bosses,
+    biomes: [{ id: 'lush', opponents: 10, o: [20, 190, 199], d: [20, 190, 199], g: [100, 120, null],
+      x: [null, [4, 3, [], [], { depth: 42.5, reference: 40 }], null] }],
+    tower: { floor: 200, opponents: 153, efficiency: [100, 140, null], o: [20, 190, 199],
+      costs: [0.9, 1.1, null], x: [null, [4, 3, [], [], 0.5, [], { ko: 2.4, hp: 0.25, win: 0.6 }], null] },
+    league: [{ region: 'kanto', o: [100, 150, null], costs: [0.4, 0.6, null], team: [0],
+      x: [null, [8, [0.6], { win: 0.45, turns: 12 }], null] }],
+    aggregates: { bosses: { g: [160, 110, null], o: [10, 180, 190] }, biomes: { g: [100, 120, null] } },
+    assets: lazy ? { bosses: 'a'.repeat(24) } : null,
+    matchups: null,
+  });
+  if (lazy) {
+    site.win.SCORES.bosses = bosses.map(({ o, d, g, ...metadata }) => metadata);
+    site.finishBossMatrix = (includeGrades) => {
+      const key = 'bosses-' + 'a'.repeat(24);
+      site.win.PokeCatchScorerScoreAssets = { [key]: bosses.map(({ o, d, g }) => ({ o, d, ...(includeGrades && { g }) })) };
+      site.scripts.filter((script) => script.src === 'scores/' + key + '.js').at(-1).onload();
+    };
+  }
+  site.start = async () => {
+    for (const id of ['dialog-title', 'dialog-tags', 'dialog-score', 'help-scale', 'help-link']) site.containers[id] = {};
+    const starting = site.init();
+    site.win.PokeCatchScorerLocaleUi = { [locale]: require('../docs/locales/' + locale + '.ui.js') };
+    site.win.PokeCatchScorerLocaleNames = { [locale]: { code: locale, names: {
+      ...require('../docs/locales/' + locale + '.names.js').names,
+      pokemon: { en: ['Pikachu', 'Arceus', 'Arceus (Fire)'], 'zh-Hans': ['皮卡丘', '阿尔宙斯', '阿尔宙斯（火）'],
+        'zh-Hant': ['皮卡丘', '阿爾宙斯', '阿爾宙斯（火）'] }[locale],
+      moves: [], trainers: ['Test trainer'],
+    } } };
+    site.scripts.find(({ src }) => src === 'locales/' + locale + '.ui.js').onload();
+    site.scripts.find(({ src }) => src === 'locales/' + locale + '.names.js').onload();
+    return starting;
+  };
+  return site;
+}
+
+test('graduation filters and plate links keep one Arceus rank and one shared taste', async () => {
+  const site = graduationSite('#types=fire&q=Arceus+(Fire)');
+  await site.start();
+  const top = () => site.containers.top.innerHTML;
+  assert.equal((top().match(/class="rank-item"/g) || []).length, 1);
+  assert.match(top(), /data-pokemon-index="1".*#02.*Arceus.*Auto-switch.*120/s);
+  assert.match(top(), /type-normal/);
+  assert.doesNotMatch(top(), /type-fire/);
+  const detail = site.openDetail(1);
+  assert.match(detail, /data-detail-form.*<option value="2" selected>/s);
+  assert.match(detail, /\+1\.25.*League.*−3 pts.*\+6\.5 pts/s);
+  assert.match(detail, /Previous published pair.*Sweet.*Sour.*\+0\.5/s);
+  assert.equal(site.containers['dialog-title'].textContent, 'Arceus (Fire)');
+  const score = site.containers['dialog-score'].innerHTML;
+  assert.match(detail, /data-stat="hp".*?class="stat-value">301</);
+  site.events.get('detail:change')({ target: { closest: (selector) => (
+    selector === '[data-detail-form]' ? { value: '1' } : null
+  ) } });
+  assert.equal(site.containers['dialog-title'].textContent, 'Arceus');
+  assert.match(site.detailSections.get('[data-detail-stats]').innerHTML, /data-stat="hp".*?class="stat-value">201</);
+  assert.equal(site.containers['dialog-score'].innerHTML, score);
+  assert.match(top(), /#02.*120/s);
+  site.setHash('#tab=tower&pokemon=49301');
+  assert.equal(site.containers['dialog-title'].textContent, 'Arceus (Fire)');
+  assert.match(site.containers['dialog-score'].innerHTML, />140<\/strong>/);
+});
+
+test('an archived plate URL opens directly on initial load and uses the owner grade', async () => {
+  const site = graduationSite('#tab=league&detail=49301');
+  await site.start();
+  assert.equal(site.containers['dialog-title'].textContent, 'Arceus (Fire)');
+  assert.match(site.containers['dialog-score'].innerHTML, />150<\/strong>/);
+});
+
+test('graduation taste popover shows the extra gain from specialization over the recommended pair', async () => {
+  const panel = { style: {}, setAttribute() {}, getBoundingClientRect: () => ({ width: 300, height: 180 }) };
+  const site = graduationSite('#q=493', 'en', false, tag => tag === 'script' ? { remove() {} } : panel);
+  await site.start();
+  const trigger = {
+    dataset: { cardTaste: '1' },
+    closest(selector) { return selector === '[data-card-taste]' ? this : null; },
+    contains(node) { return node === this; },
+    setAttribute() {},
+    getBoundingClientRect: () => ({ left: 30, right: 50, top: 20, bottom: 50 }),
+    after() {},
+  };
+  site.events.get('app:pointerover')({ pointerType: 'mouse', target: trigger });
+  assert.match(visibleTasteText(panel.innerHTML), /League −3 Sweet Sour · \+6\.5/);
+});
+
+test('graduation matrices require official grades and use them for regional cards and boards after retry', async () => {
+  const site = graduationSite('#tab=bosses&region=kanto', 'en', true);
+  await site.start();
+  site.finishBossMatrix(false);
+  assert.match(site.containers.top.innerHTML, /data-score-retry="bosses"/);
+  site.events.get('app:click')({ target: { closest: (selector) => (
+    selector === '[data-score-retry]' ? { dataset: { scoreRetry: 'bosses' } } : null
+  ) } });
+  site.finishBossMatrix(true);
+  assert.match(site.containers.top.innerHTML, /Pikachu.*>160<\/span>.*Arceus.*>80<\/span>/s);
+  assert.match(site.containers.boards.innerHTML, /column-row-name">Pikachu.*>160<\/span>.*column-row-name">Arceus.*>80<\/span>/s);
+  assert.doesNotMatch(site.containers.boards.innerHTML, /mean offense\/defense/);
+  site.setHash('#tab=bosses&region=johto&q=49301');
+  assert.match(site.containers.top.innerHTML, /Arceus.*>140<\/span>/s);
+});
+
+test('a loaded graduation matrix supplies the aggregate when no official aggregate is preloaded', async () => {
+  const site = graduationSite('#tab=bosses&q=49301', 'en', true);
+  site.win.SCORES.aggregates.bosses = { o: [10, 180, 190] };
+  await site.start();
+  site.finishBossMatrix(true);
+  assert.match(site.containers.top.innerHTML, /Arceus.*>110<\/span>/s);
+});
+
+test('graduation details show the gameplay metrics and separate old estimates from official grades', async () => {
+  const site = graduationSite('#tab=bosses');
+  await site.start();
+  const boss = site.openDetail(1);
+  assert.match(boss, /Reference team win rate.*50%.*Win rate with substitution.*70%.*\+20 pp.*−5%/s);
+  assert.match(boss, /Win-rate grade.*>90<.*Efficiency grade.*>56.7<.*Matchup grade.*>80</s);
+  assert.match(boss, /How scoring works.*70%.*30%.*Secondary estimates/s);
+  assert.match(boss, /200 × xᵏ/);
+  assert.doesNotMatch(boss, /mean offense\/defense/);
+  site.setHash('#tab=biomes&biome=lush');
+  assert.match(site.openDetail(1), /Reference floors passed.*>40<.*Floors passed with substitution.*>42.5<.*>\+2\.5<.*Matchup grade.*>120</s);
+  site.setHash('#tab=tower');
+  assert.doesNotMatch(site.containers.top.innerHTML, /Smoothed HP cost/);
+  assert.match(site.openDetail(1), /Average knockouts.*>2.4<.*Average HP remaining.*>25%<.*Three-win rate.*>60%<.*>140<.*\(knockouts \+ remaining HP fraction\) ÷ 4/s);
+  site.setHash('#tab=league');
+  assert.doesNotMatch(site.containers.boards.innerHTML, /HP cost/);
+  assert.match(site.openDetail(1), /Clear rate.*>45%<.*Average turns.*>12<.*Matchup grade.*>150</s);
+  site.setHash('#fields=bosses,biomes,tower,league');
+  assert.match(site.openDetail(1), /110 × 2 \+ 120 × 2 \+ 140 × 1 \+ 150 × 1\) ÷ 6 ≈ 125/);
+  assert.doesNotMatch(site.openDetail(1), /Combined gain \(four modes\)/);
+});
+
+test('graduation details localize score meaning and plate selection in both Chinese languages', async () => {
+  for (const [locale, form, auto, efficiency] of [
+    ['zh-Hans', '石板形态', '自动换形', '平均节省回合比例'],
+    ['zh-Hant', '石板形態', '自動換形', '平均節省回合比例'],
+  ]) {
+    const site = graduationSite('#tab=bosses&q=49301', locale);
+    await site.start();
+    assert.match(site.containers.top.innerHTML, new RegExp(auto));
+    assert.match(site.openDetail(1), new RegExp(form + '.*' + efficiency, 's'));
+    assert.match(site.containers['help-scale'].textContent, /200.*100/);
+    assert.equal(site.containers['help-link'].hidden, true);
+  }
 });

@@ -64,6 +64,15 @@ function buildScored(gameData = {}, options = {}) {
   };
 
   const modeOptions = { underground: undergroundOptions, tower: towerOptions };
+  // Archived clients without the battle constants still support the old export.
+  if (gameData.constants?.teamSize != null) {
+    const { calculate, attach } = require('../lib/graduation/index.cjs');
+    const { diagnostics } = require('../lib/graduation/diagnostics.cjs');
+    const history = input.publishedTastes ?? require('../lib/published-tastes.json').pairs;
+    const model = calculate(gameData, history);
+    const scores = diagnostics(gameData, rules, model, modeOptions);
+    return { scores: attach(scores, model), meta: createMeta(gameData, input) };
+  }
   const tastes = scoreTastes(gameData, rules, {
     ...modeOptions, parallel: input.parallelTastes, publishedTastes: input.publishedTastes,
   });

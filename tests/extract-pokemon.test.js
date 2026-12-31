@@ -49,6 +49,46 @@ test('adds pre-evolution and form-specific moves', () => {
   assert.ok(byId(202).moves.includes('mini-form-move'));
 });
 
+test('applies runtime base stat overrides and preserves explicit form stats', () => {
+  const clientSource = fixture.clientSource.replace('a.CONFIG={',
+    'a.CONFIG={BASE_STATS:{2:{atk:104},3:{spa:118},202:{atk:200}},');
+  const { pokemon } = extractPokemon({ ...fixture, clientSource });
+  const stats = (id) => pokemon.find((entry) => entry.id === id).stats;
+  assert.deepEqual(stats(2), { ...byId(2).stats, atk: 104 });
+  assert.equal(stats(202).atk, 85);
+  assert.equal(stats(301).spa, 118);
+});
+
+test('applies runtime move data before calculating battle power and accuracy', () => {
+  const clientSource = fixture.clientSource
+    .replace('a.CONFIG={', 'a.CONFIG={MOVE_DATA:{"thunder-wave":{power:100,cat:"spec"},missing:{power:40}},')
+    .replace('SIGNATURE_POWER:{', 'SIGNATURE_POWER:{"thunder-wave":130,');
+  const { moves } = extractPokemon({ ...fixture, clientSource });
+  const move = moves.find((entry) => entry.id === 'thunder-wave');
+  assert.equal(move.category, 'spec');
+  assert.equal(move.power, 130);
+  assert.equal(move.type, 'electric');
+  assert.ok(move.accuracy < 1);
+  assert.ok(!moves.some((entry) => entry.id === 'missing'));
+});
+
+test('reads the new Arceus Shiny eligibility and collection bonus for each form', () => {
+  const clientSource = fixture.clientSource
+    .replace('a.POKEDEX=[', 'a.POKEDEX=[{id:493,name:"Mini Arceus",types:["normal"],mythical:true,stats:{hp:120,atk:120,spa:120},captureRate:3,learn:[[1,"tackle"],[85,"judgment"]]},')
+    .replace('H=[', 'H=[{id:49301,base:493,types:["fire"],plate:"fire",single:true},');
+  const updated = clientSource.replace('a.CONFIG={', 'a.CONFIG={ARCEUS_ALL_STAT:.2,')
+    + 'a.WorldBoss=function(){return{shinyId:()=>493}}();';
+  const before = extractPokemon({ ...fixture, clientSource }).pokemon;
+  const after = extractPokemon({ ...fixture, clientSource: updated }).pokemon;
+  for (const id of [493, 49301]) {
+    assert.equal(before.find(entry => entry.id === id).shinyEligible, false);
+    const arceus = after.find(entry => entry.id === id);
+    assert.equal(arceus.shinyEligible, true);
+    assert.equal(arceus.collectionBonus, 0.2);
+  }
+  assert.equal(after.find(entry => entry.id === 3).collectionBonus, undefined);
+});
+
 test('composes extra form moves onto non-empty form learn tables with deduplication', () => {
   const form = byId(202);
   assert.ok(form.moves.includes('hypnosis'));
@@ -305,8 +345,7 @@ test(
     assert.equal(eligible(150), true, 'Mewtwo');
     assert.equal(eligible(71501), true, 'Mega Mewtwo');
     assert.equal(eligible(490), true, 'Manaphy can hatch shiny');
-    assert.equal(eligible(493), false, 'world boss');
-    assert.equal(eligible(49301), false, 'world boss plate form');
+    assert.equal(eligible(49301), eligible(493), 'Arceus and its plate forms share Shiny eligibility');
     for (const code of LOCALE_CODES) {
       assert.ok(
         result.pokemon.every((entry) => entry.names[code]),

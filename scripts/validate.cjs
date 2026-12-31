@@ -369,6 +369,91 @@ function validateModeBundle(scores, bundle, {
   return { tower };
 }
 
+function validateGraduation(scores) {
+  const { pokemon, graduation } = scores;
+  const { normalize, rosterMedian } = require('../lib/normalize.cjs');
+  const owner = pokemon.findIndex(mon => mon.id === 493);
+  const forms = pokemon.flatMap((mon, i) => mon.dex === 493 ? [i] : []);
+  const base = pokemon.flatMap((mon, i) => mon.dex !== 493 || i === owner ? [i] : []);
+  if (graduation.model !== 'graduation-v1' || graduation.candidates !== base.length || graduation.batches !== 3) {
+    throw new Error('Invalid graduation model or candidate count');
+  }
+  if (forms.length) {
+    const links = pokemon[owner]?.forms;
+    if (!pokemon[owner]?.ranked || !Array.isArray(links) || links[0] !== owner
+      || links.length !== forms.length || !forms.every(i => links.includes(i))) {
+      throw new Error('Invalid Arceus plate links');
+    }
+  }
+  for (const [i, mon] of pokemon.entries()) {
+    const plate = mon.dex === 493 && i !== owner;
+    if (plate ? (mon.owner !== owner || mon.ranked !== false
+        || JSON.stringify(mon.taste) !== JSON.stringify(pokemon[owner].taste))
+      : mon.owner != null) throw new Error('Invalid plate owner or shared taste for ' + mon.id);
+    if (mon.forms && i !== owner) throw new Error('Unexpected plate list for ' + mon.id);
+    const { taste, tasteChange } = mon;
+    if (!taste?.bestByMode) throw new Error('Missing taste recommendation for ' + mon.id);
+    if (tasteChange) {
+      validateTastePair(tasteChange, 'tasteChange');
+      requireFiniteNumber(tasteChange.gain, 'tasteChange.gain', { min: 0.25 });
+      if (tasteChange.up === taste.up && tasteChange.down === taste.down) {
+        throw new Error('Unchanged recommendation flagged as a taste change for ' + mon.id);
+      }
+    }
+    const { bosses, biomes, tower } = taste.deltas;
+    const weighted = (a,b,c) => (2*a + 2*b + c) / 5;
+    const tolerance = detailRoundingError(taste.overall)
+      + weighted(...[bosses, biomes, tower].map(detailRoundingError));
+    if (Math.abs(taste.overall - weighted(bosses, biomes, tower)) > tolerance + 1e-10) {
+      throw new Error('Invalid taste.overall for ' + mon.id);
+    }
+  }
+
+  // Reconstruct the exported scores independently from the final battle metrics.
+  // The form aliases are present in the matrices but cannot vote on a median.
+  function verify(entry, label, field, inputs) {
+    const metrics = entry.x.map((row, i) => {
+      if (!Array.isArray(row) || !isPlainObject(row.at(-1))) throw Error('Missing ' + label + ' metrics at ' + i);
+      const value = (key, min = 0, max = 1) => requireFiniteNumber(row.at(-1)[key],
+        label + '[' + i + '].' + key, { min, max: max + 1e-10 });
+      return inputs(value);
+    });
+    const grades = entry[field];
+    requireGradeArray(grades, pokemon.length, label + '.' + field);
+    const match = (actual, expected, key) => {
+      if (!Number.isFinite(actual) || Math.abs(actual - expected) > 1e-8) throw Error('Inconsistent ' + label + ' ' + key);
+    };
+    const components = metrics[0].map((_, j) => {
+      const raw = metrics.map(values => values[j]);
+      const median = rosterMedian(base.map(i => raw[i]));
+      match(entry.graduationMedians?.[j], median, 'median');
+      return normalize(raw, median);
+    });
+    grades.forEach((grade, i) => {
+      let expected = components[0][i];
+      if (components.length === 2) {
+        const detail = entry.x[i].at(-1);
+        match(detail.winGrade, expected, 'winGrade');
+        match(detail.efficiencyGrade, components[1][i], 'efficiencyGrade');
+        expected = 0.7 * expected + 0.3 * components[1][i];
+      }
+      match(grade, expected, 'grade at ' + i);
+      if (pokemon[i].owner != null) match(grade, grades[owner], 'plate grade');
+    });
+  }
+  scores.bosses.forEach((entry, j) => verify(entry, 'bosses[' + j + ']', 'g',
+    v => [1 + (v('win') - v('reference')), 1 + v('efficiency', -1)]));
+  scores.biomes.forEach((entry, j) => {
+    verify(entry, 'biomes[' + j + ']', 'g', v => [v('depth', 0, 401) / v('reference', Number.MIN_VALUE, 401)]);
+    if ([...entry.best, ...entry.teams.flat()].some(i => pokemon[i].owner != null)) {
+      throw new Error('Unexpected plate in Underground team');
+    }
+  });
+  verify(scores.tower, 'tower', 'efficiency', v => [1 + (v('ko', 0, 3) + v('hp')) / 4]);
+  scores.league.forEach((entry, j) => verify(entry, 'league[' + j + ']', 'o',
+    v => [v('win') / v('turns', Number.MIN_VALUE, Infinity)]));
+}
+
 function validateScores(scores, options = {}) {
   const strict = Boolean(options?.strict);
   const warnings = [];
@@ -540,6 +625,9 @@ function validateScores(scores, options = {}) {
     if (typeof pokemon.shiny !== 'boolean') {
       throw new Error(`${label}.shiny must be a boolean`);
     }
+    if (Object.hasOwn(pokemon, 'collectionBonus')) {
+      requireFiniteNumber(pokemon.collectionBonus, `${label}.collectionBonus`, { min: 0 });
+    }
     if (typeof pokemon.mega !== 'boolean') {
       throw new Error(`${label}.mega must be a boolean`);
     }
@@ -570,6 +658,7 @@ function validateScores(scores, options = {}) {
     regionKeys,
     typeSet,
   });
+  if (scores.graduation) validateGraduation(scores);
   if (scores.full != null) {
     if (!isPlainObject(scores.full)) throw new Error('full must be an object');
     requireKeys(scores.full, ['bosses', 'biomes', 'tower', 'league'], 'full');

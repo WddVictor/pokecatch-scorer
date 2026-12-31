@@ -385,8 +385,7 @@ p {
   box-shadow: var(--shadow);
 }
 
-#raid-panel header,
-.legendary-section {
+#raid-panel header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -444,7 +443,7 @@ p {
 
 .forecast-slot.is-active,
 .forecast-slot.is-active strong,
-#legendary-mega.is-active .raid-region {
+#legendary-time.is-active {
   color: var(--accent);
   font-weight: 650;
 }
@@ -570,12 +569,6 @@ button.raid-boss:is(:hover, :focus-visible) strong {
 
 .legendary-section:has([hidden]) {
   display: none;
-}
-
-#legendary-mega {
-  flex: 1;
-  min-width: 0;
-  text-align: right;
 }
 
 #weather-popover {
@@ -3524,4 +3517,40 @@ body.dialog-open {
   .sprite::after {
     animation: none;
   }
+}
+
+.form-auto {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: color-mix(in srgb, var(--accent) 8%, var(--card));
+}
+
+.detail-form-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-block-end: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--panel-radius);
+  background: var(--card);
+}
+
+.detail-form-picker .note {
+  flex: 1 1 240px;
+  margin: 0;
+}
+
+.graduation-formula > .formula-grid dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.secondary-details > div {
+  display: grid;
+  gap: 8px;
+}
+
+.taste-change {
+  margin: 0;
 }

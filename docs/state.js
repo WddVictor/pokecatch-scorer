@@ -175,6 +175,21 @@
     return params.toString().replace(/%2C/gi, ',');
   }
 
+  function formIndices(pokemon, index) {
+    const forms = pokemon[index]?.forms;
+    const linked = Array.isArray(forms) ? forms.filter((form) => pokemon[form]?.owner === index) : [];
+    return [index, ...linked];
+  }
+
+  function pokemonSearchNames(entry, localized) {
+    const names = Array.isArray(localized) ? localized : [localized];
+    return [...names, ...Object.values(entry?.names || {})];
+  }
+
+  function normalizeSearch(value) {
+    return String(value ?? '').normalize('NFKC').trim().toLowerCase();
+  }
+
   function filterIndices(pokemon, state, regionData, options) {
     if (!Array.isArray(pokemon)) return [];
 
@@ -187,7 +202,7 @@
       selectedValues(source.types).map((type) => type.toLowerCase()),
     );
     const includeMega = source.mega !== false;
-    const needle = source.q == null ? '' : String(source.q).toLowerCase();
+    const needle = normalizeSearch(source.q);
     const indices = [];
 
     for (let index = 0; index < pokemon.length; index += 1) {
@@ -202,31 +217,25 @@
         continue;
       }
 
+      const forms = formIndices(pokemon, index);
       if (selectedTypes.size > 0) {
-        const entryTypes = Array.isArray(entry?.types) ? entry.types : [];
-        const matchesType = entryTypes.some((type) => (
-          selectedTypes.has(String(type).trim().toLowerCase())
-        ));
+        const matchesType = forms.some((form) => {
+          const types = pokemon[form]?.types;
+          return Array.isArray(types) && types.some((type) => selectedTypes.has(normalizeSearch(type)));
+        });
         if (!matchesType) continue;
       }
 
       if (needle) {
-        const names = [];
-        if (nameFor) {
-          const value = nameFor(index, entry);
-          if (Array.isArray(value)) names.push(...value);
-          else if (value != null) names.push(value);
-        }
-        if (entry?.names && typeof entry.names === 'object') {
-          names.push(...Object.values(entry.names));
-        }
         const dex = entry?.dex == null ? '' : String(entry.dex).toLowerCase();
-        const matchesName = names.some((name) => (
-          String(name ?? '').toLowerCase().includes(needle)
-        ));
-        if (!matchesName && !dex.includes(needle)) {
-          continue;
-        }
+        const matchesAlias = forms.some((form) => {
+          const variant = pokemon[form];
+          return (form !== index && String(variant.id) === needle)
+            || pokemonSearchNames(variant, nameFor?.(form, variant)).some((name) => (
+              normalizeSearch(name).includes(needle)
+            ));
+        });
+        if (!matchesAlias && !dex.includes(needle)) continue;
       }
 
       indices.push(index);
@@ -244,7 +253,7 @@
     const result = { o: [] };
     if (!Array.isArray(entries) || entries.length === 0) return result;
 
-    for (const key of ['o', 'd', 's']) {
+    for (const key of ['g', 'o', 'd', 's']) {
       const arrays = [];
       for (const entry of entries) {
         if (entry && Array.isArray(entry[key])) arrays.push(entry[key]);
@@ -273,6 +282,10 @@
 
   function scoreFromGrades(grades, index) {
     if (!grades || typeof grades !== 'object' || index == null) return undefined;
+    if (Array.isArray(grades.g)) {
+      const score = grades.g[index];
+      return Number.isFinite(score) ? score : undefined;
+    }
     if (Array.isArray(grades.efficiency)) {
       const score = grades.efficiency[index];
       return Number.isFinite(score) ? score : undefined;
@@ -340,10 +353,12 @@
 
   function detailStatPreview(stats, taste, rankStat = 1.15, {
     r5 = false, useTaste = false, tasteCap = 0.2, tasteDislike = 0.2, shinyBonus = 0,
+    collectionBonus = 0,
   } = {}) {
     const fullRankScale = rankStat ** 5;
-    const statScale = (1 + shinyBonus) * (r5 ? fullRankScale : 1);
-    const maxScale = (1 + shinyBonus) * Math.max(1, fullRankScale);
+    const baseScale = (1 + shinyBonus) * (1 + collectionBonus);
+    const statScale = baseScale * (r5 ? fullRankScale : 1);
+    const maxScale = baseScale * Math.max(1, fullRankScale);
     const boosts = tasteBoosts(taste, tasteCap);
     const values = {};
     let max = 1;
@@ -372,6 +387,9 @@
     parseHash,
     serializeHash,
     filterIndices,
+    formIndices,
+    pokemonSearchNames,
+    normalizeSearch,
     escapeHtml,
     meanGrades,
     scoreFromGrades,

@@ -144,6 +144,12 @@ test('a shiny candidate uses the client Shiny Dex cap and falls back only when d
   assert.equal(stats(false).hp, 341);
 });
 
+test('a collection bonus multiplies the Shiny Dex bonus for candidates only', () => {
+  const mon = { ...makeMon({ shinyEligible: true }), shiny: true, collectionBonus: 0.2 };
+  assert.equal(rules.statsOf(mon).hp, 446);
+  assert.equal(rules.statsOf(mon, { candidate: false }).hp, 310);
+});
+
 test('statsOf applies the actual shared taste bonuses and one disliked taste', () => {
   const mon = makeMon({
     shinyEligible: false,

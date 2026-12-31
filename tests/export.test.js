@@ -1907,3 +1907,79 @@ test('all published Underground teams have three members and no A/B member is re
     }
   }
 });
+
+test('graduation grades, metrics and linked plates survive a complete lazy asset roundtrip', (t) => {
+  const game = makeSyntheticGameData();
+  game.pokemon[0] = { ...game.pokemon[0], id: 493, dex: 493, ranked: true };
+  game.pokemon[1] = { ...game.pokemon[1], id: 49301, dex: 493, ranked: true };
+  const scored = makeSyntheticScored();
+  const g = [100.002436, 100.002436, 99.99999];
+  const mode = (metrics) => [{ g, metrics: g.map(() => metrics), medians: [1] }];
+  const { attach } = require('../lib/graduation/index.cjs');
+  const result = {
+    graduation: { model: 'graduation-v1', candidates: 2, batches: 3 },
+    forms: [0, 1], changes: [{ up: 'def', down: 'atk', gain: .2513 }],
+    matchups: {
+      boss: mode({ win: .5, reference: .5, efficiency: 0, winGrade: 100, efficiencyGrade: 100 }),
+      ug: mode({ depth: 140, reference: 135 }),
+      tower: mode({ ko: 2.5, hp: .3, win: .5 }),
+      league: mode({ win: .75, turns: 12 }),
+    },
+  };
+  attach(scored, result);
+  const { SCORES, locales } = exportScores(game, scored, META);
+  assert.equal(SCORES.graduation.model, 'graduation-v1');
+  assert.deepEqual(SCORES.pokemon[0].forms, [0, 1]);
+  assert.equal(SCORES.pokemon[1].owner, 0);
+  assert.equal(SCORES.pokemon[1].ranked, false);
+  assert.equal(SCORES.pokemon[0].tasteChange.gain, .2513);
+  const out = path.join(makeTempDir(t), 'scores.js');
+  const assets = createScoreAssets(SCORES, locales);
+  const manifest = loadScores(assets.jsText).scores;
+  assert.deepEqual(manifest.aggregates.bosses.g, g);
+  assert.equal(manifest.bosses[0].g, undefined);
+  writeScoreAssets(out, assets);
+  const { scores } = readScoreBundle(out);
+  for (const grades of [scores.bosses[0].g, scores.biomes[0].g, scores.tower.efficiency, scores.league[0].o]) {
+    assert.deepEqual(Array.from(grades), g);
+  }
+  assert.equal(scores.bosses[0].x[1].at(-1).win, .5);
+  assert.equal(scores.tower.x[2].at(-1).ko, 2.5);
+});
+
+test('graduation verification rejects duplicate plates, stale metrics, invalid changes and a League-weighted taste', () => {
+  const game = makeSyntheticGameData();
+  game.pokemon[0] = { ...game.pokemon[0], id: 493, dex: 493, ranked: true };
+  game.pokemon[1] = { ...game.pokemon[1], id: 49301, dex: 493, ranked: true };
+  const scored = makeSyntheticScored();
+  const mode = (metrics, medians) => [{ g: [100, 100, 100], metrics: game.pokemon.map(() => metrics), medians }];
+  const { describe } = require('../lib/graduation/tastes.cjs');
+  const taste = describe([[100,100,100,100],[105,105,105,150]], 1);
+  scored.underground.biomes[0].teams = [];
+  scored.underground.biomes[0].best = [];
+  require('../lib/graduation/index.cjs').attach(scored, {
+    graduation: { model: 'graduation-v1', candidates: 2, batches: 3 },
+    forms: [0, 1], changes: [], tastes: [taste, taste, taste],
+    matchups: {
+      boss: mode({ win: .5, reference: .5, efficiency: 0, winGrade: 100, efficiencyGrade: 100 }, [1,1]),
+      ug: mode({ depth: 140.24322, reference: 135 }, [140.24322/135]),
+      tower: mode({ ko: 2.5, hp: .3, win: .5 }, [1.7]),
+      league: mode({ win: .75, turns: 12 }, [.75/12]),
+    },
+  });
+  const { SCORES } = exportScores(game, scored, META);
+  assert.deepEqual(validateScores(SCORES), { warnings: [] });
+  for (const [edit, error] of [
+    [s => { s.pokemon[1].ranked = true; }, /plate|owner/i],
+    [s => { s.league[0].x[0].at(-1).turns = 0; }, /turns/i],
+    [s => { s.biomes[0].x[2].at(-1).reference = 0; }, /reference/i],
+    [s => { s.tower.efficiency[2] -= 1; }, /grade|efficiency/i],
+    [s => { s.bosses[0].g = undefined; }, /bosses.*g/i],
+    [s => { s.pokemon[2].tasteChange = { up: 'spe', down: 'def', gain: .24999 }; }, /gain/i],
+    [s => { s.pokemon[2].taste.overall = 12.5; }, /overall/i],
+  ]) {
+    const invalid = structuredClone(SCORES);
+    edit(invalid);
+    assert.throws(() => validateScores(invalid), error);
+  }
+});

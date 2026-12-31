@@ -38,11 +38,11 @@ function splitModeAssets(core, source, mode, files) {
   if (mode === 'tower') return;
 
   core.aggregates[mode] = meanGrades(headers);
-  const matrices = headers.map(({ o, d, s, ...header }, index) => {
+  const matrices = headers.map(({ o, d, s, g, ...header }, index) => {
     headers[index] = header;
     const entity = entities[index];
     const costs = mode === 'league' ? entity.x.map((_, candidate) => totalCostRatio(entity, candidate)) : null;
-    return { o, ...(d && { d }), ...(s && { s }), ...(costs && { costs }) };
+    return { o, ...(d && { d }), ...(s && { s }), ...(g && { g }), ...(costs && { costs }) };
   });
   core.assets[mode] = addAsset(files, 'scores', SCORE_REGISTRY, mode, matrices);
 }

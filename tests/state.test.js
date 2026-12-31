@@ -47,6 +47,13 @@ test('the stat preview applies the full shiny bonus before rounding, independent
   assert.equal(full.max, 906);
 });
 
+test('the stat preview keeps the collection bonus when previewing an unranked form', () => {
+  const options = { shinyBonus: 0.2, collectionBonus: 0.2 };
+  const base = { hp: 350, atk: 245 };
+  assert.equal(detailStatPreview(base, null, 1.15, options).values.hp, 504);
+  assert.equal(detailStatPreview(base, null, 1.15, { ...options, r5: true }).values.hp, 1013);
+});
+
 test('detail bars keep their scale across all rank and taste combinations', () => {
   const base = { hp: 266, atk: 265, def: 227, spa: 265, spd: 175, spe: 205 };
   const taste = { up: 'atk', down: 'spa', delta: 3.1 };
@@ -637,4 +644,32 @@ test('overallScore ignores missing or undefined selected mode scores', () => {
     undefined,
   );
   assert.equal(overallScore({ league: { o: [200] } }, ['bosses'], 0), undefined);
+});
+
+test('form type and name aliases return the ranking owner once without changing its displayed types', () => {
+  const roster = [
+    { id: 493, dex: 493, types: ['normal'], forms: [0, 1, 2] },
+    { id: 49301, dex: 493, types: ['fire'], ranked: false, owner: 0 },
+    { id: 49302, dex: 493, types: ['water'], ranked: false, owner: 0, names: { en: 'Arceus (Water)' } },
+  ];
+  const options = { nameFor: (index) => ['Arceus', '烈焰石板', '水滴石板'][index] };
+  assert.deepEqual(filterIndices(roster, makeState({ types: ['fire', 'water'] })), [0]);
+  assert.deepEqual(filterIndices(roster, makeState({ q: '49301' })), [0]);
+  assert.deepEqual(filterIndices(roster, makeState({ q: '(Water)' })), [0]);
+  assert.deepEqual(filterIndices(roster, makeState({ q: '烈焰石板' }), [], options), [0]);
+  assert.deepEqual(filterIndices(roster, makeState({ q: '烈焰石板', types: ['fire'] }), [], options), [0]);
+  assert.deepEqual(roster[0].types, ['normal']);
+});
+
+test('graduation grades average by matchup and take precedence over diagnostic and efficiency grades', () => {
+  const grades = meanGrades([
+    { g: [180, null, 0, 90], o: [10, 50, 70, 33], d: [30, 90, 90, 17] },
+    { g: [80, null, 20], o: [30, 50, 70], d: [50, 90, 90] },
+  ]);
+  assert.deepEqual(grades.g, [130, undefined, 10, 90]);
+  assert.deepEqual(grades.o, [20, 50, 70, 33]);
+  assert.equal(scoreFromGrades(grades, 0), 130);
+  assert.equal(scoreFromGrades(grades, 1), undefined);
+  assert.equal(scoreFromGrades({ g: [0], efficiency: [99], o: [99] }, 0), 0);
+  assert.equal(overallScore({ bosses: grades, tower: { efficiency: [100] } }, ['bosses', 'tower'], 0), 120);
 });

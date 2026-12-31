@@ -10,11 +10,11 @@ PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯�
 
 ### 评分与构建元数据
 
-「地下」页顶部可自由勾选生态。主榜按所选生态的等权平均分排序，每个生态分为进攻与防守分的平均值。清空选择会回到全部生态均分榜。详情显示当前榜单分数，也可直接查看各个所选生态的推荐队伍。分享链接示例 `#tab=biomes&biome=flooded,volcanic`。
+新版 Boss 战和地下比较队伍换人前后的贡献，竞技塔用单只连续作战的效率，联盟用单只通关次数与回合数。地下按所选生态等权平均，清空选择时使用全部生态。分享链接示例 `#tab=biomes&biome=flooded,volcanic`。
 
-所有榜单统一按满配计算。竞技塔采用第 200 层的对手强度，总览和口味推荐同步使用这一层的分数。每个形态使用 R5 和推荐口味，可获得闪光的形态（含传说宝可梦）另享地区闪光图鉴满进度加成，六项能力各 +20%。世界首领阿尔宙斯及其石板形态和所有模拟对手按非闪光计算。
+所有榜单统一按满配计算。竞技塔采用第 200 层的对手强度，总览和口味推荐同步使用这一层的分数。每个形态使用 R5 和推荐口味，可获得闪光的形态（含传说宝可梦）另享地区闪光图鉴满进度加成，六项能力各 +20%。阿尔宙斯的闪光图鉴加成和 18 种形态全 R5 的收集加成相乘，倍率为 1.2 × 1.2。所有模拟对手按非闪光计算。
 
-排名卡片用绿色 ▲ 表示喜欢的口味，用红色 ▼ 表示讨厌的口味，对应的能力分别提升和降低 20%。推荐兼顾四种玩法，综合收益接近时会考虑该形态的强项和上次正式发布的配方。悬停、聚焦或轻触卡片上的口味，可查看对应的能力和各玩法的最优口味组合，并对比它和推荐组合相对 R5 中性口味的收益。两者使用相同的满配闪光条件。榜单展示各进化分支的最终形态和 Mega。
+排名卡片用绿色 ▲ 表示喜欢的口味，用红色 ▼ 表示讨厌的口味，对应能力分别提升和降低 20%。新版第一批比较 20 组口味和中性对照，通用推荐兼顾 Boss 战、地下和竞技塔，联盟不参与通用口味的选择。旧配方是否更换还需通过两批独立复核。各玩法专项最优来自第一批，仅供参考。阿尔宙斯只占一个排名，其他石板形态仍可在详情中查看。
 
 打开详情，先在「概览」比较口味收益和能力值。「招式与属性」提供招式表和可展开的属性克制表。在「对局表现」中点选 Boss，可在「Boss 复盘」查看预计输出、承伤和状态作用。点选生态或训练家可查看「评分明细」。展开「计算说明」可查看公式。
 
@@ -26,9 +26,11 @@ PokeCatch Scorer 是一个公开、简体中文/繁体中文/英文三语、纯�
 - 原始客户端与语言包只缓存在被 `.gitignore` 忽略的 `dev/local/`，仓库提交生成的 `docs/scores.js`、`docs/scores/`、`docs/matchups/` 和 `docs/locales/*.names.js`；各语言的界面词典位于 `docs/locales/*.ui.js`。完整评分口径见 [docs/scoring.md](docs/scoring.md)。
 - `docs/scores.js` 的 `window.SCORES.meta` 是构建元数据的来源，记录站点版本、构建日期、客户端版本、客户端 bundle 的完整 SHA-256，以及 `packs` 中全部语言包的 SHA-256。页头显示站点版本、构建日期、客户端版本和客户端 SHA 的前 8 位，悬停可查看完整 SHA。实际数值以页头和 `window.SCORES.meta` 为准，本文不复制会随更新变化的日期、版本或哈希；数据规模同样以 `docs/scores.js` 的生成内容和页面副标题为准。
 
-开发研究见 [评分公式与战斗效率试算](dev/battle-efficiency/README.md) 和 [Boss 六人战与睡眠对照实验](dev/battle-efficiency/boss-study.md)。实验结果仅供验证，网站仍使用上面的评分说明。
+开发研究见 [评分公式与战斗效率试算](dev/battle-efficiency/README.md) 和 [Boss 六人战与睡眠对照实验](dev/battle-efficiency/boss-study.md)。实验结果仅供验证。
 
 ### 本地预览、更新与检查
+
+首次更新会离线模拟完整候选名单、20 组口味和中性对照，并做两批独立复核。计算量较大。可用 `SCORER_PROGRESS=1 npm run update` 查看进度。按客户端输入、评分代码、样本和 Node.js 引擎版本区分的缓存保存在 `dev/local/graduation-cache/`。中断后可重新运行，校验失败的样本会重新计算。删除这个目录可强制重算。
 
 需要 Node.js 22+。项目没有第三方依赖，无需 `npm install`。以下命令均在仓库根目录执行：
 
@@ -117,11 +119,11 @@ The static site loads max-build mode averages and ranking data from `docs/scores
 
 ### Scoring and build metadata
 
-Select any combination of biomes at the top of the Underground tab. Each biome score averages its offense and defense grades, and the ranking weights each selected biome equally. Clear the selection to see the all-biome average. Score details, team recommendations, and share links reflect your selection, as in `#tab=biomes&biome=flooded,volcanic`.
+The redesigned Bosses and Underground scores compare team performance before and after a substitution. Tower uses solo endurance efficiency and League uses solo clears per round. Underground averages the selected biomes equally, with an empty selection using all biomes. A share link can use `#tab=biomes&biome=flooded,volcanic`.
 
-All rankings use max builds with R5 and the recommended tastes. Tower scores use floor 200 for rankings, Overall scores and taste recommendations. Eligible forms, including Legendaries, also receive +20% to all six stats from a complete regional Shiny Dex. World Boss Arceus, its plate forms and all simulated opponents use non-Shiny stats.
+All rankings use max builds with R5 and the recommended tastes. Tower scores use floor 200 for rankings, Overall scores and taste recommendations. Eligible forms, including Legendaries, also receive +20% to all six stats from a complete regional Shiny Dex. Arceus combines the Shiny Dex bonus and the collection bonus for all 18 forms at R5, for a multiplier of 1.2 × 1.2. All simulated opponents use non-Shiny stats.
 
-Ranking cards mark liked flavors with a green ▲ and disliked flavors with a red ▼, raising the liked stat by 20% and lowering the disliked stat by 20%. Recommendations balance all four modes and consider the form's strongest mode and its last published pair when gains are close. Hover over, focus or tap the flavors on a card to see the affected stats and each mode's best pair and compare its gain with the recommended pair's gain. Both use neutral R5 with the same max-build Shiny assumptions as the baseline for taste gains. Leaderboards show final evolutions from each branch and Mega forms.
+Ranking cards mark liked flavors with a green ▲ and disliked flavors with a red ▼, raising the liked stat by 20% and lowering the disliked stat by 20%. The redesign evaluates 20 pairs and a neutral control in the first batch. Its general recommendation balances Bosses, Underground and Tower. League is excluded from general taste selection. Replacing a previous pair also requires verification on two independent batches. Each mode's first-batch optimum is informational. Arceus occupies one ranking position, with other plate forms accessible in details.
 
 Details open on Overview with taste gains and stat previews. Moves & types contains the learnset and an expandable type chart. Select a boss under Matchups to see estimated damage dealt, damage taken and status effects in Boss recap. Biome and trainer breakdowns open under Scores. Expand “How scoring works” to see the formulas.
 
@@ -133,9 +135,11 @@ The home page requests the max-build summary alongside the active locale. After 
 - Raw client and language-pack inputs stay cached in the gitignored `dev/local/` directory. The repository tracks generated data in `docs/scores.js`, `docs/scores/`, `docs/matchups/`, and `docs/locales/*.names.js`. Hand-authored UI dictionaries live in `docs/locales/*.ui.js`. See [docs/scoring.md](docs/scoring.md) for the complete scoring guide.
 - `window.SCORES.meta` in `docs/scores.js` is the source of build metadata: site version, build date, client version, full client bundle SHA-256, and the `packs` map of language-pack SHA-256 values. The header displays the site version, build date, client version, and the first 8 characters of the client SHA (hover for the full value). Read the page header and `window.SCORES.meta` for current values; these docs intentionally avoid copying update-sensitive dates, versions, or hashes. Dataset counts likewise come from the generated `docs/scores.js` payload and the page subtitles.
 
-The [battle efficiency study](dev/battle-efficiency/README.md) and [six-member Boss and sleep experiments](dev/battle-efficiency/boss-study.md) include offline replay instructions in Chinese. The published rankings still follow the scoring guide above.
+The [battle efficiency study](dev/battle-efficiency/README.md) and [six-member Boss and sleep experiments](dev/battle-efficiency/boss-study.md) include offline replay instructions in Chinese. Their results are for validation.
 
 ### Local preview, updates, and checks
+
+The first update simulates the full roster, 20 taste pairs, a neutral control and two independent validation batches. Use `SCORER_PROGRESS=1 npm run update` for progress. The local cache in `dev/local/graduation-cache/` is keyed by client data, scoring code, samples and the Node.js engine version. Rerun after an interruption to reuse verified samples. Delete this directory for a full recomputation.
 
 Node.js 22+ is required. The project has no third-party dependencies, so no `npm install` is needed. Run commands from the repository root:
 

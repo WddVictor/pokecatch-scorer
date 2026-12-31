@@ -171,6 +171,72 @@ test('scoring guide and README document the shared R5 single-taste recommendatio
   assert.match(readme, /max-build|max build/i);
 });
 
+test('graduation guide describes team contribution and solo endurance scoring in both languages', () => {
+  const scoring = read('docs/scoring.md');
+  const zh = sectionBetween(scoring, '## 简体中文', '## English');
+  const en = sectionBetween(scoring, '## English', null);
+  for (const [label, text, patterns] of [
+    ['Chinese', zh, [
+      /Boss[^\n]*\bg\b[^\n]*(?:胜率|回合)/i,
+      /地下[^\n]*\bg\b[^\n]*(?:层数|通过)/i,
+      /竞技塔[^\n]*(?:效率|efficiency)[^\n]*(?:击倒|剩余)/i,
+      /联盟[^\n]*\bo\b[^\n]*(?:通关|回合)/i,
+      /(?:单场|单体)[^\n]*(?:估算|估计)[^\n]*(?:诊断|抽样)/,
+      /阿尔宙斯[^\n]*(?:石板|形态)[^\n]*(?:详情|可查看)[^\n]*(?:不参与排名|不单独排名)/,
+    ]],
+    ['English', en, [
+      /Boss[^\n]*\bg\b[^\n]*(?:win rate|round)/i,
+      /Underground[^\n]*\bg\b[^\n]*(?:floor|depth)/i,
+      /Tower[^\n]*efficiency[^\n]*(?:knockout|remaining)/i,
+      /League[^\n]*\bo\b[^\n]*(?:clear|round)/i,
+      /(?:single-match|solo)[^\n]*estimates?[^\n]*(?:diagnostic|sampling)/i,
+      /Arceus[^\n]*(?:plate|form)[^\n]*(?:details|accessible)[^\n]*(?:not ranked|not separately ranked)/i,
+    ]],
+  ]) {
+    for (const pattern of patterns) assert.match(text, pattern, `${label}: missing ${pattern}`);
+  }
+});
+
+test('graduation taste selection uses neutral medians, independent verification, and final-pair medians', () => {
+  const scoring = read('docs/scoring.md');
+  const zh = sectionBetween(scoring, '### 详情能力与推荐口味', '### Bosses');
+  const en = sectionBetween(scoring, '### Detail stats and recommended tastes', '### Bosses');
+  for (const [label, text, patterns] of [
+    ['Chinese', zh, [
+      /第一批[^\n]*20\s*组[^\n]*中性/,
+      /中性[^\n]*(?:位置|站位)[^\n]*中位数/,
+      /Boss[^\n]*地下[^\n]*竞技塔[^\n]*联盟[^\n]*(?:不参与|退出)/,
+      /两批[^\n]*(?:独立|分别)[^\n]*(?:旧配方|上次)[^\n]*中性/,
+      /两批[^\n]*(?:各自|分别)[^\n]*提高[^\n]*0\.25/,
+      /(?:锁定|确定)[^\n]*(?:最终|推荐)[^\n]*中位数/,
+      /第一批[^\n]*(?:单项|各玩法)[^\n]*(?:最优|最佳)[^\n]*中性/,
+    ]],
+    ['English', en, [
+      /first batch[^\n]*20[^\n]*neutral/i,
+      /neutral[^\n]*(?:position|slot)[^\n]*medians/i,
+      /Boss[^\n]*Underground[^\n]*Tower[^\n]*League[^\n]*(?:excluded|does not)/i,
+      /two[^\n]*independent[^\n]*(?:previous|published)[^\n]*neutral/i,
+      /(?:each|both)[^\n]*improv[^\n]*0\.25/i,
+      /(?:lock|final)[^\n]*(?:pair|taste)[^\n]*medians/i,
+      /first batch[^\n]*(?:mode|per-mode)[^\n]*(?:best|optimal)[^\n]*neutral/i,
+    ]],
+  ]) {
+    for (const pattern of patterns) assert.match(text, pattern, `${label}: missing ${pattern}`);
+  }
+});
+
+test('README summarizes the graduation model and both Arceus bonuses in both languages', () => {
+  const readme = read('README.md');
+  const zh = sectionBetween(readme, '## 简体中文', '## English');
+  const en = sectionBetween(readme, '## English', null);
+  assert.match(zh, /阿尔宙斯[^\n]*闪光[^\n]*收集[^\n]*1\.2/);
+  assert.match(en, /Arceus[^\n]*Shiny[^\n]*collection[^\n]*1\.2/);
+  assert.match(zh, /Boss[^\n]*地下[^\n]*队伍[^\n]*竞技塔[^\n]*联盟/);
+  assert.match(en, /Boss[^\n]*Underground[^\n]*team[^\n]*Tower[^\n]*League/i);
+  assert.match(zh, /联盟[^\n]*(?:不参与|退出)[^\n]*通用口味/);
+  assert.match(en, /League[^\n]*(?:excluded|does not)[^\n]*general taste/i);
+});
+
 test('scoring guide distinguishes general paralysis from boss PARA_BLOCK in both languages', () => {
   const scoring = read('docs/scoring.md');
   const zh = sectionBetween(scoring, '## 简体中文', '## English');

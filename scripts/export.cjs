@@ -122,7 +122,7 @@ function requireArray(value, label) {
   return value;
 }
 
-function gradeArray(values, expectedLength, label) {
+function gradeArray(values, expectedLength, label, fullPrecision = false) {
   if (!Array.isArray(values)) {
     throw new Error(`Missing final grade array ${label}`);
   }
@@ -142,7 +142,7 @@ function gradeArray(values, expectedLength, label) {
         `Invalid final grade ${label}[${index}]: expected finite 0..200, got ${String(value)}`,
       );
     }
-    return Math.round(value * 10) / 10;
+    return fullPrecision ? value : Math.round(value * 10) / 10;
   });
 }
 
@@ -220,7 +220,16 @@ function readLeague(scored) {
 }
 
 function exportModeBundle(scored, { biomeById, pokemonCount }) {
+  const graduation = Boolean(scored.graduation);
+  const details = rows => graduation
+    ? rows.map(row => [...sanitizeDetail(row.slice(0, -1)), sanitizeRaw(row.at(-1))])
+    : sanitizeDetail(rows);
+  const model = (entry, name, combined = false) => graduation ? {
+    graduationMedians: sanitizeRaw(entry.graduationMedians),
+    ...(combined && { g: gradeArray(entry.grades.g, pokemonCount, name + '.g', true) }),
+  } : {};
   const bosses = readBosses(scored).map((boss, index) => ({
+    ...model(boss, `bosses[${index}]`, true),
     mon: sanitizeRaw(boss.mon),
     region: boss.region,
     hp: sanitizeDetail(boss.hp),
@@ -230,7 +239,7 @@ function exportModeBundle(scored, { biomeById, pokemonCount }) {
     o: gradeArray(boss.grades?.o, pokemonCount, `bosses[${index}].o`),
     d: gradeArray(boss.grades?.d, pokemonCount, `bosses[${index}].d`),
     med: sanitizeDetail({ o: boss.med?.o, d: boss.med?.d }),
-    x: sanitizeDetail(boss.x),
+    x: details(boss.x),
   }));
 
   const biomes = readBiomes(scored).map((biome, index) => {
@@ -239,6 +248,7 @@ function exportModeBundle(scored, { biomeById, pokemonCount }) {
       throw new Error(`Missing GameData biome metadata for ${String(biome.id)}`);
     }
     return {
+      ...model(biome, `biomes[${index}]`, true),
       id: biome.id,
       types: Array.isArray(metadata.types) ? [...metadata.types] : [],
       guards: Array.isArray(biome.guards) ? sanitizeRaw(biome.guards) : [],
@@ -246,7 +256,7 @@ function exportModeBundle(scored, { biomeById, pokemonCount }) {
       o: gradeArray(biome.grades?.o, pokemonCount, `biomes[${index}].o`),
       d: gradeArray(biome.grades?.d, pokemonCount, `biomes[${index}].d`),
       med: sanitizeDetail({ o: biome.med?.o, d: biome.med?.d }),
-      x: sanitizeDetail(biome.x),
+      x: details(biome.x),
       best: Array.isArray(biome.best) ? sanitizeRaw(biome.best) : [],
       teams: Array.isArray(biome.teams)
         ? biome.teams.map((team) => (
@@ -258,9 +268,10 @@ function exportModeBundle(scored, { biomeById, pokemonCount }) {
 
   const towerInput = readTower(scored);
   const tower = {
+    ...model(towerInput, 'tower'),
     floor: towerInput.floor,
     opponents: sanitizeRaw(towerInput.opponents),
-    efficiency: gradeArray(towerInput.grades?.efficiency, pokemonCount, 'tower.efficiency'),
+    efficiency: gradeArray(towerInput.grades?.efficiency, pokemonCount, 'tower.efficiency', graduation),
     costs: sanitizeDetail(towerInput.costs),
     o: gradeArray(towerInput.grades?.o, pokemonCount, 'tower.o'),
     d: gradeArray(towerInput.grades?.d, pokemonCount, 'tower.d'),
@@ -271,17 +282,18 @@ function exportModeBundle(scored, { biomeById, pokemonCount }) {
       s: towerInput.med?.s,
       efficiency: towerInput.med?.efficiency,
     }),
-    x: sanitizeDetail(towerInput.x),
+    x: details(towerInput.x),
   };
 
   const league = readLeague(scored).map((trainer, index) => ({
+    ...model(trainer, `league[${index}]`),
     region: trainer.region,
     type: trainer.type,
     champion: Boolean(trainer.champion),
     team: Array.isArray(trainer.team) ? sanitizeRaw(trainer.team) : [],
-    o: gradeArray(trainer.grades?.o, pokemonCount, `league[${index}].o`),
+    o: gradeArray(trainer.grades?.o, pokemonCount, `league[${index}].o`, graduation),
     med: sanitizeDetail({ o: trainer.med?.o }),
-    x: sanitizeDetail(trainer.x),
+    x: details(trainer.x),
   }));
 
   return { bosses, biomes, tower, league };
@@ -335,6 +347,7 @@ function exportScores(gameData, scored, meta, rules) {
       types: Array.isArray(mon.types) ? [...mon.types] : [],
       rarity: mon.rarity,
       shiny: Boolean(mon.shinyEligible),
+      ...(mon.collectionBonus > 0 && { collectionBonus: mon.collectionBonus }),
       mega: Boolean(mon.mega),
       ...(Object.hasOwn(mon, 'ranked') && { ranked: mon.ranked }),
       region: mon.region,
@@ -351,9 +364,17 @@ function exportScores(gameData, scored, meta, rules) {
         }
         return moveIndexById.get(moveId);
       }),
-      ...(scored.tastes && { taste: sanitizeDetail(scored.tastes[index]) }),
+      ...(scored.tastes && { taste: scored.graduation
+        ? sanitizeRaw(scored.tastes[index]) : sanitizeDetail(scored.tastes[index]) }),
+      ...(scored.tasteChanges?.[index] && { tasteChange: sanitizeRaw(scored.tasteChanges[index]) }),
     };
   });
+
+  if (scored.forms?.length) {
+    const [owner, ...plates] = scored.forms;
+    pokemon[owner].forms = [...scored.forms];
+    for (const index of plates) Object.assign(pokemon[index], { owner, ranked: false });
+  }
 
   const regions = regionsSource.map((region) => ({
     key: region.key,
@@ -375,6 +396,7 @@ function exportScores(gameData, scored, meta, rules) {
 
   const SCORES = {
     meta: buildMeta(gameData, meta),
+    ...(scored.graduation && { graduation: sanitizeRaw(scored.graduation) }),
     constants: buildConstants(gameData),
     ...(gameData.constants?.market && { market: gameData.constants.market }),
     types,
