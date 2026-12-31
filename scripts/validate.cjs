@@ -540,6 +540,9 @@ function validateScores(scores, options = {}) {
     if (typeof pokemon.shiny !== 'boolean') {
       throw new Error(`${label}.shiny must be a boolean`);
     }
+    if (Object.hasOwn(pokemon, 'collectionBonus')) {
+      requireFiniteNumber(pokemon.collectionBonus, `${label}.collectionBonus`, { min: 0 });
+    }
     if (typeof pokemon.mega !== 'boolean') {
       throw new Error(`${label}.mega must be a boolean`);
     }

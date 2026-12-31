@@ -119,6 +119,12 @@ test('legendary Mega starts at Paris midnight in both summer and winter', () => 
   assert.equal(raids.legendaryStart('2026-07-07'), Date.parse('2026-07-06T22:00:00Z'));
 });
 
+test('each Legendary Mega representative resolves to the full selection in client order', () => {
+  for (const group of [[71501, 71502], [77191], [73801, 73811], [73821, 73831, 73841], [70000]]) {
+    for (const boss of group) assert.deepEqual(raids.legendaryBosses(boss), group);
+  }
+});
+
 test('an older page without market markup can still initialize the daily overview', () => {
   const doc = new EventTarget();
   const host = Object.assign(new EventTarget(), { hidden: true });

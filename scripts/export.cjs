@@ -335,6 +335,7 @@ function exportScores(gameData, scored, meta, rules) {
       types: Array.isArray(mon.types) ? [...mon.types] : [],
       rarity: mon.rarity,
       shiny: Boolean(mon.shinyEligible),
+      ...(mon.collectionBonus > 0 && { collectionBonus: mon.collectionBonus }),
       mega: Boolean(mon.mega),
       ...(Object.hasOwn(mon, 'ranked') && { ranked: mon.ranked }),
       region: mon.region,
