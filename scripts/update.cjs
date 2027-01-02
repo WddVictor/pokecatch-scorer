@@ -7,6 +7,8 @@ const vm = require('node:vm');
 const { CLIENT_PACK_LOCALES, normalizeLocale } = require('../docs/i18n.js');
 const { createGameData } = require('../lib/game-data.cjs');
 const { validateGameData } = require('../lib/validate.cjs');
+const { verifyClient } = require('./client-forecast.cjs');
+const { buildForecasts } = require('./forecasts.cjs');
 const { exportScores } = require('./export.cjs');
 const { createScoreAssets, writeAtomic, writeScoreAssets } = require('./score-assets.cjs');
 const { releaseHistory, serializeHistory, validateHistory } = require('./published-tastes.cjs');
@@ -249,6 +251,7 @@ function runUpdate(options = {}) {
   const builder = typeof input.buildScored === 'function'
     ? input.buildScored
     : buildScored;
+  if (builder === buildScored && gameData.constants.teamSize != null) verifyClient(clientSource);
   const buildResult = normalizeBuildResult(builder(gameData, scoringOptions));
   const builderMeta = buildResult.meta
     && typeof buildResult.meta === 'object'
@@ -259,6 +262,7 @@ function runUpdate(options = {}) {
     ? { ...builderMeta, built: existingOutput.built }
     : buildResult.meta;
   const { SCORES, locales } = exportScores(gameData, buildResult.scores, meta);
+  if (SCORES.graduation) SCORES.forecasts = buildForecasts(clientSource, SCORES, gameData);
   validateScores(SCORES, {
     strict: true,
     biomeIds: gameData.constants.underground.THEMES.map((theme) => theme.key),

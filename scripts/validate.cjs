@@ -659,6 +659,7 @@ function validateScores(scores, options = {}) {
     typeSet,
   });
   if (scores.graduation) validateGraduation(scores);
+  if (scores.forecasts || options?.requireForecasts) require('./forecasts.cjs').validateForecasts(scores);
   if (scores.full != null) {
     if (!isPlainObject(scores.full)) throw new Error('full must be an object');
     requireKeys(scores.full, ['bosses', 'biomes', 'tower', 'league'], 'full');

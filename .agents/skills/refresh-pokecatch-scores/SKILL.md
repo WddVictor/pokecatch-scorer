@@ -55,6 +55,10 @@ The helper downloads public inputs only and never writes `dev/local/` or `docs/s
 
    Read `window.SCORES.meta` in `docs/scores.js` for `built`, `version`, `clientVersion`, `clientSha`, and `packs` (the language-pack SHA-256 map). Use the update command's counts output rather than copying stale counts from docs.
 
+### Client predictions
+
+The ranking extractors read literals. Team forecasts additionally execute reviewed prediction modules at build time. A new bundle digest stops generation before that step. Review the selected statement ranges, closure exports, team rules and prediction contracts in `scripts/client-forecast.cjs` before approving a new digest. Compare `npm run --silent forecast -- examples/scenarios.json` against an offline client run and verify the corresponding regression tests. Keep the client, login and storage code out of the published assets.
+
 ## Manual GitHub update
 
 `.github/workflows/update-data.yml` runs on manual dispatch. When the client or any language pack changes, it bumps the patch version, runs the update and checks, then commits the version and generated data and publishes that commit.

@@ -1983,3 +1983,21 @@ test('graduation verification rejects duplicate plates, stale metrics, invalid c
     assert.throws(() => validateScores(invalid), error);
   }
 });
+
+test('team forecasts are a separate immutable asset checked by the bundle reader', t => {
+  const { SCORES, locales } = exportScores(makeSyntheticGameData(), makeSyntheticScored(), META);
+  SCORES.forecasts = { clientSha: 'fixture', regular: { bosses: [] } };
+  const assets = createScoreAssets(SCORES, locales);
+  const core = loadScores(assets.jsText).scores;
+  assert.equal(core.forecasts, undefined);
+  assert.match(core.assets.forecasts, /^[0-9a-f]{24}$/);
+  const dir = makeTempDir(t);
+  const out = path.join(dir, 'scores.js');
+  writeScoreAssets(out, assets);
+  assert.deepEqual(readScoreBundle(out).scores.forecasts, SCORES.forecasts);
+  const file = path.join(dir, 'scores', 'forecasts-' + core.assets.forecasts + '.js');
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('fixture', 'stale'));
+  assert.throws(() => readScoreBundle(out), /Invalid score asset/);
+  fs.unlinkSync(file);
+  assert.throws(() => readScoreBundle(out), /forecasts-/);
+});

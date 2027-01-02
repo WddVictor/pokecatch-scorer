@@ -8,6 +8,7 @@
   'use strict';
 
   const MODES = ['bosses', 'biomes', 'tower', 'league'];
+  const FORECAST_SAMPLES = Object.freeze({ boss: 2000, depth: 200, league: 400 });
   const DEFAULT_FIELDS = ['bosses', 'biomes', 'tower'];
   const MODE_WEIGHTS = Object.freeze({ bosses: 2, biomes: 2, tower: 1, league: 1 });
   const TABS = ['overall', ...MODES];
@@ -330,6 +331,47 @@
     return overallBreakdown(modes, fields, index).score;
   }
 
+  function forecastTargets(scores) {
+    return {
+      bosses: scores.bosses.map(b => scores.pokemon[b.mon].id),
+      biomes: scores.biomes.map(b => b.id),
+      league: [...new Set(scores.league.map(t => t.region))],
+    };
+  }
+
+  function validForecasts(scores, data) {
+    if (!data || data.clientSha !== scores.meta.clientSha
+      || !Array.isArray(data.singleForms) || !data.singleForms.every(Number.isInteger)
+      || !Array.isArray(data.apart) || !data.apart.every(pair =>
+        Array.isArray(pair) && pair.length === 2 && pair.every(Number.isInteger))) return false;
+    const targets = forecastTargets(scores);
+    const validRate = rate => Number.isFinite(rate) && rate >= 0 && rate <= 1;
+    return ['regular', 'full'].every(preset => Object.entries(targets).every(([mode, ids]) => {
+      const rows = data[preset]?.[mode];
+      if (!Array.isArray(rows) || rows.length !== ids.length) return false;
+      return rows.every((row, i) => {
+        if (row?.target !== ids[i] || !Array.isArray(row.team)
+          || row.team.length !== (mode === 'biomes' ? 3 : 6)
+          || new Set(row.team).size !== row.team.length
+          || !row.team.every(index => Number.isInteger(index) && scores.pokemon[index]?.ranked)) return false;
+        const team = row.team.map(index => scores.pokemon[index]);
+        const singles = team.filter(m => data.singleForms.includes(m.dex)).map(m => m.dex);
+        if (new Set(singles).size !== singles.length || data.apart.some(pair =>
+          pair.every(id => team.some(m => m.id === id)))) return false;
+        const mega = team.filter(m => m.mega).length;
+        const legends = team.filter(m => m.rarity === 'legendary').length;
+        if (mega > 1 || (mode !== 'biomes' && legends > 1) || (preset === 'regular' && (mega || legends))) return false;
+        if (mode === 'biomes') return row.samples === FORECAST_SAMPLES.depth && row.from === 100
+          && Number.isFinite(row.depth) && row.depth >= row.from - 1 && row.depth <= 1000;
+        if (!validRate(row.rate)) return false;
+        if (mode === 'bosses') return row.samples === FORECAST_SAMPLES.boss
+          && Number.isInteger(row.wins) && row.wins / row.samples === row.rate;
+        return row.samples === FORECAST_SAMPLES.league
+          && row.trainers === scores.league.filter(t => t.region === row.target).length;
+      });
+    }));
+  }
+
   function tasteBoosts(taste, cap = 0.2) {
     if (taste?.boosts) return taste.boosts;
     const likes = Array.isArray(taste?.ups) ? taste.ups : (taste?.up ? [taste.up] : []);
@@ -379,6 +421,9 @@
 
   return {
     MODES,
+    FORECAST_SAMPLES,
+    forecastTargets,
+    validForecasts,
     DEFAULT_FIELDS,
     MODE_WEIGHTS,
     TABS,

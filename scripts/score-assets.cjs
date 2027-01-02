@@ -63,7 +63,7 @@ function localeAssetText(locale) {
 
 function createScoreAssets(scores, locales) {
   if (scores.full != null) throw new Error('Expected a single max-build board');
-  const { moves, ...metadata } = scores;
+  const { moves, forecasts, ...metadata } = scores;
   const details = [];
   const pokemon = scores.pokemon.map(({ stats, mv, ...summary }) => {
     details.push({ stats, mv });
@@ -71,6 +71,7 @@ function createScoreAssets(scores, locales) {
   });
   const core = { ...metadata, pokemon, matchups: {}, aggregates: {}, assets: {} };
   const files = new Map();
+  if (forecasts) core.assets.forecasts = addAsset(files, 'scores', SCORE_REGISTRY, 'forecasts', forecasts);
   core.assets.moves = addAsset(files, 'scores', SCORE_REGISTRY, 'moves', moves);
   core.assets['pokemon-details'] = addAsset(files, 'scores', SCORE_REGISTRY, 'pokemon-details', details);
   for (const mode of MODES) {
@@ -154,6 +155,7 @@ function readScoreBundle(outputPath) {
       }
       delete view.aggregates;
     };
+    if (Object.hasOwn(scores.assets, 'forecasts')) scores.forecasts = load('forecasts');
     scores.moves = load('moves');
     if (Object.hasOwn(scores.assets, 'pokemon-details')) {
       const details = load('pokemon-details');

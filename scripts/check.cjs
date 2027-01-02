@@ -148,7 +148,7 @@ function runCheck(options = {}) {
     });
   } else {
     const { scores, files } = readScoreBundle(outputPath);
-    validateScores(scores);
+    validateScores(scores, { requireForecasts: Boolean(scores.graduation) });
     files.forEach((file) => checkedFiles.add(file));
   }
 

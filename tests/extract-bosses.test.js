@@ -160,7 +160,7 @@ test(
         en: fs.readFileSync(enPath, 'utf8'),
       },
     });
-    const rebalancedVersions = ['0.6.40', '0.6.401'];
+    const rebalancedVersions = ['0.6.40', '0.6.401', '0.6.421'];
     const verifiedVersions = ['0.6.25', '0.6.251', '0.6.252', '0.6.292', '0.6.35', '0.6.351', '0.6.353', ...rebalancedVersions];
     if (!verifiedVersions.includes(real.meta.clientVersion)) {
       return context.skip('Mewtwo reference is for clients ' + verifiedVersions.join(', '));
@@ -169,7 +169,7 @@ test(
     const mewtwo = bosses.find((boss) => boss.id === 150);
     const rebalanced = rebalancedVersions.includes(real.meta.clientVersion);
     assert.deepEqual([mewtwo.rank, mewtwo.hpMult, mewtwo.powerMult], rebalanced
-      ? [5, 2.7 * 0.718, 2.141]
+      ? [5, 2.7 * 0.718, real.meta.clientVersion === '0.6.421' ? 1.63 : 2.141]
       : [5, 6, 0.60]);
     const gameData = { ...real, bosses: [mewtwo] };
     const umbreon = real.pokemon.find((mon) => mon.id === 197);

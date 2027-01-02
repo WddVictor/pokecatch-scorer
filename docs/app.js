@@ -632,6 +632,11 @@
       title: byId('overall-title'),
       sub: byId('overall-sub'),
       filterSummary: byId('filter-summary'),
+      forecasts: byId('forecasts'),
+      forecastTitle: byId('forecast-title'),
+      forecastHint: byId('forecast-hint'),
+      forecastTarget: byId('forecast-target'),
+      forecastResults: byId('forecast-results'),
       top: byId('top'),
       boardsJump: byId('boards-jump'),
       boards: byId('boards'),
@@ -748,6 +753,8 @@
     const scoreLoader = createScoreLoader(doc, win, scores.assets, refreshScoreViews, validateScoreAsset);
 
     const ui = {
+      forecastIndex: {},
+      forecastPreset: 'regular',
       topLimits: { ...INITIAL_TOP },
       columnRowLimits: {},
       columnPageLimits: {
@@ -788,6 +795,7 @@
     }
 
     function validateScoreAsset(key, value) {
+      if (key === 'forecasts') return State.validForecasts(scores, value);
       if (key === 'moves') return Array.isArray(value) && value.length === names?.moves?.length;
       if (key === 'pokemon-details') return Array.isArray(value) && value.length === scores.pokemon.length
         && value.every((row) => STAT_KEYS.every((stat) => Number.isFinite(row?.stats?.[stat]))
@@ -813,6 +821,10 @@
     }
 
     function refreshScoreViews(key) {
+      if (key === 'forecasts') {
+        if (initialRenderReady) renderForecasts();
+        return;
+      }
       const asset = scoreLoader.get(key);
       if (asset) {
         if (key === 'moves') {
@@ -1516,6 +1528,7 @@
       modeGrades = scopedGrades();
       requestViewScores();
       syncControls();
+      renderForecasts();
       renderResults();
     }
 
@@ -1903,13 +1916,76 @@
         + '</button>';
     }
 
-    function teamMemberHtml(monIndex, attrs) {
+    function renderForecasts() {
+      const { forecasts, forecastTarget, forecastResults } = els;
+      if (!forecasts) return;
+      const mode = state.tab;
+      forecasts.hidden = !scores.assets?.forecasts || !matrixKey(mode);
+      if (forecasts.hidden) return;
+
+      const choices = [];
+      if (mode === 'bosses') {
+        for (const { boss, index } of bossPool()) {
+          choices.push([index, pokemonName(scores.pokemon[boss.mon])]);
+        }
+      } else if (mode === 'biomes') {
+        biomes.forEach((biome, index) => {
+          if (!state.biomes.length || state.biomes.includes(biome.id)) {
+            choices.push([index, localizedBiomeName(biome)]);
+          }
+        });
+      } else {
+        State.forecastTargets(scores).league.forEach((region, index) => {
+          if (!state.region || region === state.region) choices.push([index, regionName(region)]);
+        });
+      }
+      if (!choices.length) {
+        forecasts.hidden = true;
+        return;
+      }
+      const index = choices.find(([i]) => i === ui.forecastIndex[mode])?.[0] ?? choices[0][0];
+      setText(els.forecastTitle, t('forecast.title'));
+      setText(els.forecastHint, t('forecast.hint'));
+      forecastTarget.setAttribute('aria-label', t(`forecast.${mode}Target`));
+      forecastTarget.innerHTML = choices.map(([i, label]) =>
+        `<option value="${i}"${index === i ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+      forecastTarget.disabled = choices.length < 2;
+
+      scoreLoader.load('forecasts');
+      const data = scoreLoader.get('forecasts');
+      if (!data) {
+        forecastResults.innerHTML = scoreStatusHtml(['forecasts']);
+        return;
+      }
+      const attrs = mode === 'bosses' ? `data-boss-index="${index}"`
+        : mode === 'biomes' ? `data-biome-index="${index}"` : '';
+      const presets = ['regular', 'full'].map(preset => {
+        const row = data[preset][mode][index];
+        const metric = mode === 'biomes' ? t('forecast.floor', { depth: formatScore(row.depth) })
+          : formatPercent(row.rate, 2);
+        return { preset, row, metric, label: t(`forecast.${preset}`) };
+      });
+      const buttons = presets.map(({ preset, label, metric }) =>
+        `<button type="button" data-forecast-preset="${preset}" aria-pressed="${ui.forecastPreset === preset}">`
+        + `${escapeHtml(label)} <strong>${escapeHtml(metric)}</strong></button>`).join('');
+      const cards = presets.map(({ preset, label, row, metric }) => {
+        const members = row.team.map(i => teamMemberHtml(i, attrs, preset === 'full' && scores.pokemon[i].shiny)).join('');
+        return `<article class="forecast-card" data-preset="${preset}">`
+          + `<header><h3>${escapeHtml(label)}</h3><strong>${escapeHtml(metric)}</strong></header>`
+          + `<p>${escapeHtml(t(`forecast.${preset}Build`))}</p>`
+          + `<div class="forecast-team">${members}</div>`
+          + `<p>${escapeHtml(t(`forecast.${mode}`, row))}</p></article>`;
+      }).join('');
+      forecastResults.innerHTML = `<div class="forecast-presets">${buttons}</div>${cards}`;
+    }
+
+    function teamMemberHtml(monIndex, attrs, shiny = false) {
       const pokemon = scores.pokemon[monIndex];
       if (!pokemon) return '';
       const name = pokemonName(pokemon);
       const label = t('boards.teamMemberAria', { name, dex: pokemon.dex });
       return `<button type="button" class="team-member" data-pokemon-index="${monIndex}" ${attrs} aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">`
-        + `${spriteHtml(pokemon.id, name, escapeHtml, 'xs', t('sprite.fallback', { name }), pokemon.dex)}`
+        + `${spriteHtml(pokemon.id, name, escapeHtml, 'xs', t('sprite.fallback', { name }), pokemon.dex, shiny)}`
         + `<span class="team-name">${escapeHtml(name)}</span>`
         + '</button>';
     }
@@ -3157,6 +3233,7 @@
       if (!retry) return false;
       const key = retry.dataset.scoreRetry;
       scoreLoader.load(key, true);
+      if (key === 'forecasts') renderForecasts();
       if (key === matrixKey(state.tab)) renderResults();
       if (dialogState) {
         for (const section of ['stats', 'moves', 'formula', 'matchups']) {
@@ -3593,6 +3670,14 @@
     }
 
     function onAppClick(event) {
+      const presetButton = event.target.closest('[data-forecast-preset]');
+      if (presetButton) {
+        ui.forecastPreset = presetButton.dataset.forecastPreset;
+        for (const button of els.forecastResults.querySelectorAll('[data-forecast-preset]')) {
+          button.setAttribute('aria-pressed', String(button === presetButton));
+        }
+        return;
+      }
       const tasteTrigger = event.target.closest('[data-card-taste]');
       if (tasteTrigger) {
         if (tastePopover?.trigger === tasteTrigger
@@ -3700,6 +3785,10 @@
 
     function bindEvents() {
       if (els.app) els.app.addEventListener('click', onAppClick);
+      els.forecastTarget?.addEventListener('change', () => {
+        ui.forecastIndex[state.tab] = Number(els.forecastTarget.value);
+        renderForecasts();
+      });
       bindTastePopoverEvents();
       if (els.skipLink) {
         els.skipLink.addEventListener('click', (event) => {

@@ -2366,3 +2366,59 @@ test('graduation details localize score meaning and plate selection in both Chin
     assert.equal(site.containers['help-link'].hidden, true);
   }
 });
+
+test('team forecasts load independently and follow the selected matchup and region', async () => {
+  const site = localSite('', 'en');
+  const panel = site.containers.forecasts = {};
+  const results = site.containers['forecast-results'] = {};
+  const target = site.containers['forecast-target'] = {
+    setAttribute() {},
+    addEventListener: (name, callback) => site.events.set('target:' + name, callback),
+  };
+  const scores = site.win.SCORES;
+  const starting = site.init();
+  site.complete(/^locales\/en\.ui/);
+  site.complete(/^locales\/en\.names/);
+  await starting;
+  assert.equal(panel.hidden, true);
+  const requests = () => site.scripts.filter(s => s.src.startsWith('scores/forecasts-'));
+  assert.equal(requests().length, 0);
+  site.setHash('#tab=bosses&region=kanto');
+  assert.equal(requests().length, 1);
+  const id = 'forecasts-' + scores.assets.forecasts;
+  site.win.PokeCatchScorerScoreAssets = { [id]: { clientSha: 'stale' } };
+  requests()[0].onload();
+  assert.match(results.innerHTML, /data-score-retry="forecasts"/);
+  site.events.get('app:click')({ target: { closest: selector => selector === '[data-score-retry]'
+    ? { dataset: { scoreRetry: 'forecasts' } } : null } });
+  assert.equal(requests().length, 2);
+  const context = { window: site.win };
+  vm.runInNewContext(readFile('docs/scores/' + id + '.js'), context);
+  const data = site.win.PokeCatchScorerScoreAssets[id];
+  requests()[1].onload();
+  assert.equal(panel.hidden, false);
+  assert.equal(extractTags(target.innerHTML, 'option').length, scores.bosses.filter(b => b.region === 'kanto').length);
+  const index = scores.bosses.findIndex(b => scores.pokemon[b.mon].id === 150);
+  target.value = String(index);
+  site.events.get('target:change')();
+  const team = () => extractTags(results.innerHTML, 'button')
+    .filter(tag => readAttr(tag, 'data-pokemon-index') != null)
+    .map(tag => Number(readAttr(tag, 'data-pokemon-index')));
+  assert.deepEqual(team(), [...data.regular.bosses[index].team, ...data.full.bosses[index].team]);
+  assert.ok(results.innerHTML.includes(data.regular.bosses[index].wins + ' / 2000'));
+  assert.match(results.innerHTML, /data-forecast-preset="regular" aria-pressed="true"/);
+  assert.match(results.innerHTML, /data-forecast-preset="full" aria-pressed="false"/);
+  assert.equal(site.win.location.hash, '#tab=bosses&region=kanto');
+  site.setHash('#tab=biomes&biome=flooded');
+  assert.equal(extractTags(target.innerHTML, 'option').length, 1);
+  assert.equal(team().length, 6);
+  assert.match(results.innerHTML, /200 routes/);
+  site.setHash('#tab=league&region=johto');
+  assert.equal(extractTags(target.innerHTML, 'option').length, 1);
+  assert.match(target.innerHTML, /Johto/);
+  assert.match(results.innerHTML, /400/);
+  assert.equal(team().length, 12);
+  assert.equal(requests().length, 2);
+  site.setHash('#tab=tower');
+  assert.equal(panel.hidden, true);
+});

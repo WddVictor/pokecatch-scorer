@@ -82,16 +82,23 @@ Boss 战、地下、竞技塔、联盟分别占 **2、2、1、1 份**。默认�
 - 联盟主分 `o` 以单只宝可梦挑战每名训练家整队的通关次数 / 全部消耗回合为输入，按训练家在完整候选名单上归一化，再取平均。换训练家时回满 HP。详情可列通关率和联盟专项口味，总榜需手动勾选联盟才纳入其分数。
 - 覆盖当前客户端各地区的四天王与冠军训练家。对手按排名 5（全属性 ×1.15⁵）计算，HP × `GYM_HP_MULT`（1.3）× 训练家强度 × `(6 / 队伍人数)^GYM_TEAM_EXP`（0.7），伤害 × `GYM_DAMAGE`（1.3）× 训练家强度。精英状态抗性应用于受招的训练家一方，每队最多一只传说/幻之宝可梦的规则沿用客户端。
 
+### 队伍预测
+
+- 各玩法页面按需加载独立的队伍预测文件。地区和生态筛选限定可选目标。搜索、属性、稀有度和 Mega 开关只筛选下方榜单。队伍预测不参与单只评分、口味选择或总览。
+- 每次预测从全地区解锁的临时状态开始，开启自动换形，不借用好友。两套预设均为 100 级、R5。普通阵容从可排名的非传说、非 Mega 形态中选取，非闪光且口味中性。满配阵容包含全部可排名形态，采用闪光、满闪光图鉴和本次构建推荐的通用口味。阿尔宙斯集齐 R5 石板，仅占一个候选名额。
+- 精英五阶 Boss 使用 `FightSearch` 搜索六人队，再通过 `odds` 用另一组种子复测 2,000 场。地下使用 `DepthSearch` 搜索三人队，从第 100 层出发，在 200 条路线中取最后通过楼层的均值，首层失败记为 99。精英五阶联盟使用 `RoadSearch` 搜索六人队，`tell` 将每名训练家各 400 场的胜率相乘来估计整区通关率，搜索与复测的样本可能重叠。
+- 结果来自有限样本。即使显示 100% 仍可能失败。离线运行让搜索完成，游戏内按钮有时间限制。不同引擎对同速排序的处理也可能改变抽样结果和队伍。竞技塔继续使用单只耐力指标。
+
 ### 数据、构建与版本
 
-- 每次构建都从 `https://pokecatch-online.pages.dev/boot.js` 解析当前客户端 bundle 与 `en`、`zh-Hans`、`zh-Hant` 三个语言包，只解析声明式字面量，不执行游戏客户端代码。原始输入保存在被 gitignore 的 `dev/local/`，仓库提交派生的 `docs/scores.js`、`docs/matchups/` 和 `docs/locales/*.names.js`；各语言界面词典位于 `docs/locales/*.ui.js`。
+- 每次构建都从 `https://pokecatch-online.pages.dev/boot.js` 解析当前客户端 bundle 与 `en`、`zh-Hans`、`zh-Hant` 三个语言包，主榜仅解析声明式字面量。队伍预测在完整 SHA-256 校验通过后，在独立的 JavaScript 环境运行已核对的客户端模块。原始输入保存在被 gitignore 的 `dev/local/`，仓库提交派生的 `docs/scores.js`、`docs/scores/`、`docs/matchups/` 和 `docs/locales/*.names.js`；各语言界面词典位于 `docs/locales/*.ui.js`。
 - `docs/scores.js` 的 `window.SCORES.meta` 是构建元数据来源，记录站点版本、构建日期、客户端版本、客户端完整 SHA-256 与 `packs` 中全部语言包的 SHA-256；页头显示站点版本、构建日期、客户端版本和客户端 SHA 前 8 位（悬停显示完整值）。当前值请直接查看页头或 `window.SCORES.meta`，本文档不复制会随更新变化的具体日期、版本或哈希；数据规模同样以生成数据和页面副标题为准。
 - GitHub Actions 的数据更新由 `workflow_dispatch` 手动触发。下载、生成、测试和新鲜度检查全通过后，工作流提交榜单、对局文件与语言名称资源。对局文件名含内容版本，确保每个榜单快照加载配套的明细；界面与名称资源按当前语言按需加载。
 
 ### 限制
 
-- 不读取存档或盒子，不提供按盒子评分、账号、登录、云同步或扩展联动。
-- 这是期望值模型。以当前客户端常量、平均命中和伤害浮动估算表现。性格、好友加成、玩家操作和逐场随机波动均在模型范围之外。
+- 不读取存档或盒子，不提供账号、登录、云同步或扩展联动。
+- 单场估算使用期望值模型。以当前客户端常量、平均命中和伤害浮动估算表现。性格、好友加成、玩家操作和逐场随机波动均在模型范围之外。
 - 游戏更新可能改变属性、招式、Boss、生态、竞技塔或联盟数据，从而改变分数和排名；不同构建日期的分数不保证可比，请先对齐页头的构建日期、客户端版本与客户端 SHA。
 - 覆盖范围取决于当前客户端：某个地区在某模式没有数据时不会出现在该模式；界面与游戏内名称支持简体中文、繁体中文与英文，并按当前语言按需加载。本项目仅参考公开站点的功能与评分口径，不复用其源码或生成数据。
 
@@ -177,15 +184,22 @@ Select at least one mode. Only selected modes with a score contribute their shar
 - League primary score `o` uses clears / total rounds consumed by one Pokémon challenging each trainer's entire team. Normalize over the full candidate roster per trainer, then average. HP is restored between trainers. Details can show the clear rate and League-specific taste. Overall includes League only when selected.
 - Covers each region's Elite Four and Champion trainers in the current client. Opponents use rank 5 (×1.15⁵ all stats), with HP × `GYM_HP_MULT` (1.3) × trainer power × `(6 / team size)^GYM_TEAM_EXP` (0.7), and damage × `GYM_DAMAGE` (1.3) × trainer power. Elite status resistance applies to the trainer's Pokémon receiving a status effect. The client rule of at most one Legendary/Mythical Pokémon per team remains in effect.
 
+### Team predictions
+
+- The site loads a separate team prediction file on demand. Region and biome selections narrow the target list. Search, type, rarity and Mega controls filter only the rankings below. Predictions do not affect individual grades, taste recommendations or Overall.
+- Each run starts from a fresh state with all regions unlocked, automatic form switching and no guest members. Both presets use level 100 and R5. The standard roster uses non-shiny ranked forms with neutral tastes and excludes Legendaries and Megas. The max-build roster uses all ranked forms, shiny status, a complete Shiny Dex and the current build’s recommended general tastes. Arceus has all R5 plates and occupies one slot.
+- For Elite V Bosses, `FightSearch` selects six members and `odds` retests them on 2,000 separate seeds. Underground uses `DepthSearch` to select three members and averages the last cleared floor across 200 routes from floor 100. Failure on the first floor counts as 99. For Elite V League, `RoadSearch` selects six members and `tell` multiplies the win rates from 400 trials per trainer to estimate the regional clear rate. League search and evaluation samples can overlap.
+- A 100% sample still allows losses in play. The offline search runs to completion while the in-game button has a time limit. Engines can resolve speed ties differently, affecting samples and team choices. Tower retains its solo endurance metric.
+
 ### Data, build, and versioning
 
-- Every build resolves the current client bundle and the `en`, `zh-Hans`, and `zh-Hant` language packs from `https://pokecatch-online.pages.dev/boot.js`, parsing declarative literals only without executing game client code. Raw inputs stay in gitignored `dev/local/`. The repository tracks generated `docs/scores.js`, `docs/matchups/`, and `docs/locales/*.names.js`; hand-authored UI dictionaries live in `docs/locales/*.ui.js`.
+- Every build resolves the current client bundle and the `en`, `zh-Hans`, and `zh-Hant` language packs from `https://pokecatch-online.pages.dev/boot.js`. Rankings use declarative literals. Team predictions run reviewed client modules in a separate JavaScript context after checking the entire bundle against an approved SHA-256 digest. Raw inputs stay in gitignored `dev/local/`. The repository tracks generated `docs/scores.js`, `docs/scores/`, `docs/matchups/`, and `docs/locales/*.names.js`; hand-authored UI dictionaries live in `docs/locales/*.ui.js`.
 - `window.SCORES.meta` in `docs/scores.js` is the source of build metadata: site version, build date, client version, full client SHA-256, and the `packs` map of language-pack SHA-256 values. The header displays the site version, build date, client version, and the first 8 characters of the client SHA (hover for the full value). Read the header or `window.SCORES.meta` for current values; this guide does not copy update-sensitive dates, versions, or hashes. Dataset counts likewise come from the generated `docs/scores.js` payload and the page subtitles.
 - The GitHub Actions update runs on `workflow_dispatch` and commits the rankings, matchup files, and localized name assets after fetch, update, tests, and the freshness check all pass. Matchup filenames include content revisions so each ranking snapshot uses the matching details; locale UI and name assets load on demand for the active language.
 
 ### Limitations
 
-- It does not read saves or boxes and offers no box-based advice, account, login, cloud sync, or extension integration.
-- This expected-value model estimates performance from current client constants and average accuracy and damage rolls. Natures, friendship bonuses, player skill, and individual battle rolls are outside the model.
+- It does not read saves or boxes and offers no account, login, cloud sync, or extension integration.
+- The single-match expected-value model estimates performance from current client constants and average accuracy and damage rolls. Natures, friendship bonuses, player skill, and individual battle rolls are outside the model.
 - Game updates can change types, moves, bosses, biomes, Tower floors, or League data, which changes grades and rankings. Scores from different build dates are not guaranteed comparable; match the build date, client version, and client SHA shown in the header first.
 - Coverage depends on the current client: a region without data for a mode is omitted from that mode. The UI and in-game names support Simplified Chinese, Traditional Chinese, and English, loaded on demand for the active language. This project references the public site only for feature parity and scoring conventions and does not reuse its source code or generated data.

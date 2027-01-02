@@ -1,0 +1,26 @@
+{
+  "box": [589, 72001, 442, 687, 72821, 103, 73021, 242, 437, 435, 55501, 124],
+  "rank": 5,
+  "scenarios": [
+    { "case": "Mewtwo · R5", "mode": "boss", "zone": 150 },
+    { "case": "Mewtwo · R3", "mode": "boss", "zone": 150, "rank": 3 },
+    {
+      "case": "Mewtwo · fixed lineup",
+      "mode": "boss",
+      "zone": 150,
+      "team": [589, 72001, 442, 687, 72821, 103]
+    },
+    {
+      "case": "Flooded · different roster",
+      "mode": "depth",
+      "theme": "flooded",
+      "from": 100,
+      "fullDex": true,
+      "box": [
+        { "id": 589, "rank": 4, "shiny": true, "taste": { "up": "atk", "down": "spa" } },
+        445, 373, 687, 435, 124
+      ]
+    },
+    { "case": "Kanto · Elite V", "mode": "league", "region": "kanto" }
+  ]
+}

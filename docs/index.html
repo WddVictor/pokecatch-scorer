@@ -190,6 +190,14 @@
               </div>
             </div>
           </section>
+          <details class="forecasts" id="forecasts" open hidden>
+            <summary id="forecast-title">队伍预测</summary>
+            <div class="forecast-controls">
+              <select id="forecast-target" class="select-input" aria-label="预测目标"></select>
+              <p id="forecast-hint"></p>
+            </div>
+            <div class="forecast-results" id="forecast-results" aria-live="polite"></div>
+          </details>
           <section id="top" class="top" aria-label="宝可梦排名">
             <div id="score-loading" class="data-status" role="status">正在加载评分数据… <span lang="en">Loading scores…</span></div>
           </section>
